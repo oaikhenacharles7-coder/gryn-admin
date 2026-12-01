@@ -1,3 +1,4 @@
+import {installAssistant} from './gii-assistant.mjs';
 import {renderReportCharts,exportChartPDF} from './report-charts.mjs';
 import {installMetaverseUI} from './metaverse-ui.mjs';
 import {photoUploader,avatar,setAvatarDirectory} from './avatars.mjs';
@@ -183,3 +184,6 @@ installWorkflowReview({flush,hasDrafts:()=>formNav.hasDrafts(),failed:()=>syncFa
 installMetaverseUI();
 
 document.addEventListener('click',e=>{if(!e.target.closest('[data-recheck-calling]'))return;callReadiness=undefined;const el=document.querySelector('[data-call-readiness]');if(el){delete el.dataset.checked;el.textContent='Rechecking calling setup…';el.append(document.createTextNode(''));}});
+
+installAssistant({apiRoot:'/api/gryn',isSignedIn:()=>!!state?.staff?.some(u=>u.id===actor),page:()=>route,getApps:()=>state?.applications?.map(a=>({id:a.id,label:(state.leads.find(l=>l.id===a.leadId)?.name||'Student')+' · '+(a.school||a.course||'Application'),documents:a.documents||[]}))||[]});
+
