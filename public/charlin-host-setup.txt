@@ -28,3 +28,4 @@ Files for a host-based implementation:
 Admin/staff: lib/charlin/engine.mjs and service.mjs; /api/gryn/charlin; public/charlin.*.
 Agent/student: portal/ai-assessment.mjs and interview-rules.mjs; /api/portal; public/practice-embed.html.
 Database changes: apply all bundled Drizzle migrations in order using the supported deployment workflow. Preserve D1/R2 bindings and existing authentication.
+

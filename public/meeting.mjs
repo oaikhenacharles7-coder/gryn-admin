@@ -28,7 +28,7 @@ $('#joinMeeting').onclick=async()=>{
  if(!meeting||meeting.status==='Ended'||!validLink(meeting.meetUrl))return;
  try{if(conference)return;if(meeting.meetUrl.startsWith('https://meet.jit.si/')){window.open(meeting.meetUrl,'_blank','noopener,noreferrer');await action('meetingJoin');showError('Legacy public Jitsi room opened. The room creator may need to sign in.');return;}$('#joinMeeting').disabled=true;
  const r=await fetch('/api/gryn/meeting-access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})}),access=await r.json();if(!r.ok)throw Error(access.error);
- if(!window.JitsiMeetExternalAPI)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://8x8.vc/vpaas-magic-cookie-c723237c84fb41e0833377135d426cdf/external_api.js';script.onload=resolve;script.onerror=()=>reject(Error('Meeting service could not load. Please retry.'));document.head.append(script);});
+ if(!window.JitsiMeetExternalAPI)await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://8x8.vc/'+access.appId+'/external_api.js';script.onload=resolve;script.onerror=()=>reject(Error('Meeting service could not load. Please retry.'));document.head.append(script);});
  conference=new window.JitsiMeetExternalAPI(access.domain,{roomName:access.roomName,jwt:access.jwt,parentNode:$('#conference'),width:'100%',height:650,configOverwrite:{startWithVideoMuted:access.mode==='audio',prejoinConfig:{enabled:false}}});
  conference.addListener('videoConferenceJoined',()=>action('meetingJoin').then(refresh).catch(showError));
  conference.addListener('videoConferenceLeft',()=>{action('meetingLeave').then(refresh).catch(showError);conference?.dispose();conference=null;});
@@ -38,3 +38,4 @@ $('#joinMeeting').onclick=async()=>{
 };
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 refresh().catch(showError);setInterval(()=>refresh().catch(showError),10000);
+

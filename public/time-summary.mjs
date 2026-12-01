@@ -5,3 +5,4 @@ export function periodRange(date,period){const start=dayStart(date);if(period===
 export function workTotal(state,actor,period='day',date=lagosDay(),now=Date.now()){const [from,to]=periodRange(date,period);let total=0;for(const [key,w] of Object.entries(state.work||{})){if(!key.endsWith('-'+actor))continue;const day=dayStart(key.slice(0,10));if(day>=from&&day<to)total+=Math.max(0,Number(w.elapsed)||0);if(w.runningSince)total+=Math.max(0,Math.min(now,state.timerEnds?.[actor]||now,to)-Math.max(w.runningSince,from));}return total;}
 export function sessionTime(state,actor,now=Date.now()){const start=state.loginStarts?.[actor];return start?Math.max(0,Math.min(now,state.timerEnds?.[actor]||now)-Math.max(start,dayStart(lagosDay(now)))):0;}
 export function duration(ms){const s=Math.floor(Math.max(0,ms)/1000);return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,'0')).join(':');}
+

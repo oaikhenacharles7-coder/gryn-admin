@@ -20,3 +20,4 @@ try{context=await api();$('#identity').textContent=context.role+' workspace';con
 
 }
 if(document.querySelector('#entry'))mountOfficeFinance();
+

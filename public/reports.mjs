@@ -14,3 +14,4 @@ if(type==='invoices'){headers=['Customer','Description','Revenue staff','Currenc
 if(type==='budgets'){headers=['Month','Category','Currency','Amount','Notes'];rows=s.budgets.filter(b=>(!hr||b.category==='Staff')&&dateOK(b.month+'-01')).map(b=>[b.month,b.category,b.currency,(b.amountMinor/100).toFixed(2),b.notes]);}
 if(type==='ledger'){headers=['Date','Currency','Memo','Account','Debit','Credit','Staff'];rows=s.journals.filter(j=>dateOK(j.date)&&(!cfg.staffId||j.staffId===cfg.staffId)&&(!hr||j.lines.some(l=>l.account==='Staff expense'))).flatMap(j=>j.lines.map(l=>[j.date,j.currency,j.memo,l.account,((l.debit||0)/100).toFixed(2),((l.credit||0)/100).toFixed(2),name(j.staffId)]));}
 return{title:REPORTS[type],headers:headers||[],rows:rows||[],type}}
+

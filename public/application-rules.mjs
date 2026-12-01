@@ -16,3 +16,4 @@ export function validateSubmission(app){
  return missing;
 }
 export function isApplication(a){return !!(a.proceededAt||a.submittedAt||a.historical||a.status!=='In review'||a.documents?.length);}
+

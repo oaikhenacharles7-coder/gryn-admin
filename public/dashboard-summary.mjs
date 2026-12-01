@@ -15,3 +15,4 @@ export function dashboardSummary(state,period='month',day=lagosDay()){
  const rank=(people,field)=>people.map(u=>{const cases=apps.filter(a=>{const l=leads.get(a.leadId);return (field==='staff'?(l?.admissionId||l?.staffId):l?.referralId)===u.id;});return {name:u.name,count:cases.length,enrolled:cases.filter(a=>a.status==='Enrolled').length,offers:cases.filter(a=>/offer/i.test(a.status)).length,submitted:cases.filter(a=>a.submittedAt).length};}).filter(r=>r.count).sort((a,b)=>b.enrolled-a.enrolled||b.offers-a.offers||b.submitted-a.submitted||b.count-a.count||a.name.localeCompare(b.name)).slice(0,5);
  return {...bounds,total:apps.length,countries:counts('country'),universities:counts('school'),staff:rank(state.staff,'staff'),agents:rank(state.referrals||[],'referral')};
 }
+
