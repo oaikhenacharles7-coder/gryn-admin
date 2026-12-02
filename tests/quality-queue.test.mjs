@@ -21,3 +21,12 @@ test('approval clears a complete case and changed or incomplete records return t
  assert.deepEqual(reviewFindings(app),[]);
  assert.ok(reviewFindings({...app,program:'Top-Up'}).some(x=>x.includes('qualification route')));
 });
+
+test('returned cases show the reviewer instructions and the review action is restricted to staff reviewers',async()=>{
+ const {workflowPanel}=await import('../public/workflow-review.mjs');
+ const a={...app,complianceApproval:{status:'Returned for correction',by:'ops',note:'Replace <page 2>'}};
+ assert.match(reviewQueue(state,[a]),/Reviewer requested: Replace &lt;page 2&gt;/);
+ assert.match(workflowPanel(state,'ops',a),/data-workflow-action="workflowReturn"/);
+ assert.doesNotMatch(workflowPanel(state,'admission',a),/data-workflow-action="workflowReturn"/);
+ assert.match(workflowPanel(state,'admission',a),/Returned for correction/);
+});
