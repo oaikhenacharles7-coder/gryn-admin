@@ -10,5 +10,20 @@ export function validateState(s){return s?.version===1&&['leads','applications',
 export function leadActionLabel(app){return app&&(app.proceededAt||app.submittedAt||['Application submitted','Offer received C','Offer received UC','Deposit paid','Pre Cas','CAS Issued','Visa Submitted','Visa Received','Enrolled'].includes(app.status))?'View application':'Proceed to application'}
 
 export function setLeadStatus(state,leadId,status){if(!STATUSES.includes(status))throw Error('Choose a valid lead status.');const lead=state.leads.find(l=>l.id===leadId);if(!lead)throw Error('Lead not found.');lead.status=status;lead.attendedAt=new Date().toISOString();return lead}
-export function staffSummary(state,staffId,now=Date.now()){const leads=state.leads.filter(l=>l.staffId===staffId),apps=state.applications.filter(a=>leads.some(l=>l.id===a.leadId));const active=apps.filter(a=>!['Rejected','Cancelled','Enrolled'].includes(a.status));return{leads,apps,pending:active.length,unattendedLeads:leads.filter(l=>!l.attendedAt).length,unattendedCases:active.filter(a=>!a.lastWorkedAt).length,overdue:active.filter(a=>now-new Date(a.lastFollowUpAt||a.updatedAt||a.createdAt).getTime()>5*86400000),issues:(state.issues||[]).filter(i=>i.staffId===staffId&&!i.resolvedAt)}}
+export function staffSummary(state,staffId,now=Date.now()){const leads=state.leads.filter(l=>l.staffId===staffId),apps=state.applications.filter(a=>leads.some(l=>l.id===a.leadId));const active=apps.filter(a=>!['Rejected','Cancelled','Enrolled'].includes(a.status));return{leads,apps,pending:active.length,unattendedLeads:leads.filter(l=>!l.attendedAt).length,unattendedCases:active.filter(a=>!a.lastWorkedAt).length,overdue:active.filter(a=>applicationFollowupClock(a,leads.find(l=>l.id===a.leadId),a.lastFollowUpAt||a.updatedAt||a.createdAt,5).due<now),issues:(state.issues||[]).filter(i=>i.staffId===staffId&&!i.resolvedAt)}}
 
+
+export function applicationFollowupClock(app, lead, fallbackStamp, fallbackDays) {
+  const day = 86400000;
+  if (app.status !== 'Application submitted') {
+    const since = Date.parse(fallbackStamp);
+    return {due: since + fallbackDays * day, since, stamp: fallbackStamp};
+  }
+  let first;
+  for (const action of lead?.caseFollowups || []) {
+    const due = Date.parse(action.dueAt);
+    if (action.appId === app.id && action.status !== 'Completed' && Number.isFinite(due) && (!first || due < first.due))
+      first = {due, since: due, stamp: action.dueAt, assignedTo: action.assignedTo, scheduled: true};
+  }
+  return first || {due: NaN, since: NaN};
+}
