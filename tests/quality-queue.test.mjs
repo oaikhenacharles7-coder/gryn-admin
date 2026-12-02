@@ -30,3 +30,14 @@ test('returned cases show the reviewer instructions and the review action is res
  assert.doesNotMatch(workflowPanel(state,'admission',a),/data-workflow-action="workflowReturn"/);
  assert.match(workflowPanel(state,'admission',a),/Returned for correction/);
 });
+
+test('staff summary counts a submitted application only after its own open deadline passes',async()=>{
+ const {staffSummary}=await import('../public/workflow.mjs');
+ const now=Date.parse('2026-12-02T11:00Z');
+ const action={appId:'submitted',dueAt:'2026-12-02T11:00Z',status:'Open'};
+ const s={leads:[{id:'l',staffId:'ad',caseFollowups:[action]}],applications:[{id:'submitted',leadId:'l',status:'Application submitted',createdAt:'2026-10-01'}]};
+ assert.equal(staffSummary(s,'ad',now).overdue.length,0);
+ assert.equal(staffSummary(s,'ad',now+1).overdue.length,1);
+ action.status='Completed';
+ assert.equal(staffSummary(s,'ad',now+1).overdue.length,0);
+});
