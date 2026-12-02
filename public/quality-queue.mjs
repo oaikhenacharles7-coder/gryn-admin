@@ -23,6 +23,7 @@ export function reviewQueue(state, visibleApps) {
   for (const app of visibleApps) {
     if (app.historical || String(app.id).startsWith('hist26-') || app.submittedAt || app.visaId || app.status !== 'In review') continue;
     const findings = reviewFindings(app);
+    if (app.complianceApproval?.status === 'Returned for correction') findings.unshift('Reviewer requested: ' + app.complianceApproval.note);
     const approved = approvalCurrent(state, app);
     if (approved && !findings.length) continue;
     const lead = leads.get(app.leadId);
