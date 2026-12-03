@@ -13,7 +13,7 @@ async function refresh(){
  $('#meetingStatus').textContent=meeting.status+' · '+meeting.mode+' meeting'+(!ended&&!hasLink?' · Waiting for the host to add a Jitsi link.':'');
  $('#joinMeeting').disabled=ended||!hasLink;
  $('#endMeeting').hidden=meeting.host!==actor||ended;
- $('#meetLinkPanel').hidden=meeting.host!==actor||ended;
+ $('#meetLinkPanel').hidden=meeting.host!==actor||ended||!!meeting.leadId;
  $('#leaveMeeting').hidden=ended||!meeting.attendance.some(a=>a.actor===actor&&!a.leftAt);
  if(initial){for(const key of ['notes','decisions','actions'])$('#meetingNotes').elements[key].value=meeting[key]||'';$('#meetLinkForm').elements.meetUrl.value=meeting.meetUrl||'';revision=meeting.revision||0;initial=false;}
  $('#meetingNotes').hidden=ended;
