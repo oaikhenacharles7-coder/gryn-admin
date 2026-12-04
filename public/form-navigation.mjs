@@ -4,6 +4,7 @@ export function restoreDraftControls(els,values){const keys=controlKeys(els),byK
 export function installFormNavigation(ctx){
  const modal=document.querySelector('#dialog'),body=document.querySelector('#dialogbody'),title=document.querySelector('#dialogtitle');
  const drafts=new Map(),history=[];let stack=[],parked=null,restoring=false;
+ let noticeTimer, draftNoticeExpired=false;
  const controls=f=>[...f.querySelectorAll('input[name],select[name],textarea[name]')];
  // Do not include transient visual flags in a form's identity.
  const identity=f=>{const d={...f.dataset};delete d.unsaved;delete d.submitting;return ctx.actor()+'|'+ctx.route()+'|'+JSON.stringify(d);};
@@ -17,7 +18,22 @@ export function installFormNavigation(ctx){
  function routeChange(to){if(to!==ctx.route()&&!restoring)history.push(ctx.route());if(history.length>30)history.shift();}
  function saved(f){drafts.delete(identity(f));delete f.dataset.unsaved;stack=[];parked=null;for(const current of document.querySelectorAll('form'))if(identity(current)===identity(f)){delete current.dataset.unsaved;for(const input of current.querySelectorAll('input[type="file"]'))input.value='';}notice();}
  function discardClose(){if(body.querySelector('[data-unsaved]')&&!confirm('Discard changes in this form? Choose Cancel, then Previous, to keep a temporary draft.'))return;for(const f of body.querySelectorAll('form'))drafts.delete(identity(f));stack=[];parked=null;modal.close();notice();}
- function notice(){let n=document.querySelector('#formDraftNotice');if(!n){n=document.createElement('div');n.id='formDraftNotice';document.querySelector('main').prepend(n);}n.replaceChildren();n.hidden=!parked&&!drafts.size;if(!parked&&drafts.size){const info=document.createElement('span');info.textContent='Unsaved form entries are kept in this tab. Return to their page to continue. Reloading or signing out clears them.';n.append(info);}if(parked){const text=document.createElement('span');text.textContent='Form paused · '+parked.title;const b=document.createElement('button');b.type='button';b.className='secondary smallbtn';b.textContent='Resume form';b.onclick=()=>{const p=parked;parked=null;show(p);notice();};n.append(text,b);}if(parked||drafts.size){const discard=document.createElement('button');discard.type='button';discard.className='secondary smallbtn';discard.textContent='Discard temporary drafts';discard.onclick=()=>{if(!confirm('Discard all unfinished form entries in this tab?'))return;drafts.clear();stack=[];parked=null;modal.close();ctx.go(ctx.route());notice();};n.append(discard);}}
+ function notice(){let n=document.querySelector('#formDraftNotice');if(!n){n=document.createElement('div');n.id='formDraftNotice';document.querySelector('main').prepend(n);}if(parked||!drafts.size){
+   clearTimeout(noticeTimer);
+   noticeTimer=undefined;
+   draftNoticeExpired=false;
+  }
+  n.hidden=!parked&&(!drafts.size||draftNoticeExpired);
+  n.replaceChildren();
+  if(n.hidden)return;
+  if(!parked&&noticeTimer===undefined){
+   noticeTimer=setTimeout(()=>{
+    draftNoticeExpired=true;
+    noticeTimer=undefined;
+    n.hidden=true;
+   },5000);
+  }
+  if(!parked&&drafts.size){const info=document.createElement('span');info.textContent='Unsaved form entries are kept in this tab. Return to their page to continue. Reloading or signing out clears them.';n.append(info);}if(parked){const text=document.createElement('span');text.textContent='Form paused · '+parked.title;const b=document.createElement('button');b.type='button';b.className='secondary smallbtn';b.textContent='Resume form';b.onclick=()=>{const p=parked;parked=null;show(p);notice();};n.append(text,b);}if(parked||drafts.size){const discard=document.createElement('button');discard.type='button';discard.className='secondary smallbtn';discard.textContent='Discard temporary drafts';discard.onclick=()=>{if(!confirm('Discard all unfinished form entries in this tab?'))return;drafts.clear();stack=[];parked=null;modal.close();ctx.go(ctx.route());notice();};n.append(discard);}}
  function decorate(){for(const f of document.querySelectorAll('#content form,#dialogbody form')){if(f.dataset.sensitive==='true'||f.hasAttribute('data-avatar-upload')||f.querySelector('.form-navigation'))continue;const restored=restore(f);const bar=document.createElement('div');bar.className='form-navigation';const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='← Previous';b.onclick=previous;const help=document.createElement('small');help.textContent='Changes are saved only when you submit. Previous keeps your entries in this tab.';bar.append(b,help);f.prepend(bar);if(restored)document.dispatchEvent(new CustomEvent('gryn:form-restored',{detail:f}));}notice();}
  document.addEventListener('input',e=>{!e.target.closest('[data-workflow-review]')&&capture(e.target.closest('form'));},true);
  document.addEventListener('change',e=>!e.target.closest('[data-workflow-review]')&&capture(e.target.closest('form')),true);
