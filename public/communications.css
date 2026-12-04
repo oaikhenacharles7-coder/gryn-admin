@@ -20,3 +20,41 @@
  .mail-split.mail-reading [data-email-reader] {display:block;max-height:none;border:0}
  .mail-split [data-back] {display:inline-block}
 }
+
+/* Mail uses the workspace palette, with a quieter surface for reading. */
+#staffEmailWorkspace {
+  --mail-ink: #553570;
+  --mail-tint: #f4edf9;
+  --mail-edge: #d6c9df;
+  --mail-muted: #625968;
+  --mail-paper: #fffdff;
+}
+html[data-theme="dark"] #staffEmailWorkspace,
+body:is(.dark,[data-theme="dark"]) #staffEmailWorkspace {
+  --mail-ink: #e2bdf8;
+  --mail-tint: #392b44;
+  --mail-edge: #594861;
+  --mail-muted: #c6b9ce;
+  --mail-paper: #241f2a;
+}
+#staffEmailWorkspace .panel-head h2 {margin:2px 0;font-size:1.4rem;letter-spacing:-.03em}
+#staffEmailWorkspace > .inline-actions {display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#staffEmailWorkspace :is([data-email-page],[data-back],[data-handled],[data-older]) {
+  border:1px solid var(--mail-edge);border-radius:9px;padding:7px 12px;
+  background:var(--mail-paper);color:var(--mail-ink);font:inherit;font-size:.85rem;cursor:pointer;
+}
+#staffEmailWorkspace [data-email-page="compose"] {background:#68447e;border-color:#68447e;color:white;font-weight:650}
+#staffEmailWorkspace :is(button,input,textarea):focus-visible {outline:3px solid var(--mail-ink);outline-offset:-3px}
+#staffEmailWorkspace [data-mail-content] > h3 {margin:16px 0 8px;font-size:.98rem;overflow-wrap:anywhere}
+#staffEmailWorkspace .mail-split {border-color:var(--mail-edge);background:var(--mail-paper);border-radius:14px}
+#staffEmailWorkspace .mail-row {padding:12px 14px;gap:4px 10px;border-bottom-color:var(--mail-edge);box-shadow:none}
+#staffEmailWorkspace .mail-row:is(:hover,[aria-pressed="true"]) {background:var(--mail-tint)}
+#staffEmailWorkspace .mail-row[aria-pressed="true"] {border-inline-start-color:var(--mail-ink)}
+#staffEmailWorkspace .mail-row small {font-size:.75rem;color:var(--mail-muted)}
+#staffEmailWorkspace .mail-flag {border-radius:20px;padding:2px 8px;font-size:.72rem;color:var(--mail-muted);align-self:start}
+#staffEmailWorkspace [data-seen="false"] .mail-flag {background:var(--mail-tint);color:var(--mail-ink);box-shadow:inset 0 0 0 1px var(--mail-edge)}
+#staffEmailWorkspace [data-email-reader] {padding:clamp(14px,2vw,26px);border-color:var(--mail-edge)}
+#staffEmailWorkspace [data-email-reader] h3 {line-height:1.3;font-size:clamp(1.12rem,2vw,1.45rem)}
+#staffEmailWorkspace [data-email-reader] .inline-actions {display:flex;flex-wrap:wrap;gap:7px;margin:14px 0}
+#staffEmailWorkspace .mail-body {border-top:1px solid var(--mail-edge);border-radius:0;max-width:76ch;line-height:1.65}
+#staffEmailWorkspace [data-mail-content] form {max-width:72ch}
