@@ -4,7 +4,61 @@ export const emailPage=()=>`<section id="staffEmailWorkspace" class="panel"><div
 export async function mountEmail(root){const pane=root.querySelector('[data-mail-content]'),status=root.querySelector('[data-mail-status]');let info,busy=false,pageBefore=null,draft=null;
 async function guard(fn){if(busy)return;busy=true;try{await fn();}catch(e){status.textContent=e.message;}finally{busy=false;}}
 function ready(){if(!info?.connected||!info.networkEnabled)throw Error(!info?.networkEnabled?'This test site does not send or read cPanel email. Operations can save secure setup here; connection testing happens on the enabled Cloudflare backend.':'Your mailbox is not connected. Ask Operations to configure and test it.');}
-async function list(before){ready();status.textContent='Loading inbox…';const data=await call('inbox'+(before?'?before='+encodeURIComponent(before):''));if(!root.isConnected)return;pageBefore=data.before;pane.innerHTML=`<h3>Inbox · ${E(info.email)}</h3><div class="mail-list">${data.messages.map(m=>`<button type="button" class="mail-row ${m.seen?'':'mail-unread'}" data-mail-open="${E(m.uid)}" data-validity="${E(m.uidValidity)}"><strong>${E(m.subject)}</strong><span>${E(m.name||m.from)}</span><small>${E(m.date)}${m.seen?'':' · Unread'}</small></button>`).join('')||'<p>Your inbox is empty.</p>'}</div>${pageBefore?'<button type="button" data-older>Older emails</button>':''}<article data-email-reader></article>`;status.textContent='Inbox loaded. No email was changed.';pane.querySelector('[data-older]')?.addEventListener('click',()=>guard(()=>list(pageBefore)));pane.querySelectorAll('[data-mail-open]').forEach(b=>b.onclick=()=>guard(async()=>{status.textContent='Opening email…';const m=await call('message?uid='+encodeURIComponent(b.dataset.mailOpen)+'&uidValidity='+encodeURIComponent(b.dataset.validity));const reader=pane.querySelector('[data-email-reader]');reader.innerHTML=`<h3>${E(m.subject)}</h3><p>From: ${E(m.name)} &lt;${E(m.from)}&gt; · ${E(m.date)}</p><pre class="mail-body">${E(m.text)}</pre>${m.attachments?.length?`<p>Attachments: ${m.attachments.map(a=>E(a.name)).join(', ')}. Use your cPanel webmail for attachment downloads in this release.</p>`:''}<div class="inline-actions"><button type="button" data-reply>Reply</button><button type="button" data-handled>Mark handled & record work</button></div>`;reader.querySelector('[data-reply]').onclick=()=>compose(m);reader.querySelector('[data-handled]').onclick=()=>guard(async()=>{await call('handled',{reference:m.uidValidity+':'+m.uid});status.textContent='Marked read and recorded as handled. Repeating this action will not duplicate the work count.';});status.textContent='Email opened. External images and email HTML are not loaded.';}));}
+const mailDate=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'});
+function dateLabel(value){
+ const timestamp=Date.parse(value);
+ return Number.isFinite(timestamp)?mailDate.format(timestamp):'';
+}
+function messageRow(m){
+ return `<button type="button" class="mail-row" data-mail-open="${E(m.uid)}" data-seen="${m.seen?'true':'false'}" aria-pressed="false">
+ <span class="mail-sender">${E(m.name||m.from)}</span><span class="mail-flag">${m.seen?'Read':'Unread'}</span>
+ <span class="mail-subject">${E(m.subject||'(No subject)')}</span><small>${E(dateLabel(m.date))}</small></button>`;
+}
+async function list(before){
+ ready();status.textContent='Loading inbox…';
+ const data=await call('inbox'+(before?'?before='+encodeURIComponent(before):''));
+ if(!root.isConnected)return;
+ pageBefore=data.before;
+ pane.innerHTML=`<h3>Inbox · ${E(info.email)}</h3><div class="mail-split"><div class="mail-index"><div class="mail-list">${data.messages.map(messageRow).join('')||'<p>Your inbox is empty.</p>'}</div>${pageBefore?'<button type="button" data-older>Older emails</button>':''}</div><article data-email-reader tabindex="-1" aria-label="Reading pane"><p>Select an email to read it.</p></article></div>`;
+ status.textContent='';
+ const split=pane.querySelector('.mail-split'),reader=pane.querySelector('[data-email-reader]');
+ let selection=0;
+ function back(row){
+  selection++;
+  split.classList.remove('mail-reading');
+  row.focus();
+ }
+ async function open(row,message){
+  const request=++selection;
+  for(const button of split.querySelectorAll('[data-mail-open]'))button.setAttribute('aria-pressed',String(button===row));
+  split.classList.add('mail-reading');
+  reader.innerHTML='<button type="button" data-back>← Message list</button><p role="status">Opening email…</p>';
+  reader.querySelector('[data-back]').onclick=()=>back(row);
+  reader.focus();
+  try{
+   const m=await call('message?uid='+encodeURIComponent(message.uid)+'&uidValidity='+encodeURIComponent(message.uidValidity));
+   if(request!==selection||!reader.isConnected)return;
+   reader.innerHTML=`<button type="button" data-back>← Message list</button><h3>${E(m.subject||'(No subject)')}</h3>
+   <p>${E(m.name)} &lt;${E(m.from)}&gt;</p><small>${E(dateLabel(m.date))}</small>
+   <div class="inline-actions"><button type="button" class="primary" data-reply>Reply</button><button type="button" data-handled>Mark read &amp; record as handled</button></div>
+   <div class="mail-body">${E(m.text)}</div>${m.attachments?.length?`<p>Attachments: ${m.attachments.map(a=>E(a.name)).join(', ')}. Open webmail to download.</p>`:''}`;
+   reader.querySelector('[data-back]').onclick=()=>back(row);
+   reader.querySelector('[data-reply]').onclick=()=>{compose(m);pane.querySelector('textarea')?.focus();};
+   reader.querySelector('[data-handled]').onclick=()=>guard(async()=>{
+    await call('handled',{reference:m.uidValidity+':'+m.uid});
+    row.dataset.seen='true';
+    row.querySelector('.mail-flag').textContent='Read';
+    status.textContent='Email marked read and recorded as handled.';
+   });
+  }catch(error){
+   if(request!==selection||!reader.isConnected)return;
+   reader.querySelector('p').textContent=error.message;
+  }
+ }
+ pane.querySelector('[data-older]')?.addEventListener('click',()=>guard(()=>list(pageBefore)));
+ const byId=new Map(data.messages.map(m=>[String(m.uid),m]));
+ for(const row of split.querySelectorAll('[data-mail-open]'))row.onclick=()=>open(row,byId.get(row.dataset.mailOpen));
+}
 function compose(reply){try{ready();}catch(e){status.textContent=e.message;return;}if(reply||!draft)draft={id:crypto.randomUUID(),to:reply?.replyTo||'',subject:reply?(/^Re:/i.test(reply.subject)?reply.subject:'Re: '+reply.subject):'',text:'',reply:reply||null};reply=draft.reply;const id=draft.id;pane.innerHTML=`<h3>${reply?'Reply to email':'Compose email'}</h3><p>From: <strong>${E(info.name)} &lt;${E(info.email)}&gt;</strong></p><form data-sensitive="true" autocomplete="off"><label>To<input name="to" type="email" required value="${E(draft.to)}" ${reply?'readonly':''}></label><label>Subject<input name="subject" required maxlength="250" value="${E(draft.subject)}"></label><label>Message<textarea name="text" required maxlength="50000" rows="12">${E(draft.text)}</textarea></label><button type="submit" class="primary">${reply?'Send reply':'Send email'}</button></form>`;status.textContent='Draft stays in this tab. Your cPanel password is never shown.';const composeForm=pane.querySelector('form');composeForm.oninput=()=>Object.assign(draft,Object.fromEntries(new FormData(composeForm)));composeForm.onsubmit=e=>{e.preventDefault();e.stopPropagation();const f=e.currentTarget;if(!f.reportValidity())return;guard(async()=>{const b=Object.fromEntries(new FormData(f));f.querySelector('button').disabled=true;try{await call('send',{...b,id,...(reply?{reply:{uid:reply.uid,uidValidity:reply.uidValidity}}:{})});draft=null;pane.innerHTML='<h3>Mail server accepted your email</h3><p>Your email activity was recorded. Acceptance does not guarantee delivery to the recipient’s inbox.</p>';status.textContent='Email accepted and work recorded.';}finally{if(f.isConnected)f.querySelector('button').disabled=false;}});};}
 async function activity(){const d=await call('activity');pane.innerHTML=`<h3>Email work activity</h3><h4>Accessible team summary · last ${E(d.periodDays)} days</h4><div class="tablewrap"><table><thead><tr><th>Staff</th><th>Activity</th><th>Count</th></tr></thead><tbody>${(d.summary||[]).map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.kind)}</td><td>${E(x.count)}</td></tr>`).join('')||'<tr><td colspan="3">No email work recorded.</td></tr>'}</tbody></table></div><h4>Your recent activity</h4>${d.activity.map(x=>`<p><strong>${E(x.kind)}</strong> · ${E(new Date(x.at).toLocaleString())}</p>`).join('')||'<p>No email work recorded yet.</p>'}`;status.textContent='Email activity loaded.';}
 root.addEventListener('click',e=>{const b=e.target.closest('[data-email-page]');if(!b)return;guard(async()=>{if(b.dataset.emailPage==='setup')return openStaffMailSetup();if(b.dataset.emailPage==='compose')return compose();if(b.dataset.emailPage==='activity')return activity();return list();});});
