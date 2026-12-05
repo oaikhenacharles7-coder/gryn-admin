@@ -5,7 +5,7 @@ export function routeOptions(s,school){
  return '<option value="">Select a platform</option>'+['Direct school','Partner platform'].map(kind=>`<optgroup label="${kind}">${rows.filter(r=>r.kind===kind).map(r=>`<option value="${E(r.id)}">${E(r.name)}</option>`).join('')}</optgroup>`).join('');
 }
 export function handoffMarkup(s,school){
- return `<section class="panel" data-handoff><h3>Submission workspace</h3><label>Submission platform<select name="submissionRoute">${routeOptions(s,school)}</select></label><p data-destination role="status">Select the school or partner handling this application.</p><button type="button" data-launch hidden>Start submission</button><div data-portal></div><div data-work-actions hidden><button type="button" data-event="progress">Record progress</button> <button type="button" data-event="blocked">Report portal unavailable</button></div></section>`;
+ return `<section class="panel" data-handoff><h3>Application submission</h3><label>Submission platform<select name="submissionRoute">${routeOptions(s,school)}</select></label><p data-destination role="status">Select the school or partner handling this application.</p><button type="button" data-launch hidden>Start submission</button><div data-portal></div><div data-work-actions hidden><button type="button" data-event="progress">Record progress</button> <button type="button" data-event="blocked">Report portal unavailable</button></div></section>`;
 }
 export function bindHandoff(form,s,recordWork,mountPortal=(frame,url)=>{frame.src=url;}){
  const select=form.elements.submissionRoute,school=form.elements.school,launch=form.querySelector('[data-launch]'),confirm=form.querySelector('[data-submit-case]');
