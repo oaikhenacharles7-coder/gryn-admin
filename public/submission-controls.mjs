@@ -1,25 +1,48 @@
-import {choices,directory,safeLink} from './submission-routes.mjs';
+import {choices,directory,safeLink,blocksEmbedding} from './submission-routes.mjs';
 const E=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function routeOptions(s,school){
  const rows=choices(s,school);
  return '<option value="">Select a platform</option>'+['Direct school','Partner platform'].map(kind=>`<optgroup label="${kind}">${rows.filter(r=>r.kind===kind).map(r=>`<option value="${E(r.id)}">${E(r.name)}</option>`).join('')}</optgroup>`).join('');
 }
 export function handoffMarkup(s,school){
- return `<section class="panel" data-handoff><h3>External submission</h3><label>Submission platform<select name="submissionRoute">${routeOptions(s,school)}</select></label><p data-destination>Select the school or partner handling this application.</p><a class="secondary smallbtn" data-launch hidden target="_blank" rel="noopener noreferrer">Submit application ↗</a><p class="hint">Complete the application in the portal, then return here to confirm submission. If the direct school is missing, ask Admin to add its link.</p></section>`;
+ return `<section class="panel" data-handoff><h3>Submission workspace</h3><label>Submission platform<select name="submissionRoute">${routeOptions(s,school)}</select></label><p data-destination role="status">Select the school or partner handling this application.</p><button type="button" data-launch hidden>Start submission</button><div data-portal></div><div data-work-actions hidden><button type="button" data-event="progress">Record progress</button> <button type="button" data-event="blocked">Report portal unavailable</button></div></section>`;
 }
-export function bindHandoff(form,s,check){
+export function bindHandoff(form,s,recordWork,mountPortal=(frame,url)=>{frame.src=url;}){
  const select=form.elements.submissionRoute,school=form.elements.school,launch=form.querySelector('[data-launch]'),confirm=form.querySelector('[data-submit-case]');
- if(!select||!launch)return;
- let previousSchool=school.value;
+ if(!select||!launch||!confirm)return;
+ const panel=form.querySelector('[data-portal]'),actions=form.querySelector('[data-work-actions]'),status=form.querySelector('[data-destination]');
+ let previousSchool=school.value,generation=0,busy=false;
  function update(){
-  confirm.hidden=true;delete form.openedSubmissionRoute;
+  generation++;confirm.hidden=true;actions.hidden=true;panel.replaceChildren();delete form.openedSubmissionRoute;
   if(previousSchool!==school.value){previousSchool=school.value;select.innerHTML=routeOptions(s,school.value);}
-  const r=choices(s,school.value).find(r=>r.id===select.value);
-  launch.hidden=!r;launch.removeAttribute('href');if(r)launch.href=safeLink(r.url);
-  form.querySelector('[data-destination]').textContent=r?r.kind+' · '+new URL(r.url).hostname:'Select the school or partner handling this application.';
+  const route=choices(s,school.value).find(r=>r.id===select.value);
+  launch.hidden=!route;status.textContent=route?route.name+' · '+new URL(route.url).hostname:'Select the school or partner handling this application.';
+ }
+ async function perform(event){
+  if(busy)return;
+  const route=choices(s,school.value).find(r=>r.id===select.value);
+  if(!route)return;
+  const version=generation,url=safeLink(route.url);
+  if(event==='start'&&blocksEmbedding(url))event='blocked';
+  busy=true;launch.disabled=true;for(const b of actions.children)b.disabled=true;
+  try{
+   await recordWork(event,route);
+   if(version!==generation||!form.isConnected)return;
+   if(event==='blocked'){
+    update();status.textContent='Portal unavailable inside the CRM. Your attempt was recorded. The application remains pending.';return;
+   }
+   if(event==='progress'){status.textContent='Progress recorded under your staff account.';return;}
+   const frame=document.createElement('iframe');frame.title=route.name+' application portal';
+   frame.setAttribute('sandbox','allow-forms allow-scripts allow-same-origin allow-downloads');frame.referrerPolicy='no-referrer';
+   frame.style.cssText='display:block;width:100%;height:65vh;border:1px solid currentColor;border-radius:8px';
+   mountPortal(frame,url);panel.replaceChildren(frame);actions.hidden=false;launch.hidden=true;
+   form.openedSubmissionRoute=route.id;confirm.hidden=false;
+   status.textContent='Attempt recorded. Confirm only after the provider accepts the application. If sign-in or the form fails to load, report the portal unavailable.';
+  }catch(error){status.textContent=error.message;}
+  finally{busy=false;launch.disabled=false;for(const b of actions.children)b.disabled=false;}
  }
  select.onchange=update;school.addEventListener('input',update);school.addEventListener('change',update);
- launch.onclick=e=>{try{check();form.openedSubmissionRoute=select.value;confirm.hidden=false;}catch(err){e.preventDefault();form.querySelector('[data-destination]').textContent=err.message;}};
+ launch.onclick=()=>perform('start');for(const b of actions.children)b.onclick=()=>perform(b.dataset.event);
  update();
 }
 export function adminList(s){

@@ -20,3 +20,7 @@ export function selectedRoute(s,school,id){
  if(!r)throw Error('Choose a submission platform for this school.');
  return {id:r.id,name:r.name,kind:r.kind};
 }
+
+export function blocksEmbedding(url){
+ return ['crm.mhglobalgroup.com','grynindexedu.unisetu.com','account.campora.global'].includes(new URL(url).hostname);
+}
