@@ -72,6 +72,7 @@ function dateLabel(value){
  const timestamp=Date.parse(value);
  return Number.isFinite(timestamp)?mailDate.format(timestamp):'';
 }
+function headerRows(fields){return fields.filter(([,v])=>v).map(([k,v])=>`<dt>${E(k)}</dt><dd>${E(v)}</dd>`).join('');}
 function messageRow(m){
  return `<button type="button" class="mail-row" data-mail-open="${E(m.uid)}" data-seen="${m.seen?'true':'false'}" aria-pressed="false">
  <span class="mail-sender">${E(m.name||m.from)}</span><span class="mail-flag">${m.seen?'Read':'Unread'}</span>
@@ -102,12 +103,32 @@ async function list(before){
    const m=await call('message?uid='+encodeURIComponent(message.uid)+'&uidValidity='+encodeURIComponent(message.uidValidity));
    if(request!==selection||!reader.isConnected)return;
    reader.innerHTML=`<button type="button" data-back>← Message list</button><h3>${E(m.subject||'(No subject)')}</h3>
-   <p>${E(m.name)} &lt;${E(m.from)}&gt;</p><small>${E(dateLabel(m.date))}</small>
-   <div class="inline-actions"><button type="button" class="primary" data-reply>Reply</button><button type="button" data-handled>Mark read &amp; record as handled</button></div>
+   <dl class="mail-headers">${headerRows([['From',[m.name,m.from].filter(Boolean).join(' · ')],['To',m.to||'Undisclosed'],['Cc',m.cc],['Date',m.originalDate||m.date]])}</dl>
+   <div class="inline-actions" aria-label="Message actions"><button type="button" class="primary" data-reply>Reply</button><button type="button" data-forward>Forward</button><button type="button" data-action="archive">Archive</button><button type="button" data-action="spam">Spam</button><button type="button" data-action="trash">Delete</button><button type="button" data-star aria-pressed="${Boolean(m.starred)}">${m.starred?'Unstar':'Star'}</button></div>
+   <details class="mail-more"><summary>More</summary><dl class="mail-headers">${headerRows([['Subject',m.subject],['Message ID',m.messageId||'Unavailable'],['X-Mozilla-Status',m.mozillaStatus||'Header absent']])}</dl>
+   <button type="button" data-action="${row.dataset.seen==='true'?'unread':'read'}">${row.dataset.seen==='true'?'Mark unread':'Mark read'}</button>
+   <button type="button" data-handled>Mark read &amp; record as handled</button>
+   <button type="button" data-contrast aria-pressed="false">High contrast</button></details>
    <div class="mail-body">${E(m.text)}</div><section data-mail-files></section>`;
    showAttachments(reader.querySelector('[data-mail-files]'),m.attachments);
    reader.querySelector('[data-back]').onclick=()=>back(row);
-   reader.querySelector('[data-reply]').onclick=()=>{compose(m);pane.querySelector('textarea')?.focus();};
+   reader.querySelector('[data-reply]').onclick=()=>compose(m);
+   reader.querySelector('[data-forward]').onclick=()=>compose(m,true);
+   const contrast=reader.querySelector('[data-contrast]');
+   contrast.onclick=()=>contrast.setAttribute('aria-pressed',String(reader.querySelector('.mail-body').classList.toggle('mail-contrast')));
+   const star=reader.querySelector('[data-star]');
+   star.dataset.action=m.starred?'unstar':'star';
+   for(const button of reader.querySelectorAll('[data-action]'))button.onclick=()=>guard(async()=>{
+    const action=button.dataset.action;
+    if(action==='trash'&&!confirm('Move this message to Trash?'))return;
+    await call('action',{action,uid:m.uid,uidValidity:m.uidValidity});
+    if(['archive','spam','trash'].includes(action)){if(row.isConnected)row.remove();if(request!==selection)return;await list();return;}
+    if(action==='star'||action==='unstar'){
+     const active=action==='star';button.dataset.action=active?'unstar':'star';button.textContent=active?'Unstar':'Star';button.setAttribute('aria-pressed',String(active));
+    }else{
+     const seen=action==='read';row.dataset.seen=String(seen);row.querySelector('.mail-flag').textContent=seen?'Read':'Unread';button.dataset.action=seen?'unread':'read';button.textContent=seen?'Mark unread':'Mark read';
+    }
+   });
    reader.querySelector('[data-handled]').onclick=()=>guard(async()=>{
     await call('handled',{reference:m.uidValidity+':'+m.uid});
     row.dataset.seen='true';
@@ -123,7 +144,28 @@ async function list(before){
  const byId=new Map(data.messages.map(m=>[String(m.uid),m]));
  for(const row of split.querySelectorAll('[data-mail-open]'))row.onclick=()=>open(row,byId.get(row.dataset.mailOpen));
 }
-function compose(reply){try{ready();}catch(e){status.textContent=e.message;return;}if(reply||!draft)draft={id:crypto.randomUUID(),to:reply?.replyTo||'',subject:reply?(/^Re:/i.test(reply.subject)?reply.subject:'Re: '+reply.subject):'',text:'',files:[],from:info.email,cc:'',bcc:'',reply:reply?{uid:reply.uid,uidValidity:reply.uidValidity}:null};reply=draft.reply;const id=draft.id;pane.innerHTML=`<h3>${reply?'Reply to email':'Compose email'}</h3><form data-sensitive="true" autocomplete="off"><label>From · verified mailbox<input name="from" type="email" required value="${E(draft.from)}"></label><label>To<input name="to" type="email" multiple required value="${E(draft.to)}" ${reply?'readonly':''}></label><label>Cc<input name="cc" type="email" multiple value="${E(draft.cc)}"></label><label>Bcc<input name="bcc" type="email" multiple value="${E(draft.bcc)}"></label><label>Subject<input name="subject" required maxlength="250" value="${E(draft.subject)}"></label><label>Message<textarea name="text" required maxlength="50000" rows="12">${E(draft.text)}</textarea></label>${info.attachmentsEnabled?'<label>Attach files<input type="file" multiple data-mail-upload></label><small>Up to 8 files, 2 MiB total.</small><div data-selected-files></div>':''}<button type="submit" class="primary">${reply?'Send reply':'Send email'}</button></form>`;status.textContent='Draft stays in this tab. Your cPanel password is never shown.';const composeForm=pane.querySelector('form');const picker=composeForm.querySelector('[data-mail-upload]');
+function compose(reply,forward=false){
+ try{ready();}catch(e){status.textContent=e.message;return;}
+ if(reply&&draft&&!confirm('Replace your current email draft?'))return;
+ if(reply||!draft){
+  const files=[];
+  if(forward){
+   for(const item of reply.attachments||[]){
+    if(typeof item.data!=='string')continue;
+    files.push(new File([Uint8Array.from(atob(item.data),c=>c.charCodeAt(0))],item.name));
+   }
+   if(files.length!==(reply.attachments||[]).length||files.length>8||files.reduce((sum,f)=>sum+f.size,0)>2097152){
+    if(!confirm('The original attachments cannot all be forwarded within CRM limits. Forward the text only?'))return;
+    files.length=0;
+   }
+  }
+  const subject=reply?.subject||'';
+  draft={id:crypto.randomUUID(),from:info.email,cc:'',bcc:'',files,forward,to:forward?'':reply?.replyTo||'',
+   subject:forward?(/^Fwd:/i.test(subject)?subject:'Fwd: '+subject):reply?(/^Re:/i.test(subject)?subject:'Re: '+subject):'',
+   text:forward?['','Forwarded message','From: '+reply.from,'Date: '+(reply.originalDate||reply.date),'Subject: '+subject,'',reply.text].join('\n'):'',
+   reply:reply&&!forward?{uid:reply.uid,uidValidity:reply.uidValidity}:null};
+ }
+ reply=draft.reply;const id=draft.id;pane.innerHTML=`<h3>${reply?'Reply to email':draft.forward?'Forward email':'Compose email'}</h3><form data-sensitive="true" autocomplete="off"><label>From · verified mailbox<input readonly name="from" type="email" required value="${E(draft.from)}"></label><label>To<input name="to" type="email" multiple required value="${E(draft.to)}" ${reply?'readonly':''}></label><label>Cc<input name="cc" type="email" multiple value="${E(draft.cc)}"></label><label>Bcc<input name="bcc" type="email" multiple value="${E(draft.bcc)}"></label><label>Subject<input name="subject" required maxlength="250" value="${E(draft.subject)}"></label><details class="mail-more"><summary>Message details</summary><dl class="mail-headers">${headerRows([['Date','Set when sent'],['Message ID','<'+id+'@grynindexedu.com>'],['X-Mozilla-Status','Incoming header only']])}</dl></details><label>Message<textarea name="text" required maxlength="50000" rows="12">${E(draft.text)}</textarea></label>${info.attachmentsEnabled?'<label>Attach files<input type="file" multiple data-mail-upload></label><small>Up to 8 files, 2 MiB total.</small><div data-selected-files></div>':''}<button type="submit" class="primary">${reply?'Send reply':'Send email'}</button></form>`;status.textContent='Draft stays in this tab. Your cPanel password is never shown.';const composeForm=pane.querySelector('form');const picker=composeForm.querySelector('[data-mail-upload]');
  if(picker){
   const selected=composeForm.querySelector('[data-selected-files]');
   function drawFiles(){selected.replaceChildren();for(const file of draft.files){
@@ -136,7 +178,7 @@ function compose(reply){try{ready();}catch(e){status.textContent=e.message;retur
    draft.files=files;drawFiles();status.textContent='';
   };drawFiles();
  }
- composeForm.oninput=()=>Object.assign(draft,Object.fromEntries(new FormData(composeForm)));composeForm.onsubmit=e=>{e.preventDefault();e.stopPropagation();const f=e.currentTarget;if(!f.reportValidity())return;guard(async()=>{const b=Object.fromEntries(new FormData(f));f.querySelector('button').disabled=true;try{const attachments=await encodeMailFiles(draft.files);await call('send',{...b,id,attachments,...(reply?{reply:{uid:reply.uid,uidValidity:reply.uidValidity}}:{})});draft=null;pane.innerHTML='<h3>Mail server accepted your email</h3><p>Your email activity was recorded. Acceptance does not guarantee delivery to the recipient’s inbox.</p>';status.textContent='Email accepted and work recorded.';}finally{if(f.isConnected)f.querySelector('button').disabled=false;}});};}
+ composeForm.oninput=()=>Object.assign(draft,Object.fromEntries(new FormData(composeForm)));composeForm.onsubmit=e=>{e.preventDefault();e.stopPropagation();const f=e.currentTarget;if(!f.reportValidity())return;guard(async()=>{const b=Object.fromEntries(new FormData(f));f.querySelector('button[type=submit]').disabled=true;try{const attachments=await encodeMailFiles(draft.files);await call('send',{...b,id,attachments,...(reply?{reply:{uid:reply.uid,uidValidity:reply.uidValidity}}:{})});draft=null;pane.innerHTML='<h3>Mail server accepted your email</h3><p>Your email activity was recorded. Acceptance does not guarantee delivery to the recipient’s inbox.</p>';status.textContent='Email accepted and work recorded.';}finally{if(f.isConnected)f.querySelector('button[type=submit]').disabled=false;}});};}
 async function activity(){const d=await call('activity');pane.innerHTML=`<h3>Email work activity</h3><h4>Accessible team summary · last ${E(d.periodDays)} days</h4><div class="tablewrap"><table><thead><tr><th>Staff</th><th>Activity</th><th>Count</th></tr></thead><tbody>${(d.summary||[]).map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.kind)}</td><td>${E(x.count)}</td></tr>`).join('')||'<tr><td colspan="3">No email work recorded.</td></tr>'}</tbody></table></div><h4>Your recent activity</h4>${d.activity.map(x=>`<p><strong>${E(x.kind)}</strong> · ${E(new Date(x.at).toLocaleString())}</p>`).join('')||'<p>No email work recorded yet.</p>'}`;status.textContent='Email activity loaded.';}
 root.addEventListener('click',e=>{const b=e.target.closest('[data-email-page]');if(!b)return;guard(async()=>{if(b.dataset.emailPage==='setup')return openStaffMailSetup();if(b.dataset.emailPage==='compose')return compose();if(b.dataset.emailPage==='activity')return activity();return list();});});
 try{info=await call('status');if(!root.isConnected)return;root.querySelector('[data-email-page="setup"]').hidden=!info.canManage;status.textContent=info.connected&&info.networkEnabled?'Connected · '+info.email:(info.configured?'Mailbox settings saved · ':'Not connected · ')+info.email+(info.networkEnabled?'':' · Provider connections are disabled in this test environment.');if(info.connected&&info.networkEnabled)await list();else pane.innerHTML='<p>Your existing cPanel mailbox will appear here after Operations saves, tests and enables its connection. CRM sign-in passwords are separate from mailbox passwords.</p>';}catch(e){status.textContent=e.message;}}
