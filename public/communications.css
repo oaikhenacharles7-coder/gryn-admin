@@ -65,3 +65,9 @@ body:is(.dark,[data-theme="dark"]) #staffEmailWorkspace {
 .mail-file pre {white-space:pre-wrap;overflow-wrap:anywhere}
 .mail-file summary {cursor:pointer}
 [data-selected-files] {display:flex;flex-wrap:wrap;gap:.5rem;margin-block:.5rem}
+#staffEmailWorkspace .mail-headers {display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.35rem 1rem;margin:.6rem 0;font-size:.9rem}
+#staffEmailWorkspace .mail-headers dt {font-weight:600}
+#staffEmailWorkspace .mail-headers dd {margin:0;overflow-wrap:anywhere}
+#staffEmailWorkspace .mail-more {padding:.6rem 0;border-top:1px solid var(--mail-edge)}
+#staffEmailWorkspace .mail-more summary {cursor:pointer;font-weight:600}
+#staffEmailWorkspace .mail-body.mail-contrast {background:#101418;color:#fff;padding:1rem}
