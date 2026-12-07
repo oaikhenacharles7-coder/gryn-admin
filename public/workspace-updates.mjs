@@ -25,7 +25,7 @@ export function installWorkspaceUpdates(ctx){
   const box=document.createElement('section');box.id='notificationDropdown';box.hidden=true;box.setAttribute('aria-label','Notifications');document.body.append(box);
   const popups=document.createElement('div');popups.id='notificationPopups';popups.setAttribute('aria-live','polite');document.body.append(popups);
   const roles=()=>[...base.map(name=>({name,baseRole:name})),...(ctx.state().roleProfiles||[])];
-  const items=()=>cache.slice().reverse().map(n=>`<button class="notification-item ${n.read?'read':''}" data-open-notification="${esc(n.id)}">${notificationAvatar(ctx.state(),n)}<strong>${esc(n.title)}</strong><span>${esc(n.body)}</span><small>${new Date(n.at).toLocaleString()}</small></button>`).join('')||'<p>No notifications yet.</p>';
+  const items=()=>cache.filter(n=>!n.read).reverse().map(n=>`<button class="notification-item ${n.read?'read':''}" data-open-notification="${esc(n.id)}">${notificationAvatar(ctx.state(),n)}<strong>${esc(n.title)}</strong><span>${esc(n.body)}</span><small>${new Date(n.at).toLocaleString()}</small></button>`).join('')||'<p>No unread notifications.</p>';
   function notify(list){
     latest=list;for(const n of list)if(n.read)confirmed.add(n.id);
     cache=list.map(n=>isRead(n.id)?{...n,read:true}:n);list=cache;
