@@ -1,27 +1,51 @@
 import {choices,directory,safeLink,blocksEmbedding} from './submission-routes.mjs';
 const E=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export function routeOptions(s,school){
- const rows=choices(s,school);
- return '<option value="">Select a platform</option>'+['Direct school','Partner platform'].map(kind=>`<optgroup label="${kind}">${rows.filter(r=>r.kind===kind).map(r=>`<option value="${E(r.id)}">${E(r.name)}</option>`).join('')}</optgroup>`).join('');
+const schoolKey=name=>String(name||'').trim().toLowerCase().replace(/^the /,'').replace(/\s+/g,' ');
+export function platformList(s){
+ const routes=directory(s),direct=routes.filter(r=>r.kind==='Direct school');
+ const linked=new Set(direct.map(r=>schoolKey(r.school)));
+ const schools=new Map();
+ for(const school of s.schools||[]){
+  const key=schoolKey(school.name);
+  if(!key||school.directoryArchived||!school.direct||linked.has(key)||schools.has(key))continue;
+  schools.set(key,{id:'catalogue-school:'+key,name:school.name,school:school.name,kind:'Direct school'});
+ }
+ return [...direct,...schools.values()].sort((a,b)=>a.school.localeCompare(b.school)||a.name.localeCompare(b.name))
+  .concat(routes.filter(r=>r.kind==='Partner platform'));
+}
+export function routeOptions(s){
+ const rows=platformList(s);
+ return '<option value="">Select a school or partner platform</option>'+['Direct school','Partner platform'].map(kind=>`<optgroup label="${kind}">${rows.filter(r=>r.kind===kind).map(r=>`<option value="${E(r.id)}">${E(r.kind==='Direct school'&&schoolKey(r.name)!==schoolKey(r.school)?r.school+' · '+r.name:r.name)}${r.url?'':' · Link needed'}</option>`).join('')}</optgroup>`).join('');
 }
 export function handoffMarkup(s,school){
- return `<section class="panel" data-handoff><h3>Application submission</h3><label>Submission platform<select name="submissionRoute">${routeOptions(s,school)}</select></label><p data-destination role="status">Select the school or partner handling this application.</p><button type="button" data-launch hidden>Start submission</button><div data-portal></div><div data-work-actions hidden><button type="button" data-event="progress">Record progress</button> <button type="button" data-event="blocked">Report portal unavailable</button></div></section>`;
+ return `<section class="panel" data-handoff><h3>Application submission</h3><label>Submission platform<select name="submissionRoute">${routeOptions(s)}</select></label><p data-destination role="status">Select the school or partner handling this application.</p><button type="button" data-use-school hidden>Use this school on the application</button><button type="button" data-launch hidden>Start submission</button><div data-portal></div><div data-work-actions hidden><button type="button" data-event="progress">Record progress</button> <button type="button" data-event="blocked">Report portal unavailable</button></div></section>`;
 }
 export function bindHandoff(form,s,recordWork,mountPortal=(frame,url)=>{frame.src=url;}){
  const select=form.elements.submissionRoute,school=form.elements.school,launch=form.querySelector('[data-launch]'),confirm=form.querySelector('[data-submit-case]');
  if(!select||!launch||!confirm)return;
  const panel=form.querySelector('[data-portal]'),actions=form.querySelector('[data-work-actions]'),status=form.querySelector('[data-destination]');
- let previousSchool=school.value,generation=0,busy=false;
+ const savedSchool=school.value,options=platformList(s),useSchool=form.querySelector('[data-use-school]');
+ const selected=()=>options.find(r=>r.id===select.value);
+ let generation=0,busy=false;
  function update(){
   generation++;confirm.hidden=true;actions.hidden=true;panel.replaceChildren();delete form.openedSubmissionRoute;
-  if(previousSchool!==school.value){previousSchool=school.value;select.innerHTML=routeOptions(s,school.value);}
-  const route=choices(s,school.value).find(r=>r.id===select.value);
-  launch.hidden=!route;status.textContent=route?route.name+' · '+new URL(route.url).hostname:'Select the school or partner handling this application.';
+  const route=selected(),direct=route?.kind==='Direct school';
+  const different=direct&&schoolKey(school.value)!==schoolKey(route.school);
+  const unsaved=schoolKey(school.value)!==schoolKey(savedSchool);
+  useSchool.hidden=!different;
+  launch.hidden=!route?.url||different||unsaved;
+  if(!route){status.textContent='Select the school or partner handling this application.';return;}
+  const details=[route.name];
+  if(different)details.push('This application currently lists '+(school.value||'no school')+'.');
+  else if(unsaved)details.push('Save changes and reopen the application to submit for this school.');
+  if(!route.url)details.push('An admin can add the application URL under Manage submission links.');
+  else details.push(new URL(route.url).hostname);
+  status.textContent=details.join(' · ');
  }
  async function perform(event){
   if(busy)return;
   const route=choices(s,school.value).find(r=>r.id===select.value);
-  if(!route)return;
+  if(!route?.url||schoolKey(school.value)!==schoolKey(savedSchool))return;
   const version=generation,url=safeLink(route.url);
   if(event==='start'&&blocksEmbedding(url))event='blocked';
   busy=true;launch.disabled=true;for(const b of actions.children)b.disabled=true;
@@ -41,6 +65,7 @@ export function bindHandoff(form,s,recordWork,mountPortal=(frame,url)=>{frame.sr
   }catch(error){status.textContent=error.message;}
   finally{busy=false;launch.disabled=false;for(const b of actions.children)b.disabled=false;}
  }
+ useSchool.onclick=()=>{const route=selected();if(route?.kind==='Direct school'){school.value=route.school;school.dispatchEvent(new Event('input',{bubbles:true}));school.dispatchEvent(new Event('change',{bubbles:true}));}};
  select.onchange=update;school.addEventListener('input',update);school.addEventListener('change',update);
  launch.onclick=()=>perform('start');for(const b of actions.children)b.onclick=()=>perform(b.dataset.event);
  update();
