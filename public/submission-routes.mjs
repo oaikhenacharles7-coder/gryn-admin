@@ -17,6 +17,7 @@ export function updateRoute(s,b){
 }
 export function selectedRoute(s,school,id){
  const r=choices(s,school).find(x=>x.id===id);
+ if(!r && normalize(school) && id==='catalogue-school:'+normalize(school))return {id,name:school,kind:'Direct school'};
  if(!r)throw Error('Choose a submission platform for this school.');
  return {id:r.id,name:r.name,kind:r.kind};
 }
