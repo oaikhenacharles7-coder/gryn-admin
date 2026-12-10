@@ -1,1 +1,18 @@
 .bi-report-charts{margin:22px 0}.bi-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-bottom:24px}.bi-chart-card{min-width:0;padding:22px;border:1px solid var(--line,#dfd4e9);border-radius:22px;background:var(--surface,#fff);box-shadow:0 12px 30px #3823480b}.bi-chart-card h3{margin:0 0 20px;font-size:1rem}.bi-wide{grid-column:1/-1}.bi-bars{width:100%;height:auto;overflow:visible}.bi-bars text{font:13px Inter,system-ui,sans-serif;fill:var(--ink,#30213d)}.bi-bars .bi-amount{font-size:11px}.bi-records{padding:16px 0;border-top:1px solid var(--line)}.bi-records>summary{cursor:pointer;font-weight:600;padding:10px 0}html[data-theme=dark] .bi-chart-card{background:#2b2137;border-color:#584367;color:#f2eaf8}html[data-theme=dark] .bi-bars text{fill:#f2eaf8}@media(max-width:760px){.bi-chart-grid{grid-template-columns:1fr}.bi-chart-card{padding:16px}.bi-bars text{font-size:14px}}@media print{.bi-chart-card{break-inside:avoid;box-shadow:none}.bi-records{display:none}}
+
+.report-chart-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.75rem}
+.report-chart-head h3{margin:0}
+.report-chart-head button{font:inherit;font-size:.8rem;border:1px solid var(--line);border-radius:.5rem;padding:.4rem .65rem;color:var(--ink);background:var(--surface);cursor:pointer}
+.bi-report-charts .bi-chart-card{cursor:pointer}
+.bi-records{scroll-margin-top:6rem}
+@media(min-width:851px){
+ body:has(#staffEmailWorkspace),body:has(#sidebar){--rail:204px}
+ body.nav-collapsed:has(#sidebar){--rail:64px}
+ body #sidebar #nav button{min-height:36px!important;padding:5px 9px!important;margin:1px 0!important;gap:8px!important}
+ body #sidebar #nav .ico{width:25px!important;height:25px!important;min-width:25px!important;flex:0 0 25px}
+ body #sidebar #nav .ico svg{width:16px;height:16px}
+ #sidebar #nav .nav-group{margin:3px 0 7px}
+ #sidebar #nav .nav-group>summary{padding:5px 8px}
+ body #sidebar .brand img{max-width:100%}
+}
+@media print{[data-open-full-report]{display:none}}
