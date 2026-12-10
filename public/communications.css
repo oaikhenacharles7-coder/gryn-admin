@@ -71,3 +71,4 @@ body:is(.dark,[data-theme="dark"]) #staffEmailWorkspace {
 #staffEmailWorkspace .mail-more {padding:.6rem 0;border-top:1px solid var(--mail-edge)}
 #staffEmailWorkspace .mail-more summary {cursor:pointer;font-weight:600}
 #staffEmailWorkspace .mail-body.mail-contrast {background:#101418;color:#fff;padding:1rem}
+.mail-formatted{white-space:normal;line-height:1.55;overflow:auto}.mail-formatted img{max-width:100%;height:auto}.mail-formatted table{max-width:100%;border-collapse:collapse}.mail-formatted td,.mail-formatted th{padding:.3em}.mail-formatted p{margin:.6em 0}
