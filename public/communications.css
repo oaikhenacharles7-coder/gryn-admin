@@ -77,3 +77,13 @@ body:is(.dark,[data-theme="dark"]) #staffEmailWorkspace {
 .mail-pictures{margin-bottom:.6rem}
 .mail-body .mail-plain,.mail-body.mail-contrast .mail-layout,.mail-body.mail-contrast .mail-pictures{display:none}
 .mail-body.mail-contrast .mail-plain{display:block;white-space:pre-wrap}
+
+body[data-page="email"] :is(main,#content,#staffEmailWorkspace) {max-width:none;min-width:0}
+#staffEmailWorkspace .mail-split {display:block}
+#staffEmailWorkspace .mail-index {max-height:none}
+#staffEmailWorkspace .mail-split [data-email-reader],
+#staffEmailWorkspace .mail-reading .mail-index {display:none}
+#staffEmailWorkspace .mail-reading [data-email-reader] {display:block;max-height:none;border:0}
+#staffEmailWorkspace .mail-reading [data-back] {display:inline-block}
+#staffEmailWorkspace .mail-body,#staffEmailWorkspace [data-mail-content] form {max-width:none}
+#staffEmailWorkspace .mail-layout {height:75vh}
