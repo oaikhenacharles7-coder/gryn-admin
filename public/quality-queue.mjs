@@ -1,3 +1,4 @@
+import {directApplication} from './workflow-policy.mjs';
 import {PROGRAMS, missingDocuments} from './application-rules.mjs';
 import {approvalCurrent, complianceRequired} from './workflow-policy.mjs';
 import {E} from './visual-charts.mjs';
@@ -21,7 +22,7 @@ export function reviewQueue(state, visibleApps, expanded=false) {
   const leads = new Map(state.leads.map(lead => [lead.id, lead]));
   const rows = [];
   for (const app of visibleApps) {
-    if (leads.get(app.leadId)?.historical || app.testRecord || app.archived || app.historical || String(app.id).startsWith('hist26-') || app.submittedAt || app.visaId || app.status !== 'In review') continue;
+    if (directApplication(state,app) || leads.get(app.leadId)?.historical || app.testRecord || app.archived || app.historical || String(app.id).startsWith('hist26-') || app.submittedAt || app.visaId || app.status !== 'In review') continue;
     const findings = reviewFindings(app);
     if (app.complianceApproval?.status === 'Returned for correction') findings.unshift('Reviewer requested: ' + app.complianceApproval.note);
     const approved = approvalCurrent(state, app);
