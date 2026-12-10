@@ -2,3 +2,42 @@
 .hero-progress svg text{stroke:none}.finance-hero p{max-width:520px}.campus-slide-controls button{font-family:Inter,system-ui,sans-serif}.visual-hero .heroactions{margin-top:15px}.payment-dashboard .chart-legend{max-height:none}.payment-dashboard .donut-layout{grid-template-columns:135px minmax(0,1fr)}.payment-dashboard .chart-legend strong{font-size:10px}.visual-chart-panel .hint{max-width:none}
 /* Compact the landing area so real charts arrive sooner on everyday laptops. */
 body[data-page=dashboard] .page-heading,body[data-page=payments] .page-heading{margin-bottom:12px!important}body[data-page=dashboard] .page-heading .eyebrow,body[data-page=payments] .page-heading .eyebrow,body[data-page=dashboard] .page-heading p,body[data-page=payments] .page-heading p{display:none}body[data-page=dashboard] .page-heading h1,body[data-page=payments] .page-heading h1{font-size:23px!important;margin:0!important}body[data-page=dashboard] #content>[data-workspace-tools]>button,body[data-page=payments] #content>[data-workspace-tools]>button{padding:6px 10px;min-height:30px;margin-bottom:12px;font-size:11px}.visual-hero,.finance-hero{padding:22px 28px}.visual-hero h2{font-size:29px!important;line-height:1.14}.visual-hero p{font-size:11px;line-height:1.65}.hero-progress svg{width:135px;height:135px}.visual-hero .heroactions{margin-top:11px}.visual-hero .heroactions button{border-radius:7px}.visual-section-title{margin:20px 0 14px}.visual-section-title h2{font-size:20px!important}.visual-kpis{margin-bottom:19px}.v-kpi{padding:17px 17px}.v-kpi>strong{font-size:29px;margin:8px 0 6px}.v-kpi-top{min-height:29px}.finance-hero h2{font-size:27px!important}.finance-hero-label{padding:15px 20px}.finance-shortcuts{grid-template-columns:repeat(4,minmax(0,1fr))}.finance-shortcuts button{padding:12px}.finance-shortcuts small{font-size:9px}.finance-shortcuts b{display:none}body[data-page=payments] .payment-dashboard .visual-kpis{order:0}@media(max-width:1100px){.finance-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.visual-hero h2,.finance-hero h2{font-size:25px!important}.visual-hero,.finance-hero{padding:21px}.v-kpi{padding:15px 13px}.v-kpi>strong{font-size:25px}}
+
+/* Staff dashboard surfaces use the same palette as the admissions overview. */
+body[data-page="dashboard"] {
+ --desk-paper:#fff;--desk-ink:#191638;--desk-muted:#544f69;--desk-edge:#dad6e9;
+ --desk-tint:#f2effa;--desk-highlight:#ebe6ff;--desk-accent:#6841b5;
+ --desk-surface:linear-gradient(132deg,#f6f3ff 0%,#fff 52%,#f6fbfc 100%);
+ --desk-bg:linear-gradient(135deg,#faf9fd,#f2f2fa 58%,#edf7f6);
+}
+html[data-theme="dark"] body[data-page="dashboard"] {
+ --desk-paper:#1c2033;--desk-ink:#f3f4ff;--desk-muted:#c1c8e0;--desk-edge:#424964;
+ --desk-tint:#282c44;--desk-highlight:#363550;--desk-accent:#c8b5ff;
+ --desk-surface:linear-gradient(132deg,#29253f 0%,#1c2033 52%,#1c2c38 100%);
+ --desk-bg:linear-gradient(135deg,#131522,#1b1c30 58%,#16232c);
+}
+body[data-page="dashboard"] .shell main{background:var(--desk-bg);color:var(--desk-ink)}
+body[data-page="dashboard"] .page-heading{padding-block:12px;border-bottom:1px solid var(--desk-edge)}
+body[data-page="dashboard"] #content .dashboard-home :is(.panel,.v-kpi,.visual-hero){
+ color:var(--desk-ink);background:var(--desk-surface)!important;border:1px solid var(--desk-edge)!important;border-radius:15px;box-shadow:0 6px 22px #30254a0c;
+}
+.dashboard-home .executive-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));align-items:start;gap:12px;margin:8px 0 24px}
+body[data-page="dashboard"] .executive-metrics details.panel{margin:0;padding:0;min-width:0;overflow:hidden}
+.executive-metrics summary{padding:15px 18px;cursor:pointer;list-style:none}
+.executive-metrics summary strong{display:block;font-size:.9rem;font-weight:600}
+.executive-metrics .metric-separator{position:absolute;clip-path:inset(50%)}
+.executive-metrics .metric-value{display:block;margin-top:7px;font-size:1.65rem;line-height:1.15;color:var(--desk-accent)}
+.executive-metrics summary::after{content:'⌄';float:right;margin-top:-22px;color:var(--desk-accent)}
+.executive-metrics details[open]{grid-column:1/-1}.executive-metrics details[open] summary::after{content:'⌃'}
+.executive-metrics details[open]>:not(summary){margin-inline:18px}
+body[data-page="dashboard"] .dashboard-home :is(.panel-head,.taskline,.issueitem,.docrow){border-color:var(--desk-edge)}
+body[data-page="dashboard"] .dashboard-home :is(.panel-head h2,.visual-hero h2,.v-kpi strong,.visual-hero .hero-progress text){color:var(--desk-ink)!important}
+body[data-page="dashboard"] .dashboard-home .hero-progress text{fill:var(--desk-ink)}
+body[data-page="dashboard"] .dashboard-home :is(.hint,.section-source,.visual-hero p,.hero-progress span,.v-kpi small){color:var(--desk-muted)}
+body[data-page="dashboard"] .dashboard-home :is(.visual-eyebrow,.visual-hero em,.linkbtn){color:var(--desk-accent)}
+body[data-page="dashboard"] .dashboard-home .heroactions button{background:var(--desk-tint);color:var(--desk-ink);border-color:var(--desk-edge)}
+body[data-page="dashboard"] .dashboard-home :is(.tablewrap,.staff-performance>section){border:1px solid var(--desk-edge);border-radius:10px;background:var(--desk-paper)}
+body[data-page="dashboard"] .dashboard-home .tablewrap th{background:var(--desk-tint);color:var(--desk-ink)}
+body[data-page="dashboard"] .dashboard-home .tablewrap td{color:var(--desk-ink);border-color:var(--desk-edge)}
+body[data-page="dashboard"] .dashboard-home .performance-bar i{background:linear-gradient(90deg,#9873ed,#5a96d4,#44ae9d)}
+body[data-page="dashboard"] .dashboard-home :is(button,summary,select,input):focus-visible{outline:2px solid var(--desk-accent);outline-offset:2px}
