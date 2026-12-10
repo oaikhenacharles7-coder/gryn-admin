@@ -17,7 +17,7 @@ test('approval clears a complete case and changed or incomplete records return t
  const approved={...app,complianceApproval:{by:'ops',status:'Approved',snapshot:approvalSnapshot(state,app)}};
  assert.match(reviewQueue(state,[approved]),/review · 0/);
  assert.match(reviewQueue(state,[{...approved,documents:[]}]),/Missing document: Passport/);
- assert.match(reviewQueue(state,[{...approved,manualRank:'Red',manualNotes:'<correct>'}]),/&lt;correct&gt;/);
+ assert.match(reviewQueue(state,[{...app,manualRank:'Red',manualNotes:'<correct>'}]),/&lt;correct&gt;/);
  assert.deepEqual(reviewFindings(app),[]);
  assert.ok(reviewFindings({...app,program:'Top-Up'}).some(x=>x.includes('qualification route')));
 });

@@ -6,7 +6,7 @@ const inside = (date, bounds) => Date.parse(date) >= bounds.from && Date.parse(d
 
 export function executiveDashboard({state, actor, metrics, allowed, period, day}, now = Date.now()) {
   const owner = state.staff.find(person => person.id === actor);
-  if (owner?.accessRole !== 'Owner') return '';
+  if (!['Owner','Operations'].includes(owner?.accessRole)) return '';
   const bounds = periodBounds(period, day);
   const leads = new Map(metrics.leads.map(lead => [lead.id, lead]));
   const staff = new Map(state.staff.map(person => [person.id, person.name]));
@@ -22,14 +22,14 @@ export function executiveDashboard({state, actor, metrics, allowed, period, day}
   }
   const attention = [], performance = [];
   if (allowed.includes('leads')) {
-    const followups = metrics.leads.flatMap(lead => (lead.caseFollowups || [])
+    const followups = metrics.leads.filter(l=>!historical(l)).flatMap(lead => (lead.caseFollowups || [])
       .filter(followup => followup.status !== 'Completed' && Date.parse(followup.dueAt) < now)
       .map(followup => [
         lead.name, (staff.get(followup.assignedTo) || 'Unassigned') + ' · due ' + lagosDay(new Date(followup.dueAt)),
         'lead', lead.id
       ]));
     attention.push(records('Overdue student follow-ups', followups, 'High priority · open follow-ups with a recorded deadline. Open the student record to review or complete the action.'));
-    attention.push(records('Unassigned leads', metrics.leads.filter(lead => !staff.has(lead.staffId)).map(leadRow), 'Medium priority · review ownership, including imported backlog.'));
+    attention.push(records('Unassigned leads', metrics.leads.filter(lead => !historical(lead) && !staff.has(lead.staffId)).map(leadRow), 'Medium priority · review ownership, for current cases.'));
     performance.push(records('New leads received', periodLeads.map(leadRow), 'Live entries by date received. Historical imports are excluded from new intake.'));
   }
   if (allowed.includes('tasks') && Array.isArray(state.tasks)) {
@@ -43,6 +43,17 @@ export function executiveDashboard({state, actor, metrics, allowed, period, day}
       performance.push(records('New lead cohort with a recorded submission', periodLeads.filter(lead => cohortApplicants.has(lead.id)).map(leadRow), 'Of the new leads received in this period, those with a dated submission by today. Applications without a submission date cannot establish conversion.', periodLeads.length ? cohortApplicants.size + ' / ' + periodLeads.length : 'No cohort'));
     }
     performance.push(records('Historical applications without a submission date', metrics.apps.filter(app => historical(app) && !Number.isFinite(Date.parse(app.submittedAt))).map(appRow), 'Data quality across all intakes. These applications remain available in the register and are excluded from dated submission totals.'));
+  }
+  if(allowed.includes('applications')){
+    for(const [title,key] of [['Destinations','country'],['Assigned officers','staff'],['Agents and referrals','agent']]){
+      const totals=new Map();for(const app of submitted){const l=leads.get(app.leadId);const name=key==='country'?(app.country||l?.country):key==='staff'?staff.get(l?.admissionId||l?.staffId):state.referrals?.find(r=>r.id===l?.referralId)?.name;
+       const group=name||(key==='agent'?'Direct / unattributed':'Unassigned');totals.set(group,1+(totals.get(group)||0));}
+      performance.push(records(title,[...totals].sort((a,b)=>b[1]-a[1]).map(([name,count])=>[name,count+' submitted']), 'Recorded submissions during the selected period.',submitted.length));
+    }
+    const length=bounds.to-bounds.from;
+    if(now>=bounds.from+86400000&&now<bounds.to&&submitted.length){
+     const elapsed=Math.max(1,now-bounds.from);performance.push(records('Projected submissions by period end',[], 'At the current submission rate, assuming the pace holds. Based on '+submitted.length+' dated submissions so far.',Math.round(submitted.length*length/elapsed)));
+    }
   }
   return `<section class="visual-dashboard"><header class="panel"><h2>Gryn Index | Executive Control Centre</h2><p>Welcome, ${E(owner.name)}.</p></header><h2>Critical Management Attention</h2><p>Current workload as of ${E(lagosDay(new Date(now)))} · Lagos</p>${attention.join('')}<h2>Organisation Performance</h2><div class="visual-filters"><label>Reporting period<select id="visualPeriod">${['day','week','month','year'].map(key => `<option value="${key}" ${period === key ? 'selected' : ''}>${key}</option>`).join('')}</select></label><label>Date in period<input type="date" id="visualDate" value="${E(day)}"></label></div><p>${E(bounds.label)} · Lagos</p>${performance.join('')}<p class="hint">Student PROFILE indicators await the approved assessment framework.</p></section>`;
 }

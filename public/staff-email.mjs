@@ -1,3 +1,4 @@
+import {showMailBody} from './mail-body.mjs';
 import {openDocumentSharing} from './document-sharing.mjs';
 const E=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function call(path,body){const r=await fetch('/api/gryn/staff-mail/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});let d;try{d=await r.json();}catch{throw Error('Email service could not be reached. Please retry.');}if(!r.ok)throw Error(d.error||'Email operation failed.');return d;}
@@ -83,7 +84,7 @@ async function list(before){
  const data=await call('inbox'+(before?'?before='+encodeURIComponent(before):''));
  if(!root.isConnected)return;
  pageBefore=data.before;
- pane.innerHTML=`<h3>Inbox · ${E(info.email)}</h3><div class="mail-split"><div class="mail-index"><div class="mail-list">${data.messages.map(messageRow).join('')||'<p>Your inbox is empty.</p>'}</div>${pageBefore?'<button type="button" data-older>Older emails</button>':''}</div><article data-email-reader tabindex="-1" aria-label="Reading pane"><p>Select an email to read it.</p></article></div>`;
+ pane.innerHTML=`<h3>Inbox · ${E(info.email)}</h3><div class="mail-split"><div class="mail-index"><div class="mail-list">${data.messages.sort((a,b)=>Number(!!a.seen)-Number(!!b.seen)).map(messageRow).join('')||'<p>Your inbox is empty.</p>'}</div>${pageBefore?'<button type="button" data-older>Older emails</button>':''}</div><article data-email-reader tabindex="-1" aria-label="Reading pane"><p>Select an email to read it.</p></article></div>`;
  status.textContent='';
  const split=pane.querySelector('.mail-split'),reader=pane.querySelector('[data-email-reader]');
  let selection=0;
@@ -110,10 +111,17 @@ async function list(before){
    <button type="button" data-handled>Mark read &amp; record as handled</button>
    <button type="button" data-contrast aria-pressed="false">High contrast</button></details>
    <div class="mail-body">${E(m.text)}</div><section data-mail-files></section>`;
+   showMailBody(reader.querySelector('.mail-body'),m);
    showAttachments(reader.querySelector('[data-mail-files]'),m.attachments);
    reader.querySelector('[data-back]').onclick=()=>back(row);
    reader.querySelector('[data-reply]').onclick=()=>compose(m);
    reader.querySelector('[data-forward]').onclick=()=>compose(m,true);
+   const toggle=reader.querySelector('[data-action="read"],[data-action="unread"]');
+   function markSeen(seen){
+    row.dataset.seen=String(seen);row.querySelector('.mail-flag').textContent=seen?'Read':'Unread';
+    toggle.dataset.action=seen?'unread':'read';toggle.textContent=seen?'Mark unread':'Mark read';
+    const list=row.parentElement;if(list)for(const el of [...list.children].sort((a,b)=>Number(a.dataset.seen==='true')-Number(b.dataset.seen==='true')||Number(b.dataset.mailOpen)-Number(a.dataset.mailOpen)))list.append(el);
+   }
    const contrast=reader.querySelector('[data-contrast]');
    contrast.onclick=()=>contrast.setAttribute('aria-pressed',String(reader.querySelector('.mail-body').classList.toggle('mail-contrast')));
    const star=reader.querySelector('[data-star]');
@@ -126,18 +134,23 @@ async function list(before){
     if(action==='star'||action==='unstar'){
      const active=action==='star';button.dataset.action=active?'unstar':'star';button.textContent=active?'Unstar':'Star';button.setAttribute('aria-pressed',String(active));
     }else{
-     const seen=action==='read';row.dataset.seen=String(seen);row.querySelector('.mail-flag').textContent=seen?'Read':'Unread';button.dataset.action=seen?'unread':'read';button.textContent=seen?'Mark unread':'Mark read';
+     markSeen(action==='read');
     }
    });
    reader.querySelector('[data-handled]').onclick=()=>guard(async()=>{
     await call('handled',{reference:m.uidValidity+':'+m.uid});
-    row.dataset.seen='true';
-    row.querySelector('.mail-flag').textContent='Read';
+    markSeen(true);
     status.textContent='Email marked read and recorded as handled.';
    });
+   if(row.dataset.seen!=='true'){
+    toggle.disabled=true;
+    try{await call('action',{action:'read',uid:m.uid,uidValidity:m.uidValidity});markSeen(true);}
+    catch{if(request===selection)status.textContent='Message opened. Read status could not be saved. Use Mark read to retry.';}
+    finally{toggle.disabled=false;}
+   }
   }catch(error){
    if(request!==selection||!reader.isConnected)return;
-   reader.querySelector('p').textContent=error.message;
+   status.textContent=error.message;
   }
  }
  pane.querySelector('[data-older]')?.addEventListener('click',()=>guard(()=>list(pageBefore)));

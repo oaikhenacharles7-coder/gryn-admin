@@ -2,3 +2,5 @@
 
 .monitoring-avatar{position:relative;overflow:hidden;flex-shrink:0}.monitoring-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}.monitoring-photo[hidden]{display:none}
 
+
+[data-presence]::before{content:"";display:inline-block;width:.85em;height:.85em;border-radius:50%;background:#939aa1;margin-right:.45em}[data-presence="Active"]::before{background:#159349}[data-presence="Idle"]::before,[data-presence="Awaiting activity"]::before{background:#e8ad14}
