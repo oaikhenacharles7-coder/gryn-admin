@@ -1,3 +1,4 @@
+import {admissionsOverview} from './admissions-overview.mjs';
 import {periodBounds,lagosDay} from './dashboard-summary.mjs';
 import {E} from './visual-charts.mjs';
 
@@ -21,6 +22,7 @@ export function executiveDashboard({state, actor, metrics, allowed, period, day}
     return `<details class="panel"><summary><strong>${E(title)} · ${E(value)}</strong></summary><p class="hint">${E(note)}</p>${rows.map(([name, detail, action, id]) => `<div class="issueitem"><strong>${E(name || 'Name unavailable')}</strong> · ${E(detail)} ${action ? `<button type="button" class="secondary smallbtn" data-act="${E(action)}" data-id="${E(id)}">Open record</button>` : ''}</div>`).join('') || '<p>No matching records.</p>'}</details>`;
   }
   const attention = [], performance = [];
+  let overdueRows=[];
   if (allowed.includes('leads')) {
     const followups = metrics.leads.filter(l=>!historical(l)).flatMap(lead => (lead.caseFollowups || [])
       .filter(followup => followup.status !== 'Completed' && Date.parse(followup.dueAt) < now)
@@ -28,6 +30,7 @@ export function executiveDashboard({state, actor, metrics, allowed, period, day}
         lead.name, (staff.get(followup.assignedTo) || 'Unassigned') + ' · due ' + lagosDay(new Date(followup.dueAt)),
         'lead', lead.id
       ]));
+    overdueRows=followups.map(([name,detail,,id])=>({name,detail,id}));
     attention.push(records('Overdue student follow-ups', followups, 'High priority · open follow-ups with a recorded deadline. Open the student record to review or complete the action.'));
     attention.push(records('Unassigned leads', metrics.leads.filter(lead => !historical(lead) && !staff.has(lead.staffId)).map(leadRow), 'Medium priority · review ownership, for current cases.'));
     performance.push(records('New leads received', periodLeads.map(leadRow), 'Live entries by date received. Historical imports are excluded from new intake.'));
@@ -55,5 +58,5 @@ export function executiveDashboard({state, actor, metrics, allowed, period, day}
      const elapsed=Math.max(1,now-bounds.from);performance.push(records('Projected submissions by period end',[], 'At the current submission rate, assuming the pace holds. Based on '+submitted.length+' dated submissions so far.',Math.round(submitted.length*length/elapsed)));
     }
   }
-  return `<section class="visual-dashboard"><header class="panel"><h2>Gryn Index | Executive Control Centre</h2><p>Welcome, ${E(owner.name)}.</p></header><h2>Critical Management Attention</h2><p>Current workload as of ${E(lagosDay(new Date(now)))} · Lagos</p>${attention.join('')}<h2>Organisation Performance</h2><div class="visual-filters"><label>Reporting period<select id="visualPeriod">${['day','week','month','year'].map(key => `<option value="${key}" ${period === key ? 'selected' : ''}>${key}</option>`).join('')}</select></label><label>Date in period<input type="date" id="visualDate" value="${E(day)}"></label></div><p>${E(bounds.label)} · Lagos</p>${performance.join('')}<p class="hint">Student PROFILE indicators await the approved assessment framework.</p></section>`;
+  return `<section class="visual-dashboard">${admissionsOverview(state,metrics.apps,submitted,leads,overdueRows,allowed)}<h2>Critical Management Attention</h2><p>Current workload as of ${E(lagosDay(new Date(now)))} · Lagos</p>${attention.join('')}<h2>Organisation Performance</h2><div class="visual-filters"><label>Reporting period<select id="visualPeriod">${['day','week','month','year'].map(key => `<option value="${key}" ${period === key ? 'selected' : ''}>${key}</option>`).join('')}</select></label><label>Date in period<input type="date" id="visualDate" value="${E(day)}"></label></div><p>${E(bounds.label)} · Lagos</p>${performance.join('')}<p class="hint">Student PROFILE indicators await the approved assessment framework.</p></section>`;
 }
