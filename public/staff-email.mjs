@@ -28,7 +28,7 @@ function previewPDF(details,file){
  }
  prev.onclick=()=>{number--;render();};next.onclick=()=>{number++;render();};render();
 }
-function showAttachments(container,files){
+function showAttachments(container,files,fileToProfile){
  if(!files?.length)return;
  const heading=document.createElement('h4');heading.textContent='Attachments';container.append(heading);
  for(const file of files){
@@ -37,6 +37,14 @@ function showAttachments(container,files){
   if(typeof file.data!=='string'){link.textContent+=' · Available in webmail';container.append(group);continue;}
   const share=document.createElement('button');share.type='button';share.textContent='Share in CRM';share.onclick=()=>openDocumentSharing(file);group.append(share);
   link.download=file.name;link.href='data:application/octet-stream;base64,'+file.data;
+  if(fileToProfile && /\.(pdf|docx|pptx|txt|jpe?g|png)$/i.test(file.name)){
+   const save=document.createElement('button');
+   save.type='button';save.textContent='Save to student profile';
+   const choose=()=>fileToProfile(file);
+   save.onclick=choose;
+   link.addEventListener('click',()=>setTimeout(choose,0));
+   group.append(save);
+  }
   if(['image/jpeg','image/png','image/gif','image/webp'].includes(file.preview)){
    const image=document.createElement('img');image.alt=file.name;image.loading='lazy';
    image.src='data:'+file.preview+';base64,'+file.data;group.append(image);
@@ -65,7 +73,7 @@ async function encodeMailFiles(files){
  }));
 }
 export const emailPage=()=>`<section id="staffEmailWorkspace" class="panel"><div class="panel-head"><div><span class="eyebrow">OFFICIAL COMMUNICATIONS</span><h2>📧 Email</h2></div><button type="button" data-email-page="setup" hidden>Manage staff mailboxes</button></div><p data-mail-status role="status">Loading your mailbox…</p><div class="inline-actions"><button type="button" data-email-page="inbox">Inbox</button><button type="button" data-email-page="compose">Compose email</button><button type="button" data-email-page="activity">Email work activity</button></div><div data-mail-content></div></section>`;
-export async function mountEmail(root){const pane=root.querySelector('[data-mail-content]'),status=root.querySelector('[data-mail-status]');let info,busy=false,pageBefore=null,draft=null;
+export async function mountEmail(root,fileToProfile){const pane=root.querySelector('[data-mail-content]'),status=root.querySelector('[data-mail-status]');let info,busy=false,pageBefore=null,draft=null;
 async function guard(fn){if(busy)return;busy=true;try{await fn();}catch(e){status.textContent=e.message;}finally{busy=false;}}
 function ready(){if(!info?.connected||!info.networkEnabled)throw Error(!info?.networkEnabled?'This test site does not send or read cPanel email. Operations can save secure setup here; connection testing happens on the enabled Cloudflare backend.':'Your mailbox is not connected. Ask Operations to configure and test it.');}
 const mailDate=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'});
@@ -110,9 +118,9 @@ async function list(before){
    <button type="button" data-action="${row.dataset.seen==='true'?'unread':'read'}">${row.dataset.seen==='true'?'Mark unread':'Mark read'}</button>
    <button type="button" data-handled>Mark read &amp; record as handled</button>
    <button type="button" data-contrast aria-pressed="false">High contrast</button></details>
-   <div class="mail-body">${E(m.text)}</div><section data-mail-files></section>`;
+   ${m.scanReport?'<details><summary>Mail server screening report</summary><pre style="white-space:pre-wrap">'+E(m.scanReport)+'</pre></details>':''}<div class="mail-body">${E(m.text)}</div><section data-mail-files></section>`;
    showMailBody(reader.querySelector('.mail-body'),m);
-   showAttachments(reader.querySelector('[data-mail-files]'),m.attachments);
+   showAttachments(reader.querySelector('[data-mail-files]'),m.attachments,fileToProfile);
    reader.querySelector('[data-back]').onclick=()=>back(row);
    reader.querySelector('[data-reply]').onclick=()=>compose(m);
    reader.querySelector('[data-forward]').onclick=()=>compose(m,true);
@@ -167,9 +175,9 @@ function compose(reply,forward=false){
     if(typeof item.data!=='string')continue;
     files.push(new File([Uint8Array.from(atob(item.data),c=>c.charCodeAt(0))],item.name));
    }
-   if(files.length!==(reply.attachments||[]).length||files.length>8||files.reduce((sum,f)=>sum+f.size,0)>2097152){
-    if(!confirm('The original attachments cannot all be forwarded within CRM limits. Forward the text only?'))return;
-    files.length=0;
+   if(files.length!==(reply.attachments||[]).length){
+    status.textContent='Some original files could not be retrieved. Reopen the message or forward it from webmail with all attachments.';
+    return;
    }
   }
   const subject=reply?.subject||'';
@@ -178,7 +186,17 @@ function compose(reply,forward=false){
    text:forward?['','Forwarded message','From: '+reply.from,'Date: '+(reply.originalDate||reply.date),'Subject: '+subject,'',reply.text].join('\n'):'',
    reply:reply&&!forward?{uid:reply.uid,uidValidity:reply.uidValidity}:null};
  }
- reply=draft.reply;const id=draft.id;pane.innerHTML=`<h3>${reply?'Reply to email':draft.forward?'Forward email':'Compose email'}</h3><form data-sensitive="true" autocomplete="off"><label>From · verified mailbox<input readonly name="from" type="email" required value="${E(draft.from)}"></label><label>To<input name="to" type="email" multiple required value="${E(draft.to)}" ${reply?'readonly':''}></label><label>Cc<input name="cc" type="email" multiple value="${E(draft.cc)}"></label><label>Bcc<input name="bcc" type="email" multiple value="${E(draft.bcc)}"></label><label>Subject<input name="subject" required maxlength="250" value="${E(draft.subject)}"></label><details class="mail-more"><summary>Message details</summary><dl class="mail-headers">${headerRows([['Date','Set when sent'],['Message ID','<'+id+'@grynindexedu.com>'],['X-Mozilla-Status','Incoming header only']])}</dl></details><label>Message<textarea name="text" required maxlength="50000" rows="12">${E(draft.text)}</textarea></label>${info.attachmentsEnabled?'<label>Attach files<input type="file" multiple data-mail-upload></label><small>Up to 8 files, 2 MiB total.</small><div data-selected-files></div>':''}<button type="submit" class="primary">${reply?'Send reply':'Send email'}</button></form>`;status.textContent='Draft stays in this tab. Your cPanel password is never shown.';const composeForm=pane.querySelector('form');const picker=composeForm.querySelector('[data-mail-upload]');
+ reply=draft.reply;const id=draft.id;pane.innerHTML=`<h3>${reply?'Reply to email':draft.forward?'Forward email':'Compose email'}</h3><form data-sensitive="true" autocomplete="off"><label>From · verified mailbox<input readonly name="from" type="email" required value="${E(draft.from)}"></label><small id="recipient-help">Enter up to 40 recipients across To, Cc and Bcc. Separate addresses with commas or semicolons.</small><label>To<input name="to" type="text" inputmode="email" spellcheck="false" aria-describedby="recipient-help" required value="${E(draft.to)}" ${reply?'readonly':''}></label><label>Cc<input name="cc" type="text" inputmode="email" spellcheck="false" aria-describedby="recipient-help" value="${E(draft.cc)}"></label><label>Bcc<input name="bcc" type="text" inputmode="email" spellcheck="false" aria-describedby="recipient-help" value="${E(draft.bcc)}"></label><label>Subject<input name="subject" required maxlength="250" value="${E(draft.subject)}"></label><details class="mail-more"><summary>Message details</summary><dl class="mail-headers">${headerRows([['Date','Set when sent'],['Message ID','<'+id+'@grynindexedu.com>'],['X-Mozilla-Status','Incoming header only']])}</dl></details><label>Message<textarea name="text" required maxlength="50000" rows="12">${E(draft.text)}</textarea></label>${info.attachmentsEnabled?'<label>Attach files<input type="file" multiple data-mail-upload></label><small>Up to 8 files, 2 MiB total.</small><div data-selected-files></div>':''}<button type="submit" class="primary">${reply?'Send reply':'Send email'}</button></form>`;status.textContent='Draft stays in this tab. Your cPanel password is never shown.';const composeForm=pane.querySelector('form');for(const name of ['to','cc','bcc']){
+  const input=composeForm.elements[name];
+  input.addEventListener('input',()=>input.setCustomValidity(''));
+  input.addEventListener('paste',event=>{
+   const pasted=event.clipboardData?.getData('text');
+   if(!pasted||!/[\r\n]/.test(pasted)||input.readOnly)return;
+   event.preventDefault();input.setRangeText(pasted.replace(/[\r\n]+/g,', '),input.selectionStart,input.selectionEnd,'end');
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+ }
+ const picker=composeForm.querySelector('[data-mail-upload]');
  if(picker){
   const selected=composeForm.querySelector('[data-selected-files]');
   function drawFiles(){selected.replaceChildren();for(const file of draft.files){
@@ -191,7 +209,18 @@ function compose(reply,forward=false){
    draft.files=files;drawFiles();status.textContent='';
   };drawFiles();
  }
- composeForm.oninput=()=>Object.assign(draft,Object.fromEntries(new FormData(composeForm)));composeForm.onsubmit=e=>{e.preventDefault();e.stopPropagation();const f=e.currentTarget;if(!f.reportValidity())return;guard(async()=>{const b=Object.fromEntries(new FormData(f));f.querySelector('button[type=submit]').disabled=true;try{const attachments=await encodeMailFiles(draft.files);await call('send',{...b,id,attachments,...(reply?{reply:{uid:reply.uid,uidValidity:reply.uidValidity}}:{})});draft=null;pane.innerHTML='<h3>Mail server accepted your email</h3><p>Your email activity was recorded. Acceptance does not guarantee delivery to the recipient’s inbox.</p>';status.textContent='Email accepted and work recorded.';}finally{if(f.isConnected)f.querySelector('button[type=submit]').disabled=false;}});};}
+ composeForm.oninput=()=>Object.assign(draft,Object.fromEntries(new FormData(composeForm)));composeForm.onsubmit=e=>{e.preventDefault();e.stopPropagation();const f=e.currentTarget;if(!f.reportValidity())return;guard(async()=>{const b=Object.fromEntries(new FormData(f));const unique=new Set();
+ for(const name of ['to','cc','bcc']){
+  const input=f.elements[name],addresses=String(b[name]).split(/[;,]/).map(v=>v.trim()).filter(Boolean);
+  const invalid=addresses.find(v=>v.length>254||!/^([A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+)@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(v));
+  if(invalid||name==='to'&&!addresses.length){
+   input.setCustomValidity(invalid?'Check this email address: '+invalid:'Enter at least one To address.');
+   input.reportValidity();return;
+  }
+  b[name]=addresses.filter(v=>{const key=v.toLowerCase();if(unique.has(key))return false;unique.add(key);return true;}).join(', ');
+ }
+ if(unique.size>40){status.textContent='Choose up to 40 recipients across To, Cc and Bcc.';return;}
+ f.querySelector('button[type=submit]').disabled=true;try{if(draft.files.length>8||draft.files.reduce((n,file)=>n+file.size,0)>2097152)throw Error('This forward exceeds the CRM attachment limit. Remove individual files or use webmail to forward all of them.');const attachments=await encodeMailFiles(draft.files);await call('send',{...b,id,attachments,...(reply?{reply:{uid:reply.uid,uidValidity:reply.uidValidity}}:{})});draft=null;pane.innerHTML='<h3>Mail server accepted your email</h3><p>Your email activity was recorded. Acceptance does not guarantee delivery to the recipient’s inbox.</p>';status.textContent='Email accepted and work recorded.';}finally{if(f.isConnected)f.querySelector('button[type=submit]').disabled=false;}});};}
 async function activity(){const d=await call('activity');pane.innerHTML=`<h3>Email work activity</h3><h4>Accessible team summary · last ${E(d.periodDays)} days</h4><div class="tablewrap"><table><thead><tr><th>Staff</th><th>Activity</th><th>Count</th></tr></thead><tbody>${(d.summary||[]).map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.kind)}</td><td>${E(x.count)}</td></tr>`).join('')||'<tr><td colspan="3">No email work recorded.</td></tr>'}</tbody></table></div><h4>Your recent activity</h4>${d.activity.map(x=>`<p><strong>${E(x.kind)}</strong> · ${E(new Date(x.at).toLocaleString())}</p>`).join('')||'<p>No email work recorded yet.</p>'}`;status.textContent='Email activity loaded.';}
 root.addEventListener('click',e=>{const b=e.target.closest('[data-email-page]');if(!b)return;guard(async()=>{if(b.dataset.emailPage==='setup')return openStaffMailSetup();if(b.dataset.emailPage==='compose')return compose();if(b.dataset.emailPage==='activity')return activity();return list();});});
 try{info=await call('status');if(!root.isConnected)return;root.querySelector('[data-email-page="setup"]').hidden=!info.canManage;status.textContent=info.connected&&info.networkEnabled?'Connected · '+info.email:(info.configured?'Mailbox settings saved · ':'Not connected · ')+info.email+(info.networkEnabled?'':' · Provider connections are disabled in this test environment.');if(info.connected&&info.networkEnabled)await list();else pane.innerHTML='<p>Your existing cPanel mailbox will appear here after Operations saves, tests and enables its connection. CRM sign-in passwords are separate from mailbox passwords.</p>';}catch(e){status.textContent=e.message;}}
