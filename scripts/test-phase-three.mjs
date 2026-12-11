@@ -12,12 +12,16 @@ import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 const randomKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
 const workflow = process.env.GRYN_WORKFLOW_AUTOMATION === 'true';
+const legacy = process.env.GRYN_TEST_LEGACY === 'true';
+const faults = process.env.GRYN_TEST_FAULTS === 'true';
 const env = {
+  CRM_SAVE_RETRY: String(faults),
+  CRM_ROUTINE_MAINTENANCE: String(faults),
   CRM_WORKFLOW_AUTOMATION: String(workflow),
   CRM_ENABLED: 'true',
-  CRM_STAFF_MODULES: 'true',
-  CRM_FAST_STAFF_POLL: 'true',
-  CRM_SECURITY_V2: 'true',
+  CRM_STAFF_MODULES: String(!legacy),
+  CRM_FAST_STAFF_POLL: String(!legacy),
+  CRM_SECURITY_V2: String(!legacy),
   CRM_BACKUP_SIGNING_KEY: randomKey(),
   MFA_ENCRYPTION_KEY: randomKey(),
 };
@@ -73,7 +77,6 @@ async function setup(s = migrate()) {
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const legacy = process.env.GRYN_TEST_LEGACY === 'true';
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
 const root = process.cwd() + '/.vercel/output/static';
 try {
@@ -94,6 +97,9 @@ try {
       logs = [],
       features = [];
     let interruptMail = true;
+    let initialFailure = faults, queueFailure = faults, dropConfirmation = faults;
+    const receipts = [];
+    let replayed = false;
     if (width < 500) await p.addInitScript(() => localStorage.setItem('gryn-theme', 'dark'));
     p.on('pageerror', (e) => {
       errors.push(e.message);
@@ -114,6 +120,15 @@ try {
         u = new URL(req.url()),
         path = u.pathname;
       if (u.host !== 'localhost' || decodeURIComponent(path).includes('..')) return route.abort();
+      if (initialFailure && path.endsWith('/state') && req.method()==='GET') {
+        initialFailure=false;
+        return route.fulfill({status:503,json:{error:'Temporary interruption'}});
+      }
+      if (queueFailure && path.endsWith('/workflow')) {
+        queueFailure=false;
+        await new Promise(resolve=>setTimeout(resolve,350));
+        return route.abort();
+      }
       if (path.startsWith('/features/')) features.push(path);
       if (interruptMail && path.startsWith('/features/staff-email-')) {
         interruptMail = false;
@@ -129,6 +144,15 @@ try {
           env,
         );
         const data = await r.json();
+        if (faults && path.endsWith('/state') && req.method()==='POST' && r.ok &&
+            req.postDataJSON().changes.some(c=>c.key==='tasks'&&c.id==='t1')) {
+          receipts.push(req.postDataJSON()._requestId);
+          if (dropConfirmation) {
+            dropConfirmation=false;
+            return route.abort();
+          }
+          replayed=data.replayed===true;
+        }
         logs.push([path, r.status, !!data.patch, req.method()]);
         if (!r.ok) console.log('HTTP', r.status, data.error);
         return route.fulfill({ status: r.status, json: data });
@@ -154,6 +178,7 @@ try {
     try {
       await p.goto('http://localhost/' + file + '.html', { waitUntil: 'domcontentloaded' });
       await p.waitForSelector('.dashboard-home');
+      assert.equal(initialFailure,false);
       if (width < 500) assert.ok(await p.locator('[data-theme=dark]').count());
       assert.equal(features.length, 0);
       assert.equal(await p.locator('style[data-source="mailbox.css"]').count(), 0);
@@ -166,6 +191,10 @@ try {
       if (workflow) {
         assert.ok(!logs.some(([k]) => k.endsWith('/workflow')));
         await queue.locator('summary').click();
+        if (faults) {
+          await queue.getByRole('button',{name:'Retry'}).click();
+          assert.equal(queueFailure,false);
+        }
         await queue.getByText('Complete task · Check case').waitFor();
         await queue.locator('article').filter({hasText:'Queue example'}).getByRole('button',{name:'Follow-ups'}).click();
         await p.waitForSelector('#dialog [data-case-workspace][data-app="queue-app"]');
@@ -179,6 +208,14 @@ try {
       } else await go('tasks');
       await p.locator('input[data-task="t1"]').check();
       await p.waitForTimeout(1300);
+      if (faults) {
+        for(let attempt=0;attempt<35&&!replayed;attempt++) await p.waitForTimeout(100);
+        assert.equal(replayed,true,'lost acknowledgement must replay the same save');
+        assert.equal(receipts.length,2);
+        assert.ok(receipts[0] && receipts[0]===receipts[1]);
+        assert.equal(sql.prepare('SELECT count(*) AS n FROM request_receipts WHERE actor=? AND request_id=?').get(actor,receipts[0]).n,1);
+        assert.equal(sql.prepare("SELECT count(*) AS n FROM crm_change_log WHERE collection='tasks' AND record_key='t1'").get().n,1);
+      }
       assert.ok(
         logs.some(([k, s, patch, m]) => k.endsWith('/state') && s === 200 && patch !== legacy && m === 'POST'),
       );

@@ -20,8 +20,10 @@ export function mountQueue(host,{actor,openStudent,openFollowups,go}){
     const status=el('p','Checking saved work…');
     status.setAttribute('role','status');
     host.replaceChildren(status);
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),12000);
     try{
-      const res=await fetch('/api/gryn/workflow?filter='+filter+'&offset='+offset,{cache:'no-store'});
+      const res=await fetch('/api/gryn/workflow?filter='+filter+'&offset='+offset,{cache:'no-store',signal:controller.signal});
       if(!res.ok)throw Error();
       const data=await res.json();
       if(!current())return;
@@ -65,7 +67,9 @@ export function mountQueue(host,{actor,openStudent,openFollowups,go}){
     }catch{
       if(!current())return;
       status.textContent='Work queue unavailable. You can still use the registers.';
-      host.append(button('Retry',()=>load(filter,offset)));
+      host.replaceChildren(status,button('Retry',()=>load(filter,offset)));
+    }finally{
+      clearTimeout(timer);
     }
   }
   load();
