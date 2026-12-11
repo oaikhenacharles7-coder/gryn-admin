@@ -1,5 +1,6 @@
 // Cached module imports. A slow download must never replace a newer route.
 const loaders = {
+  workflow: () => import('./workflow-desk.mjs'),
   tools: () => import('./workspace-tool-dialog.mjs'),
   email: () => import('./staff-email.mjs'),
   social: () => import('./social-workspace.mjs'),

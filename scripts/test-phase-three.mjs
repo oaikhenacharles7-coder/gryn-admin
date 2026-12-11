@@ -11,7 +11,9 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 const randomKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+const workflow = process.env.GRYN_WORKFLOW_AUTOMATION === 'true';
 const env = {
+  CRM_WORKFLOW_AUTOMATION: String(workflow),
   CRM_ENABLED: 'true',
   CRM_STAFF_MODULES: 'true',
   CRM_FAST_STAFF_POLL: 'true',
@@ -81,6 +83,10 @@ try {
   ]) {
     const state = migrate();
     state.tasks = [{ id: 't1', day: taskDay(), text: 'Check case', done: false, staffId: actor }];
+    if (workflow) {
+      state.leads.push({id:'queue-lead',name:'Queue example',staffId:actor,applicationId:'queue-app',attendedAt:new Date().toISOString()});
+      state.applications.push({id:'queue-app',leadId:'queue-lead',status:'Application submitted',documents:[]});
+    }
     const { sql, db } = await setup(state);
     const p = await browser.newPage({ viewport: { width, height: 850 } });
     p.setDefaultTimeout(4300);
@@ -113,7 +119,7 @@ try {
         interruptMail = false;
         return route.abort();
       }
-      if (/^\/api\/gryn\/(state|modules\/|security\/)/.test(path)) {
+      if (/^\/api\/gryn\/(state|workflow|case-workspace|modules\/|security\/)/.test(path)) {
         const r = await worker.fetch(
           new Request('https://example.test' + path + u.search, {
             method: req.method(),
@@ -155,13 +161,34 @@ try {
         await p.evaluate((k) => (location.hash = k), key);
         await p.waitForSelector('body[data-page="' + key + '"]', { state: 'attached' });
       };
-      await go('tasks');
+      const queue = p.locator('[data-workflow-queue]');
+      assert.equal(await queue.count(), workflow ? 1 : 0);
+      if (workflow) {
+        assert.ok(!logs.some(([k]) => k.endsWith('/workflow')));
+        await queue.locator('summary').click();
+        await queue.getByText('Complete task · Check case').waitFor();
+        await queue.locator('article').filter({hasText:'Queue example'}).getByRole('button',{name:'Follow-ups'}).click();
+        await p.waitForSelector('#dialog [data-case-workspace][data-app="queue-app"]');
+        await p.waitForFunction(() => document.querySelector('#dialog [data-scope]')?.textContent.includes('Queue example'));
+        await p.keyboard.press('Escape');
+        await queue.getByRole('button', {name: /^Today/}).click();
+        await queue.getByText('Complete task · Check case').waitFor();
+        assert.ok(await queue.evaluate(q => q.scrollWidth <= q.clientWidth + 2));
+        await queue.getByRole('button', {name:'Open Tasks'}).first().click();
+        await p.waitForSelector('body[data-page="tasks"]', {state:'attached'});
+      } else await go('tasks');
       await p.locator('input[data-task="t1"]').check();
       await p.waitForTimeout(1300);
       assert.ok(
         logs.some(([k, s, patch, m]) => k.endsWith('/state') && s === 200 && patch !== legacy && m === 'POST'),
       );
       assert.equal((await readWorkspace(db)).state.tasks.find((t) => t.id === 't1').done, true);
+      if (workflow) {
+        await queue.locator('summary').click();
+        await queue.getByRole('button', { name: 'Refresh' }).waitFor();
+        assert.equal(await queue.getByText('Complete task · Check case').count(), 0);
+        await queue.locator('summary').click();
+      }
       if (!legacy)
         for (const key of ['leads', 'applications', 'tasks', 'notifications']) {
           await go(key);
@@ -204,7 +231,7 @@ try {
           .waitFor();
         await p.locator('[data-collection]').selectOption('tasks');
         await p.locator('[data-record]').fill('t1');
-        await p.locator('[data-history]').click();
+        await p.locator('[data-owner-controls] button[data-history]').click();
         await p.waitForSelector('[data-results] summary');
       } else assert.equal(await p.locator('[data-owner-controls]').count(), 0);
       await go('social');

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { build, transform } from 'esbuild';
 
 const screens = {
+  workflow: 'workflow-desk',
   email: 'staff-email',
   enquiries: 'school-enquiries',
   social: 'social-workspace',
@@ -30,6 +31,7 @@ async function stylesheet(file) {
 export function frontendOptions(env = process.env) {
   return {
     modules: env.GRYN_STAFF_MODULES === 'true',
+    workflow: env.GRYN_WORKFLOW_AUTOMATION === 'true',
     security: env.GRYN_SECURITY_V2 === 'true',
     saves: env.GRYN_COMPACT_SAVES === 'true',
   };

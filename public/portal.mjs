@@ -713,6 +713,36 @@ function render() {
     return;
   }
   $('#content').innerHTML = view();
+  if (capabilities.workflow && ['dashboard', 'tasks'].includes(route) &&
+      !['Management', 'Referral'].includes(me().accessRole)) {
+    const queue = document.createElement('details');
+    queue.className = 'panel';
+    queue.dataset.workflowQueue = '';
+    queue.innerHTML = '<summary>Work queue · Due dates and follow-ups</summary><div></div>';
+    $('#content').prepend(queue);
+    const host = queue.querySelector('div');
+    queue.ontoggle = async () => {
+      host.replaceChildren();
+      if (!queue.open) return;
+      host.textContent = 'Loading work queue…';
+      try {
+        const module = await feature('workflow');
+        if (queue.isConnected && queue.open) {
+          const body = document.createElement('div');
+          host.replaceChildren(body);
+          module.mountQueue(body, {
+            actor, go, openStudent: (id) => act('student360', id).catch((e) => toast(e.message)),
+            openFollowups: (leadId, appId) => {
+              if (!leadBy(leadId) || appBy(appId)?.leadId !== leadId) return toast('Refresh this case first.');
+              dialog('Application follow-ups', casePanel(leadId, appId));
+            },
+          });
+        }
+      } catch (e) {
+        host.textContent = e.message;
+      }
+    };
+  }
   const slot = $('#content > [data-feature]');
   if (slot) mountPage(slot, positionMailNotices, chooseAttachmentStudent);
   if (route === 'settings' && capabilities.security && me().accessRole === 'Owner') {
