@@ -49,7 +49,6 @@ body[data-focus] #sidebar .brand { max-width: 165px; margin-inline: auto; }
 .focus-queue details[open] > div,.focus-more details[open] > div { margin-top:12px; }
 @media (max-width:980px) {
   .focus-overview { grid-template-columns:minmax(0,1fr); }
-  .focus-queue { order:-1; }
 }
 @media (max-width:650px) {
   .focus-hero { padding:17px; min-height:112px; }

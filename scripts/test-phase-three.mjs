@@ -195,6 +195,8 @@ try {
         if (focus) {
           assert.ok(await p.locator('.focus-dashboard .focus-stat').count() === 4);
           assert.equal(await p.locator('#title').isVisible(), false);
+          await p.getByRole("heading", { name: "Today’s work" }).waitFor();
+          assert.equal(await p.locator(".focus-nav-item .nav-title").allTextContents().then(labels => labels.includes("Today")), true);
           assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), true);
           if (process.env.GRYN_SCREENSHOTS === 'true') await p.screenshot({ path: file + '-focus.png', fullPage: true });
           await p.getByRole('button', { name: 'Open work queue' }).click();

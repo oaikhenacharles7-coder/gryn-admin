@@ -8,7 +8,7 @@ export function renderFocusNavigation(nav, allowed, route, actor, expanded) {
   const pinned = visible.map(key => {
     const active = route === key;
     return '<button class="focus-nav-item ' + (active ? 'active' : '') + '" data-route="' + key +
-      '" aria-current="' + (active ? 'page' : 'false') + '"><span class="nav-title">' + labels[key] + '</span></button>';
+      '" aria-current="' + (active ? 'page' : 'false') + '"><span class="ico" aria-hidden="true"></span><span class="nav-title">' + labels[key] + '</span></button>';
   }).join('');
   const remaining = allowed.filter(key => !visible.includes(key));
   return '<div class="focus-nav-main">' + pinned + '</div>' + (remaining.length ?
