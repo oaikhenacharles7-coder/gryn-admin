@@ -11,6 +11,8 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 const randomKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+const focus = process.env.GRYN_FOCUS_DASHBOARD === 'true';
+const dashboardSelector = focus ? '.focus-dashboard' : '.dashboard-home';
 const workflow = process.env.GRYN_WORKFLOW_AUTOMATION === 'true';
 const legacy = process.env.GRYN_TEST_LEGACY === 'true';
 const faults = process.env.GRYN_TEST_FAULTS === 'true';
@@ -177,7 +179,7 @@ try {
     });
     try {
       await p.goto('http://localhost/' + file + '.html', { waitUntil: 'domcontentloaded' });
-      await p.waitForSelector('.dashboard-home');
+      await p.waitForSelector(dashboardSelector);
       assert.equal(initialFailure,false);
       if (width < 500) assert.ok(await p.locator('[data-theme=dark]').count());
       assert.equal(features.length, 0);
@@ -190,7 +192,13 @@ try {
       assert.equal(await queue.count(), workflow ? 1 : 0);
       if (workflow) {
         assert.ok(!logs.some(([k]) => k.endsWith('/workflow')));
-        await queue.locator('summary').click();
+        if (focus) {
+          assert.ok(await p.locator('.focus-dashboard .focus-stat').count() === 4);
+          assert.equal(await p.locator('#title').isVisible(), false);
+          assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), true);
+          if (process.env.GRYN_SCREENSHOTS === 'true') await p.screenshot({ path: file + '-focus.png', fullPage: true });
+          await p.getByRole('button', { name: 'Open work queue' }).click();
+        } else await queue.locator('summary').click();
         if (faults) {
           await queue.getByRole('button',{name:'Retry'}).click();
           assert.equal(queueFailure,false);
@@ -281,7 +289,7 @@ try {
       assert.equal(features.filter((f) => f.includes('staff-email-')).length, 2);
       assert.equal(await p.locator('style[data-source="mailbox.css"]').count(), 1);
       await go('dashboard');
-      await p.waitForSelector('.dashboard-home');
+      await p.waitForSelector(dashboardSelector);
       assert.equal(
         logs.some(([k, s]) => k.endsWith('activity') && s === 200),
         !legacy,

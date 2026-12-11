@@ -24,7 +24,7 @@ const compact = {
   },
 };
 test('features require explicit configuration and the original endpoint still supports a full save', async () => {
-  assert.deepEqual(frontendOptions({}), { workflow: false, modules: false, security: false, saves: false });
+  assert.deepEqual(frontendOptions({}), { focus: false, workflow: false, modules: false, security: false, saves: false });
   const write = stateWriter(async (url, options) => {
     assert.equal(url, '/api/gryn/state');
     assert.equal(options.method, 'POST');

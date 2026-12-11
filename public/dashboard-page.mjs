@@ -3,6 +3,7 @@ import { pages, metrics, who, taskDay } from './enterprise.mjs';
 import { dashboardSummary } from './dashboard-summary.mjs';
 import { visualDashboard } from './visual-dashboard.mjs';
 import { stageOverview } from './operational-summary.mjs';
+import { focusDashboard } from './focus-dashboard.mjs';
 export function dashboardPage({
   state,
   actor,
@@ -16,6 +17,8 @@ export function dashboardPage({
   leadTable,
   myNotices,
   staffName,
+  focus,
+  queue,
 }) {
   const role = me().accessRole,
     m = metrics(state, actor);
@@ -27,7 +30,8 @@ export function dashboardPage({
     'Admission Team': 'Turn today’s priorities into progress for your students.',
     'Marketing Team': 'Build meaningful leads and connect them to the right team.',
   };
-  return `<div class="dashboard-home">${visualDashboard({ state, actor, period: dashboardPeriod, day: dashboardDate, metrics: m, allowed: pages(state, actor) })}<div class="columns dashboard-columns"><div class="dashboard-work">${addon.tasksPanel()}${role === 'Management' ? '' : panel('Recent leads', leadTable(m.leads.slice(0, 5)), goBtn('View register →', 'leads'))}${role === 'Management' ? '' : stageOverview(m.apps)}${panel('Latest activity', auditTable(state.audit.filter((a) => isLeadership() || a.actorId === actor || (isHR() && ['Staff', 'HR', 'appraisal', 'query', 'disbursement'].some((k) => a.action.toLowerCase().includes(k.toLowerCase())))).slice(0, 8)))}</div><div class="dashboard-sidebar">${ops.newsPanel()}${role === 'Owner' ? '' : panel('Attention desk', `<div class="step"><span class="stepnum">${m.overdue}</span><div><strong>Follow-ups overdue</strong><small>Submitted applications use their recorded follow-up deadlines. Other active stages use the five-day default.</small></div></div><div class="step"><span class="stepnum">${myNotices().length}</span><div><strong>Mandatory messages</strong><small>Owner messages require acknowledgement.</small></div></div><div class="inline-actions">${button('Log an issue', 'newIssue')}</div>`)}${panel(
+  const front = focus ? focusDashboard({ metrics:m, name:me().name, queue, allowed:pages(state,actor) }) : '';
+  const original = `<div class="dashboard-home">${visualDashboard({ state, actor, period: dashboardPeriod, day: dashboardDate, metrics: m, allowed: pages(state, actor) })}<div class="columns dashboard-columns"><div class="dashboard-work">${addon.tasksPanel()}${role === 'Management' ? '' : panel('Recent leads', leadTable(m.leads.slice(0, 5)), goBtn('View register →', 'leads'))}${role === 'Management' ? '' : stageOverview(m.apps)}${panel('Latest activity', auditTable(state.audit.filter((a) => isLeadership() || a.actorId === actor || (isHR() && ['Staff', 'HR', 'appraisal', 'query', 'disbursement'].some((k) => a.action.toLowerCase().includes(k.toLowerCase())))).slice(0, 8)))}</div><div class="dashboard-sidebar">${ops.newsPanel()}${role === 'Owner' ? '' : panel('Attention desk', `<div class="step"><span class="stepnum">${m.overdue}</span><div><strong>Follow-ups overdue</strong><small>Submitted applications use their recorded follow-up deadlines. Other active stages use the five-day default.</small></div></div><div class="step"><span class="stepnum">${myNotices().length}</span><div><strong>Mandatory messages</strong><small>Owner messages require acknowledgement.</small></div></div><div class="inline-actions">${button('Log an issue', 'newIssue')}</div>`)}${panel(
     'Overdue tasks',
     state.tasks
       .filter(
@@ -54,6 +58,9 @@ export function dashboardPage({
       )
       .join('') || empty('No unresolved issues in this view.'),
   )}${panel('Your role focus', `<p class="section-source">${duties[role]}<br>Reports and records are scoped to your role. Your account opens only its assigned platform.</p>`)}</div></div><div class="dashboard-outcomes">${performancePanel()}</div></div>`;
+  return focus
+    ? front + '<details class="panel focus-more"><summary>Dashboard reports and activity</summary><div>' + original + '</div></details>'
+    : original;
   function auditTable(rows) {
     return table(
       ['When', 'Staff', 'Activity'],

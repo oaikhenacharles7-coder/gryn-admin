@@ -574,6 +574,8 @@ function render() {
   positionMailNotices(null);
   setAvatarDirectory(state.avatarDirectory || []);
   document.body.dataset.page = route;
+  document.body.toggleAttribute('data-focus', !!capabilities.focus);
+  document.body.removeAttribute('data-focus-overview');
   personal.update();
   if (!pages(state, actor).includes(route)) route = 'dashboard';
   $('#actor').innerHTML = staffOptions(
@@ -713,13 +715,22 @@ function render() {
     return;
   }
   $('#content').innerHTML = view();
+  document.body.toggleAttribute('data-focus-overview', !!$('.focus-dashboard'));
   if (capabilities.workflow && ['dashboard', 'tasks'].includes(route) &&
       !['Management', 'Referral'].includes(me().accessRole)) {
     const queue = document.createElement('details');
     queue.className = 'panel';
     queue.dataset.workflowQueue = '';
     queue.innerHTML = '<summary>Work queue · Due dates and follow-ups</summary><div></div>';
-    $('#content').prepend(queue);
+    const focusQueue = $('[data-focus-queue]');
+    if (focusQueue) {
+      focusQueue.append(queue);
+      $('[data-focus-open-queue]').onclick = () => {
+        queue.open = true;
+        queue.querySelector('summary').focus({ preventScroll: true });
+        queue.scrollIntoView({ block: 'nearest' });
+      };
+    } else $('#content').prepend(queue);
     const host = queue.querySelector('div');
     queue.ontoggle = async () => {
       host.replaceChildren();
@@ -861,6 +872,8 @@ function dashboard() {
     leadTable,
     myNotices,
     staffName,
+    focus: capabilities.focus,
+    queue: capabilities.workflow && !['Management', 'Referral'].includes(me().accessRole),
   });
 }
 function filters() {
