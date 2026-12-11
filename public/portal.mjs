@@ -27,7 +27,7 @@ import {openSocialSetup} from './social-setup.mjs';
 import {openEmailSetup} from './email-setup.mjs';
 import {mountWorkspaceTools} from './workspace-tools.mjs';
 import {requestJSON} from './network-retry.mjs?v=start2';
-import {rebaseChanges,applyChanges,changesBetween} from './state-sync.mjs';
+import {recoverActivityCollision,rebaseChanges,applyChanges,changesBetween} from './state-sync.mjs';
 import {requestSignOut} from './session-exit.mjs';
 import {assertVisaSubmission,admissionCanFollowVisa} from './visa-permissions.mjs';
 import {installDocumentPicker} from './document-picker.mjs';
@@ -69,21 +69,27 @@ function persist(){if(leaving)return;clearTimeout(syncTimer);if(syncFailed){sync
 function retrySave(delay){clearTimeout(retryTimer);if(navigator.onLine===false)return;retryTimer=setTimeout(()=>{if(leaving)return;if(signingOut){retrySave(5000);return;}if(pendingConflict)return;syncFailed=false;flush();},delay);}
 function saveWarning(message,canRetry=true){const box=$('#storagewarning');box.hidden=false;box.innerHTML='<strong>'+esc(message)+'</strong> '+(canRetry?'<button id="retrySave" class="secondary smallbtn">Retry now</button> ':'')+'<button id="downloadUnsaved" class="secondary smallbtn">Download a copy</button>';if(canRetry)$('#retrySave').onclick=()=>{clearTimeout(retryTimer);syncFailed=false;flush();};$('#downloadUnsaved').onclick=()=>downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),'gryn-unsaved-work.json');}
 function conflictWarning(data){pendingConflict=data;const box=$('#storagewarning');box.hidden=false;const preview=v=>typeof v==='object'?'Updated document/list details':String(v??'(empty)').slice(0,160);box.innerHTML='<strong>Two people changed the same field.</strong><p>Your entries and selected files are retained. Choose the value to keep for each field; other changes merge automatically.</p>'+data.conflicts.map((c,i)=>'<label>'+esc(c.key+' · '+(c.path.join(' / ')||'record'))+'<select data-conflict="'+i+'"><option value="">Choose…</option><option value="local">My value: '+esc(preview(c.local))+'</option><option value="shared">Shared value: '+esc(preview(c.shared))+'</option></select></label>').join('')+'<button id="resolveSync" class="secondary">Apply choices and save</button> <button id="recheckSync" class="secondary">Recheck shared changes</button>';$('#recheckSync').onclick=()=>{pendingConflict=null;syncFailed=false;flush();};$('#resolveSync').onclick=()=>{const choices=[...box.querySelectorAll('[data-conflict]')].map(n=>n.value);if(choices.some(v=>!v))return toast('Choose a value for each conflicting field.');const edits=changesBetween(baseline,state),result=rebaseChanges(data.state,edits,(c,path)=>{const i=data.conflicts.findIndex(x=>x.key===c.key&&x.id===c.id&&JSON.stringify(x.path)===JSON.stringify(path));return i<0?undefined:choices[i];});if(result.conflicts.length)return toast('Additional fields changed while resolving. Retry saving to review them.');state=applyChanges(data.state,result.changes);baseline=structuredClone(data.state);revision=data.version;pendingConflict=null;syncFailed=false;box.hidden=true;flush();};syncLabel('● Review conflicting field values');}
-async function flush(){if(leaving)return;if(syncing){await new Promise(resolve=>setTimeout(resolve,100));return flush();}if(syncFailed)return;const snapshot=structuredClone(state),changes=changesBetween(baseline,snapshot);if(!changes.length){syncLabel('● All changes synced');return;}
+async function flush(activityRetry=false){if(leaving)return;if(syncing){await new Promise(resolve=>setTimeout(resolve,100));return flush();}if(syncFailed)return;const snapshot=structuredClone(state),changes=changesBetween(baseline,snapshot);if(!changes.length){syncLabel('● All changes synced');return;}
 if(navigator.onLine===false){syncFailed=true;saveWarning('Offline. Keep this tab open. Your pending edits will retry when you reconnect.');syncLabel('● Offline — changes pending');return;}
 syncing=true;try{const response=await fetch('/api/gryn/state',{signal:AbortSignal.timeout(20000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:revision,changes})});let result;try{result=await response.json();}catch{throw Object.assign(Error('Connection interrupted. Retrying automatically.'),{retry:true});}if(!response.ok){if(response.status===409&&result.conflict&&result.state){
- // Reconcile only this user's automatic presence. Business edits always require review on conflict.
- const edits=changesBetween(baseline,state);
- if(edits.length===1&&edits[0].key==='presence'&&edits[0].id===actor&&result.conflicts?.length&&result.conflicts.every(c=>c.key==='presence'&&c.id===actor)){
-  const remote=result.state.presence?.[actor],local=state.presence[actor];
-  const newer=Date.parse(local?.at)>Date.parse(remote?.at);
-  baseline=structuredClone(result.state);state=result.state;revision=result.version;
-  if(newer){state.presence[actor]=local;persist();}
-  else syncLabel('● All changes synced');
-  return;
+ const recovered=recoverActivityCollision(baseline,state,result,actor);
+ if(recovered){
+  baseline=structuredClone(result.state);state=recovered;revision=result.version;
+  const remaining=changesBetween(baseline,state);
+  if(!remaining.length){
+   retryAttempt=0;clearTimeout(retryTimer);$('#storagewarning').hidden=true;
+   syncLabel('● All changes synced');
+   return;
+  }
+  // Wait for the retry to finish before reporting success to a form.
+  if(!activityRetry){
+   syncing=false;
+   return await flush(true);
+  }
+  throw Object.assign(Error('Activity changed again. Your edits are retained.'),{status:409,retry:true});
  }
  syncFailed=true;conflictWarning(result);return;
-}throw Object.assign(Error(result.error||'Save temporarily unavailable.'),{status:response.status,retry:[408,429,500,502,503,504,409].includes(response.status)});}const pending=changesBetween(snapshot,state);state=applyChanges(result.state,pending);baseline=structuredClone(result.state);revision=result.version;retryAttempt=0;clearTimeout(retryTimer);pendingConflict=null;$('#storagewarning').hidden=true;syncLabel('● All changes synced');addon.update();}catch(err){document.dispatchEvent(new Event('gryn-save-error'));syncFailed=true;const temporary=err.retry||!err.status;saveWarning(temporary?'Connection interrupted. Your changes are retained in this tab and will retry automatically.':err.status===401?'Your session expired. Your entries remain in this tab. Sign in again in another tab, then choose Retry now.':err.message);syncLabel(temporary?'● Retrying save automatically':'● Save needs attention');if(temporary)retrySave(Math.min(30000,1000*2**Math.min(retryAttempt++,5)));}finally{syncing=false;if(!syncFailed&&changesBetween(baseline,state).length)persist();}}
+}throw Object.assign(Error(result.error||'Save temporarily unavailable.'),{status:response.status,retry:[408,429,500,502,503,504,409].includes(response.status)});}const pending=changesBetween(snapshot,state);state=applyChanges(result.state,pending);baseline=structuredClone(result.state);revision=result.version;retryAttempt=0;clearTimeout(retryTimer);pendingConflict=null;$('#storagewarning').hidden=true;syncLabel('● All changes synced');addon.update();}catch(err){document.dispatchEvent(new Event('gryn-save-error'));syncFailed=true;const temporary=err.retry||!err.status;saveWarning(err.status===409?'CRM records are being updated. Keep this tab open while your changes retry.':temporary?'Connection interrupted. Your changes are retained in this tab and will retry automatically.':err.status===401?'Your session expired. Your entries remain in this tab. Sign in again in another tab, then choose Retry now.':err.message);syncLabel(temporary?'● Retrying save automatically':'● Save needs attention');if(temporary)retrySave(Math.min(30000,1000*2**Math.min(retryAttempt++,5)));}finally{syncing=false;if(!syncFailed&&changesBetween(baseline,state).length)persist();}}
 window.addEventListener('online',()=>{if(syncFailed&&!pendingConflict)retrySave(0);else if(!syncing&&!syncFailed)syncLabel('● Reconnected');});
 window.addEventListener('beforeunload',e=>{if(!leaving&&(syncing||syncFailed||document.querySelector('[data-mail-edited]')||changesBetween(baseline,state).length)){e.preventDefault();e.returnValue='';}});
 let fingerprints=boot.blocks||'',fingerprintBase=baseline,verified=Date.now(),syncController;
