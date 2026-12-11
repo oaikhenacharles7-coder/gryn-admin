@@ -11,3 +11,24 @@ export function applyChanges(shared,changes){const result=structuredClone(shared
 // Only form-owned records belong in the general save endpoint. Other data uses dedicated actions.
 export const EDITABLE_REGISTERS=['staff','leads','applications','visas','payments','journals','vouchers','invoices','budgets','payslips','tasks','audit','notices','queries','appraisals','messages','chats','issues'];
 export function changesBetween(before,after){const out=[];for(const key of EDITABLE_REGISTERS){const index=new Map();for(const item of before[key]||[])if(!index.has(item.id))index.set(item.id,item);for(const row of after[key]||[]){if(!row||typeof row.id!=='string'||!row.id)throw Error('A record is missing its reference. Your changes are retained.');const old=index.get(row.id);if(!equal(old,row))out.push({key,id:row.id,value:row,before:old??null});}}for(const [id,row] of Object.entries(after.presence||{})){if(!equal(before.presence?.[id],row))out.push({key:'presence',id,value:row,before:before.presence?.[id]??null});}return out;}
+
+// Automatic activity is ephemeral. Never choose between two staff edits here.
+export function recoverActivityCollision(baseline,state,server,actor) {
+ const activity=c=>c.key==='presence'&&c.id===actor;
+ if(!server.conflicts?.length||!server.conflicts.every(activity)||!server.state)return null;
+ const edits=changesBetween(baseline,state);
+ const business=edits.filter(c=>!activity(c));
+ // A missing existing record may indicate a permission change. Do not recreate it.
+ if(business.some(c=>c.before!=null&&(!Array.isArray(server.state[c.key])||
+     !server.state[c.key].some(row=>row.id===c.id))))return null;
+ const result=rebaseChanges(server.state,business);
+ if(result.conflicts.length)return null;
+ const next=applyChanges(server.state,result.changes);
+ const local=state.presence?.[actor],remote=server.state.presence?.[actor];
+ if(edits.some(activity)&&Number.isFinite(Date.parse(local?.at))&&
+    (!remote||Date.parse(local.at)>Date.parse(remote.at))){
+  next.presence??={};
+  next.presence[actor]=structuredClone(local);
+ }
+ return next;
+}

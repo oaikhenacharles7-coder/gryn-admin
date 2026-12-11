@@ -39,3 +39,25 @@ test('priority queue respects access, active cases and existing follow-up dates'
  assert.deepEqual(rows.map(x=>x.app.id),['2','1','6']);
  assert.match(rows[2].task,/CAS/);
 });
+
+import {recoverActivityCollision} from '../public/state-sync.mjs';
+test('automatic activity conflicts preserve edits made in flight and unrelated shared changes',()=>{
+ const base={presence:{a:{menu:'home',at:'2026-01-01'}},leads:[{id:'student',course:'A',intake:'Jan'}]};
+ const local=structuredClone(base);local.presence.a={menu:'leads',at:'2026-01-02'};local.leads[0].intake='May';
+ const server={state:structuredClone(base),conflicts:[{key:'presence',id:'a'}]};
+ server.state.presence.a={menu:'applications',at:'2026-01-03'};
+ server.state.leads[0].course='B';
+ const result=recoverActivityCollision(base,local,server,'a');
+ assert.deepEqual(result.leads[0],{id:'student',course:'B',intake:'May'});
+ assert.equal(result.presence.a.menu,'applications');
+ assert.equal(server.state.leads[0].intake,'Jan');
+ server.state.leads[0].intake='Sep';
+ assert.equal(recoverActivityCollision(base,local,server,'a'),null);
+ server.state.leads=[];
+ assert.equal(recoverActivityCollision(base,local,server,'a'),null);
+});
+test('manual review remains mandatory for business conflicts and other staff activity',()=>{
+ for(const c of [{key:'applications',id:'x'},{key:'presence',id:'b'}]){
+  assert.equal(recoverActivityCollision({},{},{state:{},conflicts:[c]},'a'),null);
+ }
+});
