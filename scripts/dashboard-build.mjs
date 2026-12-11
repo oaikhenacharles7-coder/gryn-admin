@@ -32,6 +32,7 @@ export function frontendOptions(env = process.env) {
   return {
     modules: env.GRYN_STAFF_MODULES === 'true',
     focus: env.GRYN_FOCUS_DASHBOARD === 'true',
+    readOnlyPreview: env.GRYN_READ_ONLY_PREVIEW === 'true' && env.VERCEL_ENV === 'preview',
     workflow: env.GRYN_WORKFLOW_AUTOMATION === 'true',
     security: env.GRYN_SECURITY_V2 === 'true',
     saves: env.GRYN_COMPACT_SAVES === 'true',

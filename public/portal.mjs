@@ -626,7 +626,7 @@ function render() {
     alerts();
     return;
   }
-  if (needsTasks(state, actor, taskDay())) {
+  if (!capabilities.readOnlyPreview && needsTasks(state, actor, taskDay())) {
     $('#content').innerHTML =
       `<section class="gate"><span class="eyebrow">START WITH A CLEAR PLAN</span><h2>What will you work on today?</h2><form data-form="daily"><textarea name="tasks" aria-label="Tasks for today" placeholder="Review new leads&#10;Follow up on pending applications" required maxlength="4000"></textarea><button class="primary">Save today’s plan & open dashboard →</button></form></section>`;
     $('#pageactions').innerHTML = '';

@@ -24,7 +24,9 @@ const compact = {
   },
 };
 test('features require explicit configuration and the original endpoint still supports a full save', async () => {
-  assert.deepEqual(frontendOptions({}), { focus: false, workflow: false, modules: false, security: false, saves: false });
+  assert.equal(frontendOptions({ GRYN_READ_ONLY_PREVIEW:'true', VERCEL_ENV:'production' }).readOnlyPreview, false);
+  assert.equal(frontendOptions({ GRYN_READ_ONLY_PREVIEW:'true', VERCEL_ENV:'preview' }).readOnlyPreview, true);
+  assert.deepEqual(frontendOptions({}), { focus: false, readOnlyPreview: false, workflow: false, modules: false, security: false, saves: false });
   const write = stateWriter(async (url, options) => {
     assert.equal(url, '/api/gryn/state');
     assert.equal(options.method, 'POST');
