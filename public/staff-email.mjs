@@ -92,15 +92,15 @@ const icon=k=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24
 const folders={inbox:'Inbox',starred:'Starred',sent:'Sent',drafts:'Drafts',archive:'Archive',spam:'Spam',trash:'Trash'};
 const tool=(id,label,key=id)=>`<button type="button" data-tool="${id}" title="${label}" aria-label="${label}">${icon(key)}</button>`;
 export const emailPage=()=>`<section id="staffEmailWorkspace" class="gm">
-<link rel="stylesheet" href="/mailbox.css">
-<div class="gm-top">${tool('menu','Toggle folders')}<strong>Mail</strong>
+
+<div class="gm-top">${tool('menu','Toggle folders')}<strong role="heading" aria-level="1">Mail</strong>
 <form role="search" data-sensitive="true"><button aria-label="Search folder">${icon('find')}</button>
 <input type="search" maxlength="168" placeholder="Search mail" aria-label="Search current folder" autocomplete="off">
 ${tool('clear','Clear search')}${tool('options','Search options','setup')}</form>
 <span data-account></span><button data-email-page="setup" hidden title="Manage staff mailboxes" aria-label="Manage staff mailboxes">${icon('setup')}</button></div>
 <div data-options hidden><span>Search this folder with from:, to:, subject: or "exact phrase".</span>
 <button data-filter="is:unread">Unread</button><button data-filter="is:read">Read</button><button data-filter="is:starred">Starred</button></div>
-<div class="gm-grid"><div class="gm-side"><button data-email-page="compose">${icon('compose')}Compose</button>
+<div data-mail-notices></div><div class="gm-grid"><div class="gm-side"><button data-email-page="compose">${icon('compose')}Compose</button>
 ${Object.entries(folders).map(([key,name])=>`<button data-folder="${key}">${icon(key)}${name}</button>`).join('')}
 <button data-email-page="activity">${icon('activity')}Work activity</button></div>
 <div class="gm-paper"><div data-mail-status role="status">Loading mailbox…</div><div data-mail-content></div></div></div>
@@ -137,13 +137,15 @@ function messageRow(m){
  <button data-mail-open="${E(m.uid)}"><span class="mail-sender">${E(who)}</span>
  <span class="mail-subject">${E(m.subject||'(No subject)')}</span><small>${E(dateLabel(m.date))}</small></button></div>`;
 }
-async function list(before=null,trail=[]){
+async function list(before=null,trail=[],pending=null,advance=false){
  ready();status.textContent='Loading '+folders[folder]+'…';
  const request=++epoch,options=params();
  if(before)options.set('before',before);
- pane.replaceChildren();
- const data=await call('inbox?'+options);
- if(!root.isConnected||request!==epoch)return;
+ if(!advance)pane.replaceChildren();
+ const result=pending?await pending:{data:await call('inbox?'+options)};
+ if(request!==epoch||!root.isConnected)return;
+ if(result.error)throw result.error;
+ const data=result.data;
  if(data.folder!==source())throw Error('Install the matching mail service update to enable folders and search.');
  cursor=before;history=trail;highlight();
  const actions=['archive','spam','trash',...(source()==='inbox'?[]:['inbox'])].filter(a=>a!==source());
@@ -191,7 +193,21 @@ async function list(before=null,trail=[]){
   });
   row.querySelector('[data-mail-open]').onclick=()=>open(row,message);
  });
+ // A page-local cache avoids another IMAP login on a quick revisit.
+ const recent=new Map();
+ async function readMessage(message){
+  const key=message.uid;
+  const hit=recent.get(key);
+  if(hit&&Date.now()-hit.at<60000)return {...hit.data,starred:message.starred};
+  const data=await call('message?folder='+source()+'&uid='+encodeURIComponent(key)+'&uidValidity='+encodeURIComponent(message.uidValidity));
+  if(!data.attachments?.length){
+   if(recent.size>=3)recent.delete(recent.keys().next().value);
+   recent.set(key,{at:Date.now(),data});
+  }
+  return data;
+ }
  let selection=0;
+ if(advance&&rows.length)await open(rows[0],data.messages[0]);
  function back(row){
   selection++;
   split.classList.remove('mail-reading');
@@ -203,9 +219,10 @@ async function list(before=null,trail=[]){
   split.classList.add('mail-reading');
   reader.innerHTML='<button type="button" data-back>← Message list</button><p role="status">Opening email…</p>';
   reader.querySelector('[data-back]').onclick=()=>back(row);
-  reader.focus();
+  reader.focus({preventScroll:true});
+  reader.scrollIntoView({block:'start'});
   try{
-   const m=await call('message?folder='+source()+'&uid='+encodeURIComponent(message.uid)+'&uidValidity='+encodeURIComponent(message.uidValidity));
+   const m=await readMessage(message);
    if(request!==selection||!reader.isConnected)return;
    reader.innerHTML=`<button type="button" data-back>← Message list</button><h3>${E(m.subject||'(No subject)')}</h3>
    <dl class="mail-headers">${headerRows([['From',[m.name,m.from].filter(Boolean).join(' · ')],['To',m.to||'Undisclosed'],['Cc',m.cc],['Date',m.originalDate||m.date]])}</dl>
@@ -214,10 +231,32 @@ async function list(before=null,trail=[]){
    <button type="button" data-action="${row.dataset.seen==='true'?'unread':'read'}">${row.dataset.seen==='true'?'Mark unread':'Mark read'}</button>
    ${source()==='inbox'?'<button type="button" data-handled>Mark read &amp; record as handled</button>':''}
    <button type="button" data-contrast aria-pressed="false">High contrast</button></details>
-   ${m.scanReport?'<details><summary>Mail server screening report</summary><pre style="white-space:pre-wrap">'+E(m.scanReport)+'</pre></details>':''}<div class="mail-body">${E(m.text)}</div><section data-mail-files></section>`;
+   ${m.scanReport?'<details><summary>Mail server screening report</summary><pre style="white-space:pre-wrap">'+E(m.scanReport)+'</pre></details>':''}<div class="mail-body">${E(m.text)}</div><section data-mail-files></section>
+   <div class="gm-footer" role="group" aria-label="Continue reading">
+   <button type="button" data-return-inbox>← Back to inbox</button>
+   <button type="button" data-read-next>Read next email →</button></div>`;
    showMailBody(reader.querySelector('.mail-body'),m);
    showAttachments(reader.querySelector('[data-mail-files]'),m.attachments,fileToProfile);
    reader.querySelector('[data-back]').onclick=()=>back(row);
+   const next=reader.querySelector('[data-read-next]'),index=rows.indexOf(row)+1;
+   if(index===rows.length&&!data.before){
+    next.disabled=true;next.textContent='Last email';
+   }
+   next.onclick=()=>{
+    if(busy)return;
+    if(index<rows.length)return open(rows[index],data.messages[index]);
+    if(data.before)guard(async()=>{
+     next.disabled=true;next.textContent='Loading next email…';
+     try{await list(data.before,[...trail,before],null,true);}
+     catch(error){next.disabled=false;next.textContent='Retry next email';throw error;}
+    });
+   };
+   reader.querySelector('[data-return-inbox]').onclick=()=>{
+    if(busy)return;
+    if(folder==='inbox'&&!query)back(row);
+    else navigate('inbox');
+    root.scrollIntoView({block:'start'});
+   };
    reader.querySelector('[data-reply]').onclick=()=>compose(m);
    const others=[...new Set((m.recipients||[]).map(a=>a.toLowerCase()))].filter(a=>a!==info.email.toLowerCase()&&a!==m.replyTo.toLowerCase());
    const replyAll=reader.querySelector('[data-reply-all]');
@@ -257,7 +296,7 @@ async function list(before=null,trail=[]){
    }
   }catch(error){
    if(request!==selection||!reader.isConnected)return;
-   reader.querySelector('[role=status]').textContent=error.message;
+   const feedback=reader.querySelector('[role=status]')||status;feedback.textContent=error.message;
   }
  }
 }
@@ -342,6 +381,9 @@ root.addEventListener('click',e=>{
  if(b.dataset.emailPage==='compose')return guard(()=>{root.classList.remove('show-folders');compose();});
  if(b.dataset.emailPage==='activity')return guard(()=>{root.classList.remove('show-folders');return activity();});
 });
-try{info=await call('status');if(!root.isConnected)return;$('[data-account]').textContent=info.email;highlight();root.querySelector('[data-email-page="setup"]').hidden=!info.canManage;status.textContent=info.connected&&info.networkEnabled?'Connected · '+info.email:(info.configured?'Mailbox settings saved · ':'Not connected · ')+info.email+(info.networkEnabled?'':' · Provider connections are disabled in this test environment.');if(info.connected&&info.networkEnabled)await list();else pane.innerHTML='<p>Your existing cPanel mailbox will appear here after Operations saves, tests and enables its connection. CRM sign-in passwords are separate from mailbox passwords.</p>';}catch(e){status.textContent=e.message;}}
+// Both authenticated requests can start together. Show data only after status confirms access.
+const initialEpoch=epoch;
+const inboxRequest=call('inbox?'+params()).then(data=>({data}),error=>({error}));
+try{info=await call('status');if(!root.isConnected)return;$('[data-account]').textContent=info.email;highlight();root.querySelector('[data-email-page="setup"]').hidden=!info.canManage;status.textContent=info.connected&&info.networkEnabled?'Connected · '+info.email:(info.configured?'Mailbox settings saved · ':'Not connected · ')+info.email+(info.networkEnabled?'':' · Provider connections are disabled in this test environment.');if(epoch!==initialEpoch)return;if(info.connected&&info.networkEnabled)await list(null,[],inboxRequest);else pane.innerHTML='<p>Your existing cPanel mailbox will appear here after Operations saves, tests and enables its connection. CRM sign-in passwords are separate from mailbox passwords.</p>';}catch(e){status.textContent=e.message;}}
 export async function openStaffMailSetup(){let d=await call('settings'),busy=false;const el=document.createElement('dialog');el.id='staffMailSetup';el.style.cssText='max-width:min(1000px,95vw);max-height:90vh;overflow:auto';el.innerHTML='<h2>Staff mailbox setup</h2><button type="button" data-close>Close setup</button><main></main><p role="status"></p>';document.body.append(el);const main=el.querySelector('main'),status=el.querySelector('[role="status"]');el.querySelector('[data-close]').onclick=()=>el.close();el.addEventListener('close',()=>el.remove(),{once:true});function render(){main.innerHTML=`<p>Connect existing cPanel accounts. Each mailbox is bound to the matching staff CRM email; staff cannot switch to another person’s inbox.</p><p>Server: ${E(d.host)} · SMTP SSL ${E(d.smtpPort)} · IMAP SSL ${E(d.imapPort)}.</p>${d.networkEnabled?'':'<p class="info">This isolated test site cannot open cPanel mail connections. Save encrypted setup here; testing and activation require the Cloudflare backend.</p>'}<form data-sensitive="true" autocomplete="off"><fieldset><legend>Select staff mailboxes sharing the same existing password</legend><label><input type="checkbox" data-select-all> Select all listed mailboxes</label>${d.accounts.map(a=>`<label><input name="actors" value="${E(a.actor)}" type="checkbox"> ${E(a.name)} · ${E(a.email)}${a.configured?' · Settings saved':''}</label>`).join('')||''}</fieldset><label>Existing shared cPanel mailbox password<input name="password" type="password" autocomplete="new-password" maxlength="1024"></label><p>Leave blank only to retain an existing saved password for the same mailbox. Saving resets connection verification for the selected accounts; it does not change cPanel or CRM passwords.</p><button class="primary" type="submit">Save selected mailbox connections</button></form><h3>Test and enable each mailbox</h3>${d.accounts.map(a=>`<article class="panel"><strong>${E(a.name)}</strong> · ${E(a.email)}<p>${a.enabled?'Enabled':a.configured?'Configured, not enabled':'Not configured'} · Incoming ${a.imapVerified?'tested':'not tested'} · Outgoing ${a.smtpVerified?'tested':'not tested'}</p><button type="button" data-mail-setting="test" data-id="${E(a.actor)}" data-revision="${a.revision}" ${!a.configured||!d.networkEnabled?'disabled':''}>Test login & send self-test email</button> <button type="button" data-mail-setting="enable" data-id="${E(a.actor)}" data-revision="${a.revision}" ${!a.imapVerified||!a.smtpVerified||!d.networkEnabled?'disabled':''}>Enable mailbox</button> <button type="button" data-mail-setting="disable" data-id="${E(a.actor)}" data-revision="${a.revision}" ${!a.enabled?'disabled':''}>Disable CRM mailbox access</button></article>`).join('')}`;main.querySelector('[data-select-all]').onchange=e=>main.querySelectorAll('[name=actors]').forEach(x=>x.checked=e.target.checked);main.querySelector('form').onsubmit=e=>{e.preventDefault();e.stopPropagation();const f=e.currentTarget,fd=new FormData(f),password=fd.get('password');f.querySelector('[name=password]').value='';run({action:'bulk-save',revision:d.revision,actors:fd.getAll('actors'),password},'Mailbox settings saved securely. Test each mailbox before enabling it.');};main.querySelectorAll('[data-mail-setting]').forEach(b=>b.onclick=()=>run({action:b.dataset.mailSetting,actor:b.dataset.id,revision:Number(b.dataset.revision)},b.dataset.mailSetting==='test'?'Incoming login passed and SMTP accepted the self-test email. Confirm receipt, then enable the mailbox.':'Mailbox access updated.'));}
 async function run(body,message){if(busy)return;busy=true;main.querySelectorAll('button').forEach(b=>b.disabled=true);status.textContent='Working…';try{await call('settings',body);d=await call('settings');render();status.textContent=message;}catch(e){render();status.textContent=e.message;}finally{busy=false;}}render();el.showModal();}
