@@ -1,348 +1,2781 @@
-import {priorityPanel,matchingSubmission} from './case-priorities.mjs';
-import {unpack,startSync,healthPanel,lowData} from './sync-view.mjs';
-import {directory,selectedRoute} from './submission-routes.mjs';
-import {handoffMarkup,bindHandoff,adminList,adminFields} from './submission-controls.mjs';
-import {approvalCurrent,assertSubmissionRelease} from './workflow-policy.mjs';
-import {installAssistant} from './gii-assistant.mjs';
-import {renderReportCharts,exportChartPDF} from './report-charts.mjs?v=start2';
-import {installMetaverseUI} from './metaverse-ui.mjs';
-import {photoUploader,avatar,setAvatarDirectory} from './avatars.mjs';
-import {reviewQueue} from './quality-queue.mjs';
-import {workflowPanel,installWorkflowReview} from './workflow-review.mjs';
-import {workflowActive,isMarketing} from './workflow-policy.mjs';
-import {enquiriesPage,mountEnquiries} from './school-enquiries.mjs';
-import {emailPage,mountEmail} from './staff-email.mjs?v=desk1';
-import {socialPage,mountSocial} from './social-workspace.mjs';
-import {openCoridrSetup,openCoridrReview} from './coridr.mjs';
-import {visualDashboard} from './visual-dashboard.mjs';
-import {paymentOverview,mountOfficeOverview} from './payment-overview.mjs';
-import {stageOverview} from './operational-summary.mjs';
-import {renderNavigation,installWorkspaceDesign,priorityCounts} from './workspace-design.mjs';
-import {studentProfile,installStudentTabs} from './student-360.mjs';
-import {uploadBatch,showUploadResults} from './upload-batch.mjs';
-import {installChatExpressions} from './chat-expressions.mjs';
-import {casePanel,installCaseWorkspace} from './case-workspace.mjs';
-import {openQuarterlyCommission} from './quarterly-commission.mjs';
-import {openSocialSetup} from './social-setup.mjs';
-import {openEmailSetup} from './email-setup.mjs';
-import {mountWorkspaceTools} from './workspace-tools.mjs';
-import {requestJSON} from './network-retry.mjs?v=start2';
-import {recoverActivityCollision,rebaseChanges,applyChanges,changesBetween} from './state-sync.mjs';
-import {requestSignOut} from './session-exit.mjs';
-import {assertVisaSubmission,admissionCanFollowVisa} from './visa-permissions.mjs';
-import {installDocumentPicker} from './document-picker.mjs';
-import {mountOfficeFinance} from './office-finance.mjs';
-import {unreadChat} from './chat-unread.mjs';
-import {dashboardSummary,lagosDay} from './dashboard-summary.mjs';
-import {installPersonalWorkspace,entryDate} from './personal-workspace.mjs';
-import {workTotal,duration} from './time-summary.mjs';
-import {installFormNavigation} from './form-navigation.mjs';
-import {PROGRAMS,DOC_CATEGORIES,isApplication,requiredFor,missingDocuments,validateSubmission} from './application-rules.mjs';
-import {installWorkspaceUpdates} from './workspace-updates.mjs';
-import {createOperations} from './operations.mjs';
-import {createEnhancements,categories} from './enhancements.mjs';
-import{makeId,saveLead,leadStatus,leadActionLabel}from './workflow.mjs';
-import{migrate,ROLES,APP_STATUSES,VISA_STATUSES,CURRENCIES,PURPOSES,who,pages,scoped,visibleLead,canEdit,requireEdit,createLead,updateLead,submitLead,appStatus,visaStatus,visaPayment,ensurePayment,savePayment,minor,createVoucher,approveVoucher,postVoucher,createInvoice,settleInvoice,trialBalance,profit,needsTasks,setRole,taskDay,metrics,audit,setMenuRestrictions}from './enterprise.mjs';
-import{REPORTS,buildReport}from './reports.mjs';import{exportReport,downloadBlob}from './report-export.mjs?v=start2';import{fileStore,prepareDocument}from './document-store.mjs?v=start2';
-let dashboardPeriod='month',dashboardDate=lagosDay();
-const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let signingOut=false,leaving=false;let stagedFiles=[];async function connectWorkspace(){
- const status=document.querySelector('.savestate');
- try{
-  const loading=document.querySelector('#content > p[role=status]');
-  const update=message=>{status.textContent=message;if(loading)loading.textContent=message;};
-  update('Loading your staff profile…');
-  const data=await requestJSON('/api/gryn/state?sync=1',undefined,{attempts:2,timeoutMs:12000,onRetry:()=>update('The server did not respond in time. Retrying once…')});
-  if(!data.state?.staff?.some(u=>u.id===data.actor)||!Array.isArray(data.actors))throw Error('Could not load your staff profile.');
-  status.textContent='Connected';return data;
- }catch(error){
-  if(error.status===401)location.replace('/index.html?portal='+(location.pathname.includes('staff')?'staff':'admin'));
-  throw error;
- }
-}
-const boot=await connectWorkspace();let state=boot.state,actor=boot.actor,allowedActors=boot.actors,revision=boot.version,baseline=structuredClone(state),syncTimer,syncing=false,syncFailed=false,retryTimer,retryAttempt=0,pendingConflict=null;let fromStorage=false;let route=location.hash.slice(1)||'dashboard',sub=route==='payments'?'overview':'register',q='',statusFilter='',ownerFilter='',monitorMode='leads',reportCfg={type:'leads',from:'',to:'',staffId:'',status:'',source:''},financeCurrency='NGN',financeMonth=taskDay().slice(0,7),sessionVersion=who(state,actor).sessionVersion||0,toastHandle,lastTaskReminder=Date.now();
-const NAV=[['dashboard','Dashboard','▦'],['enquiries','Smart School Search','⌕'],['leads','Leads Generation','♙'],['applications','Application','▤'],['compliance','Compliance','✓'],['payments','Payment','▣'],['visa','Visa application','✈'],['reports','Reports','▥'],['chat','Chat','✉'],['email','Email','📧'],['social','Social Media','🌐'],['staff','Staff records','♧'],['users','All users','♙'],['admin','Admin Management','⚙'],['monitor','Monitoring','◎'],['tasks','Daily tasks','☑'],['profile','My profile','◉'],['settings','Settings','⚙'],['referrals','Referral dashboard','↗'],['notifications','Notifications','♧']];const desc={dashboard:'A clear view of your people, progress and decisions.',leads:'Capture, assign and nurture every opportunity.',applications:'One connected application journey, from review to CAS.',visa:'Dedicated visa records linked to the same student application.',payments:'Application receipts and a separate organisational accounts desk.',reports:'Choose a report, filter the records and download your readout.',email:'Your official staff mailbox, replies and recorded email work.',social:'Assigned organisation social accounts and communication activity.',chat:'Your team conversations and mandatory announcements.',staff:'Staff profiles, duties, team links and appraisal records.',users:'Student profiles from the lead register.',admin:'Assign roles, duties and access for your organisation.',monitor:'Observe activity and workload across your organisation.',tasks:'Set your priorities and keep the next steps moving.',profile:'Your role, work timer and personal activity.',settings:'Your current details and supporting records.',referrals:'Assigned referral enquiries and shared application conversations.',notifications:'Updates, overdue work and escalation trends.'};
-const me=()=>who(state,actor),isLeadership=()=>['Owner','Operations'].includes(me().accessRole),isHR=()=>me().accessRole==='Management',staffName=id=>who(state,id)?.name||'Unassigned',leadBy=id=>state.leads.find(l=>l.id===id),appBy=id=>state.applications.find(a=>a.id===id),leadOf=a=>leadBy(a.leadId),visaOf=a=>state.visas.find(v=>v.appId===a.id),money=(n,c='NGN')=>c+' '+(Number(n||0)/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-const button=(label,act,id='',kind='secondary')=>`<button type="button" class="${kind} smallbtn" data-act="${act}" data-id="${esc(id)}">${label}</button>`;const goBtn=(label,to)=>`<button type="button" class="linkbtn" data-route="${to}">${label}</button>`;const empty=t=>`<div class="empty">${t}</div>`;const badge=s=>`<span class="pill" style="--light:${/Rejected|Cancelled|frozen/i.test(s)?'#fff0f1':/Received|received|Enrolled|Authorised|Paid|Posted/.test(s)?'#e7f5ed':'#f2e8f8'};--tone:${/Rejected|Cancelled/i.test(s)?'#bd6c7b':/Received|Enrolled|Paid|Posted/.test(s)?'#669f83':'#9f72b3'}">${esc(s||'In review')}</span>`;
+import { $, esc, button, badge, table, panel, selectOptions, field, choose, area } from './view-controls.mjs';
+import { reportsViews } from './reports-views.mjs';
+import { visaViews } from './visa-views.mjs';
+import { admissionsViews } from './admissions-views.mjs';
+import { peopleViews } from './people-views.mjs';
+import { financeViews } from './finance-views.mjs';
+import './document-sharing.mjs';
+import { dashboardPage } from './dashboard-page.mjs';
+import { feature, placeholder, mountPage } from './feature-loader.mjs';
+import { activityClient, capabilities, stateWriter } from './workspace-client.mjs';
+const writeState = stateWriter(),
+  activity = activityClient();
+let confirmationBlocked = false,
+  recentPresence = {},
+  lastActivityRead = 0,
+  lastMenu = '',
+  quickList = false;
+import { matchingSubmission } from './case-priorities.mjs';
+import { unpack, startSync, healthPanel } from './sync-view.mjs';
+import { directory, selectedRoute } from './submission-routes.mjs';
+import { handoffMarkup, bindHandoff, adminList, adminFields } from './submission-controls.mjs';
+import { approvalCurrent, assertSubmissionRelease } from './workflow-policy.mjs';
+import { installAssistant } from './gii-assistant.mjs';
+import { exportChartPDF } from './report-charts.mjs?v=start2';
+import { installMetaverseUI } from './metaverse-ui.mjs';
+import { setAvatarDirectory } from './avatars.mjs';
+import { reviewQueue } from './quality-queue.mjs';
+import { workflowPanel, installWorkflowReview } from './workflow-review.mjs';
+import { workflowActive } from './workflow-policy.mjs';
+import { mountOfficeOverview } from './payment-overview.mjs';
+import { renderNavigation, installWorkspaceDesign } from './workspace-design.mjs';
+import { studentProfile, installStudentTabs } from './student-360.mjs';
+import { uploadBatch, showUploadResults } from './upload-batch.mjs';
+import { installChatExpressions } from './chat-expressions.mjs';
+import { casePanel, installCaseWorkspace } from './case-workspace.mjs';
+import { mountWorkspaceTools } from './workspace-tools.mjs';
+import { requestJSON } from './network-retry.mjs?v=start2';
+import { recoverActivityCollision, rebaseChanges, applyChanges, changesBetween } from './state-sync.mjs';
+import { requestSignOut } from './session-exit.mjs';
+import { assertVisaSubmission } from './visa-permissions.mjs';
+import { installDocumentPicker } from './document-picker.mjs';
 
-function syncLabel(text){document.querySelector('.savestate').textContent=text;}
-function persist(){if(leaving)return;clearTimeout(syncTimer);if(syncFailed){syncLabel(pendingConflict?'● Choose conflicting field values':'● Changes retained — reconnecting');return;}syncLabel('● Saving changes…');syncTimer=setTimeout(flush,300);}
-function retrySave(delay){clearTimeout(retryTimer);if(navigator.onLine===false)return;retryTimer=setTimeout(()=>{if(leaving)return;if(signingOut){retrySave(5000);return;}if(pendingConflict)return;syncFailed=false;flush();},delay);}
-function saveWarning(message,canRetry=true){const box=$('#storagewarning');box.hidden=false;box.innerHTML='<strong>'+esc(message)+'</strong> '+(canRetry?'<button id="retrySave" class="secondary smallbtn">Retry now</button> ':'')+'<button id="downloadUnsaved" class="secondary smallbtn">Download a copy</button>';if(canRetry)$('#retrySave').onclick=()=>{clearTimeout(retryTimer);syncFailed=false;flush();};$('#downloadUnsaved').onclick=()=>downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),'gryn-unsaved-work.json');}
-function conflictWarning(data){pendingConflict=data;const box=$('#storagewarning');box.hidden=false;const preview=v=>typeof v==='object'?'Updated document/list details':String(v??'(empty)').slice(0,160);box.innerHTML='<strong>Two people changed the same field.</strong><p>Your entries and selected files are retained. Choose the value to keep for each field; other changes merge automatically.</p>'+data.conflicts.map((c,i)=>'<label>'+esc(c.key+' · '+(c.path.join(' / ')||'record'))+'<select data-conflict="'+i+'"><option value="">Choose…</option><option value="local">My value: '+esc(preview(c.local))+'</option><option value="shared">Shared value: '+esc(preview(c.shared))+'</option></select></label>').join('')+'<button id="resolveSync" class="secondary">Apply choices and save</button> <button id="recheckSync" class="secondary">Recheck shared changes</button>';$('#recheckSync').onclick=()=>{pendingConflict=null;syncFailed=false;flush();};$('#resolveSync').onclick=()=>{const choices=[...box.querySelectorAll('[data-conflict]')].map(n=>n.value);if(choices.some(v=>!v))return toast('Choose a value for each conflicting field.');const edits=changesBetween(baseline,state),result=rebaseChanges(data.state,edits,(c,path)=>{const i=data.conflicts.findIndex(x=>x.key===c.key&&x.id===c.id&&JSON.stringify(x.path)===JSON.stringify(path));return i<0?undefined:choices[i];});if(result.conflicts.length)return toast('Additional fields changed while resolving. Retry saving to review them.');state=applyChanges(data.state,result.changes);baseline=structuredClone(data.state);revision=data.version;pendingConflict=null;syncFailed=false;box.hidden=true;flush();};syncLabel('● Review conflicting field values');}
-async function flush(activityRetry=false){if(leaving)return;if(syncing){await new Promise(resolve=>setTimeout(resolve,100));return flush();}if(syncFailed)return;const snapshot=structuredClone(state),changes=changesBetween(baseline,snapshot);if(!changes.length){syncLabel('● All changes synced');return;}
-if(navigator.onLine===false){syncFailed=true;saveWarning('Offline. Keep this tab open. Your pending edits will retry when you reconnect.');syncLabel('● Offline — changes pending');return;}
-syncing=true;try{const response=await fetch('/api/gryn/state',{signal:AbortSignal.timeout(20000),method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:revision,changes})});let result;try{result=await response.json();}catch{throw Object.assign(Error('Connection interrupted. Retrying automatically.'),{retry:true});}if(!response.ok){if(response.status===409&&result.conflict&&result.state){
- const recovered=recoverActivityCollision(baseline,state,result,actor);
- if(recovered){
-  baseline=structuredClone(result.state);state=recovered;revision=result.version;
-  const remaining=changesBetween(baseline,state);
-  if(!remaining.length){
-   retryAttempt=0;clearTimeout(retryTimer);$('#storagewarning').hidden=true;
-   syncLabel('● All changes synced');
-   return;
+import { unreadChat } from './chat-unread.mjs';
+import { lagosDay } from './dashboard-summary.mjs';
+import { installPersonalWorkspace } from './personal-workspace.mjs';
+import { workTotal, duration } from './time-summary.mjs';
+import { installFormNavigation } from './form-navigation.mjs';
+import { PROGRAMS, DOC_CATEGORIES, isApplication, validateSubmission } from './application-rules.mjs';
+import { installWorkspaceUpdates } from './workspace-updates.mjs';
+import { createOperations } from './operations.mjs';
+import { createEnhancements } from './enhancements.mjs';
+import { makeId, leadStatus, leadActionLabel } from './workflow.mjs';
+import {
+  APP_STATUSES,
+  VISA_STATUSES,
+  who,
+  pages,
+  scoped,
+  visibleLead,
+  canEdit,
+  requireEdit,
+  createLead,
+  updateLead,
+  submitLead,
+  appStatus,
+  visaStatus,
+  visaPayment,
+  savePayment,
+  minor,
+  createVoucher,
+  approveVoucher,
+  postVoucher,
+  createInvoice,
+  settleInvoice,
+  needsTasks,
+  setRole,
+  taskDay,
+  metrics,
+  audit,
+  setMenuRestrictions,
+} from './enterprise.mjs';
+import { buildReport } from './reports.mjs';
+import { exportReport, downloadBlob } from './report-export.mjs?v=start2';
+import { fileStore, prepareDocument } from './document-store.mjs?v=start2';
+let dashboardPeriod = 'month',
+  dashboardDate = lagosDay();
+let signingOut = false,
+  leaving = false;
+let stagedFiles = [];
+async function connectWorkspace() {
+  const status = document.querySelector('.savestate');
+  try {
+    const loading = document.querySelector('#content > p[role=status]');
+    const update = (message) => {
+      status.textContent = message;
+      if (loading) loading.textContent = message;
+    };
+    update('Loading your staff profile…');
+    const data = await requestJSON('/api/gryn/state?sync=1', undefined, {
+      attempts: 2,
+      timeoutMs: 12000,
+      onRetry: () => update('The server did not respond in time. Retrying once…'),
+    });
+    if (!data.state?.staff?.some((u) => u.id === data.actor) || !Array.isArray(data.actors))
+      throw Error('Could not load your staff profile.');
+    status.textContent = 'Connected';
+    return data;
+  } catch (error) {
+    if (error.status === 403 && /authenticator/i.test(error.message)) location.replace('/mfa.html');
+    if (error.status === 401)
+      location.replace('/index.html?portal=' + (location.pathname.includes('staff') ? 'staff' : 'admin'));
+    throw error;
   }
-  // Wait for the retry to finish before reporting success to a form.
-  if(!activityRetry){
-   syncing=false;
-   return await flush(true);
-  }
-  throw Object.assign(Error('Activity changed again. Your edits are retained.'),{status:409,retry:true});
- }
- syncFailed=true;conflictWarning(result);return;
-}throw Object.assign(Error(result.error||'Save temporarily unavailable.'),{status:response.status,retry:[408,429,500,502,503,504,409].includes(response.status)});}const pending=changesBetween(snapshot,state);state=applyChanges(result.state,pending);baseline=structuredClone(result.state);revision=result.version;retryAttempt=0;clearTimeout(retryTimer);pendingConflict=null;$('#storagewarning').hidden=true;syncLabel('● All changes synced');addon.update();}catch(err){document.dispatchEvent(new Event('gryn-save-error'));syncFailed=true;const temporary=err.retry||!err.status;saveWarning(err.status===409?'CRM records are being updated. Keep this tab open while your changes retry.':temporary?'Connection interrupted. Your changes are retained in this tab and will retry automatically.':err.status===401?'Your session expired. Your entries remain in this tab. Sign in again in another tab, then choose Retry now.':err.message);syncLabel(temporary?'● Retrying save automatically':'● Save needs attention');if(temporary)retrySave(Math.min(30000,1000*2**Math.min(retryAttempt++,5)));}finally{syncing=false;if(!syncFailed&&changesBetween(baseline,state).length)persist();}}
-window.addEventListener('online',()=>{if(syncFailed&&!pendingConflict)retrySave(0);else if(!syncing&&!syncFailed)syncLabel('● Reconnected');});
-window.addEventListener('beforeunload',e=>{if(!leaving&&(syncing||syncFailed||document.querySelector('[data-mail-edited]')||changesBetween(baseline,state).length)){e.preventDefault();e.returnValue='';}});
-let fingerprints=boot.blocks||'',fingerprintBase=baseline,verified=Date.now(),syncController;
-function editsPending(){
- return !!($('#dialog').open||formNav.hasDrafts()||document.activeElement?.matches('input,textarea,select,[contenteditable=true]')||
- document.querySelector('form[data-submitting="true"],form[data-dirty]')||document.querySelector('#schoolEnquiriesWorkspace [data-search-active]'));
 }
-async function pullState(force){
- if(leaving||signingOut||syncing||syncFailed||changesBetween(baseline,state).length)return;
- const base=baseline,version=revision;
- const query=new URLSearchParams({sync:'1'});
- if(!force&&Date.now()-verified<120000)query.set('since',String(version));
- const headers=base===fingerprintBase&&fingerprints?{'X-Gryn-Blocks':fingerprints}:{};
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
- try{
-  const r=await fetch('/api/gryn/state?'+query,{headers,cache:'no-store',signal:controller.signal});
-  if(signingOut||leaving)return;
-  if(r.status===401){
-   if(editsPending()||syncing||syncFailed||changesBetween(baseline,state).length||document.querySelector('[data-dock] form')){
-    syncLabel('● Sign-in required — entries retained');return {note:'Session expired. Sign in again in another tab.'};
-   }
-   location.replace('/index.html');return;
+const boot = await connectWorkspace();
+let state = boot.state,
+  actor = boot.actor,
+  allowedActors = boot.actors,
+  revision = boot.version,
+  baseline = structuredClone(state),
+  syncTimer,
+  syncing = false,
+  syncFailed = false,
+  retryTimer,
+  retryAttempt = 0,
+  pendingConflict = null;
+let fromStorage = false;
+let route = location.hash.slice(1) || 'dashboard',
+  sub = route === 'payments' ? 'overview' : 'register',
+  q = '',
+  statusFilter = '',
+  ownerFilter = '',
+  reportCfg = { type: 'leads', from: '', to: '', staffId: '', status: '', source: '' },
+  financeCurrency = 'NGN',
+  financeMonth = taskDay().slice(0, 7),
+  sessionVersion = who(state, actor).sessionVersion || 0,
+  toastHandle,
+  lastTaskReminder = Date.now();
+const NAV = [
+  ['dashboard', 'Dashboard', '▦'],
+  ['enquiries', 'Smart School Search', '⌕'],
+  ['leads', 'Leads Generation', '♙'],
+  ['applications', 'Application', '▤'],
+  ['compliance', 'Compliance', '✓'],
+  ['payments', 'Payment', '▣'],
+  ['visa', 'Visa application', '✈'],
+  ['reports', 'Reports', '▥'],
+  ['chat', 'Chat', '✉'],
+  ['email', 'Email', '📧'],
+  ['social', 'Social Media', '🌐'],
+  ['staff', 'Staff records', '♧'],
+  ['users', 'All users', '♙'],
+  ['admin', 'Admin Management', '⚙'],
+  ['monitor', 'Monitoring', '◎'],
+  ['tasks', 'Daily tasks', '☑'],
+  ['profile', 'My profile', '◉'],
+  ['settings', 'Settings', '⚙'],
+  ['referrals', 'Referral dashboard', '↗'],
+  ['notifications', 'Notifications', '♧'],
+];
+const me = () => who(state, actor),
+  isLeadership = () => ['Owner', 'Operations'].includes(me().accessRole),
+  isHR = () => me().accessRole === 'Management',
+  staffName = (id) => who(state, id)?.name || 'Unassigned',
+  leadBy = (id) => state.leads.find((l) => l.id === id),
+  appBy = (id) => state.applications.find((a) => a.id === id),
+  leadOf = (a) => leadBy(a.leadId),
+  visaOf = (a) => state.visas.find((v) => v.appId === a.id),
+  money = (n, c = 'NGN') =>
+    c +
+    ' ' +
+    (Number(n || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function syncLabel(text) {
+  document.querySelector('.savestate').textContent = text;
+}
+function persist() {
+  if (leaving) return;
+  clearTimeout(syncTimer);
+  if (syncFailed) {
+    syncLabel(pendingConflict ? '● Choose conflicting field values' : '● Changes retained — reconnecting');
+    return;
   }
-  if(!r.ok)throw Error('Update request failed');
-  const text=await r.text(),data=JSON.parse(text),bytes=new TextEncoder().encode(text).length;
-  if(signingOut||leaving||syncing||syncFailed||base!==baseline||revision!==version||data.version<version||changesBetween(baseline,state).length)return;
-  if(data.actor!==actor){syncLabel('● Account changed. Reopen your workspace.');return {bytes,note:'Account changed'};}
-  if(data.unchanged){if(document.querySelector('.savestate')?.textContent.includes('Update delayed'))syncLabel('● All changes synced');return {bytes};}
-  const incoming=unpack(data,base);
-  if(!incoming?.staff?.some(u=>u.id===actor))throw Error('Incomplete workspace');
-  addon.update(incoming.notifications||[]);
-  if(editsPending())return {bytes,note:'Updates waiting until you finish editing'};
-  if(!query.has('since'))verified=Date.now();
-  if(data.version===revision&&!data.patch&&!data.blocks)return {bytes};
-  const changed=!data.patch||data.patch.changed.length>0||data.version!==revision;
-  const presenceOnly=data.patch&&data.patch.changed.length>0&&data.patch.changed.every(([key])=>key==='presence')&&Object.keys(base).length===data.patch.shape.length&&data.patch.shape.every(([key,len])=>Object.hasOwn(base,key)&&(len<0||base[key]?.length===len));
-  state=incoming;baseline=structuredClone(state);revision=data.version;
-  fingerprints=data.blocks||'';fingerprintBase=baseline;
-  if(changed&&!(presenceOnly&&!['monitor','staff','dashboard'].includes(route))){fromStorage=true;try{render();}finally{fromStorage=false;}}
-  syncLabel('● Changes synced');
-  return {bytes,updated:changed};
- }catch(e){if(base===fingerprintBase){fingerprints='';}if(!syncFailed&&!syncing)syncLabel('● Update delayed — retrying');throw e;}
- finally{clearTimeout(timer);}
+  syncLabel('● Saving changes…');
+  syncTimer = setTimeout(flush, 300);
+}
+function retrySave(delay) {
+  if (confirmationBlocked) return;
+  clearTimeout(retryTimer);
+  if (navigator.onLine === false) return;
+  retryTimer = setTimeout(() => {
+    if (leaving) return;
+    if (signingOut) {
+      retrySave(5000);
+      return;
+    }
+    if (pendingConflict) return;
+    syncFailed = false;
+    flush();
+  }, delay);
+}
+function saveWarning(message, canRetry = true) {
+  const box = $('#storagewarning');
+  box.hidden = false;
+  box.innerHTML =
+    '<strong>' +
+    esc(message) +
+    '</strong> ' +
+    (canRetry ? '<button id="retrySave" class="secondary smallbtn">Retry now</button> ' : '') +
+    '<button id="downloadUnsaved" class="secondary smallbtn">Download a copy</button>';
+  if (canRetry)
+    $('#retrySave').onclick = () => {
+      clearTimeout(retryTimer);
+      syncFailed = false;
+      flush();
+    };
+  $('#downloadUnsaved').onclick = () =>
+    downloadBlob(
+      new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }),
+      'gryn-unsaved-work.json',
+    );
+}
+function conflictWarning(data) {
+  pendingConflict = data;
+  const box = $('#storagewarning');
+  box.hidden = false;
+  const preview = (v) =>
+    typeof v === 'object' ? 'Updated document/list details' : String(v ?? '(empty)').slice(0, 160);
+  box.innerHTML =
+    '<strong>Two people changed the same field.</strong><p>Your entries and selected files are retained. Choose the value to keep for each field; other changes merge automatically.</p>' +
+    data.conflicts
+      .map(
+        (c, i) =>
+          '<label>' +
+          esc(c.key + ' · ' + (c.path.join(' / ') || 'record')) +
+          '<select data-conflict="' +
+          i +
+          '"><option value="">Choose…</option><option value="local">My value: ' +
+          esc(preview(c.local)) +
+          '</option><option value="shared">Shared value: ' +
+          esc(preview(c.shared)) +
+          '</option></select></label>',
+      )
+      .join('') +
+    '<button id="resolveSync" class="secondary">Apply choices and save</button> <button id="recheckSync" class="secondary">Recheck shared changes</button>';
+  $('#recheckSync').onclick = () => {
+    pendingConflict = null;
+    syncFailed = false;
+    flush();
+  };
+  $('#resolveSync').onclick = () => {
+    const choices = [...box.querySelectorAll('[data-conflict]')].map((n) => n.value);
+    if (choices.some((v) => !v)) return toast('Choose a value for each conflicting field.');
+    const edits = changesBetween(baseline, state),
+      result = rebaseChanges(data.state, edits, (c, path) => {
+        const i = data.conflicts.findIndex(
+          (x) => x.key === c.key && x.id === c.id && JSON.stringify(x.path) === JSON.stringify(path),
+        );
+        return i < 0 ? undefined : choices[i];
+      });
+    if (result.conflicts.length)
+      return toast('Additional fields changed while resolving. Retry saving to review them.');
+    state = applyChanges(data.state, result.changes);
+    baseline = structuredClone(data.state);
+    revision = data.version;
+    pendingConflict = null;
+    syncFailed = false;
+    box.hidden = true;
+    flush();
+  };
+  syncLabel('● Review conflicting field values');
+}
+async function flush(activityRetry = false) {
+  if (leaving) return;
+  if (syncing) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return flush();
+  }
+  if (syncFailed) return;
+  const snapshot = structuredClone(state),
+    changes = changesBetween(baseline, snapshot);
+  if (!changes.length) {
+    syncLabel('● All changes synced');
+    return;
+  }
+  if (navigator.onLine === false) {
+    syncFailed = true;
+    saveWarning('Offline. Keep this tab open. Your pending edits will retry when you reconnect.');
+    syncLabel('● Offline — changes pending');
+    return;
+  }
+  syncing = true;
+  try {
+    const { response, result } = await writeState({
+      actor,
+      version: revision,
+      changes,
+      baseline,
+      compact: capabilities.saves,
+      blocks: baseline === fingerprintBase ? fingerprints : '',
+    });
+    if (!response.ok) {
+      if (response.status === 409 && result.conflict && result.state) {
+        const recovered = recoverActivityCollision(baseline, state, result, actor);
+        if (recovered) {
+          baseline = structuredClone(result.state);
+          state = recovered;
+          revision = result.version;
+          const remaining = changesBetween(baseline, state);
+          if (!remaining.length) {
+            retryAttempt = 0;
+            clearTimeout(retryTimer);
+            $('#storagewarning').hidden = true;
+            syncLabel('● All changes synced');
+            return;
+          }
+          // Wait for the retry to finish before reporting success to a form.
+          if (!activityRetry) {
+            syncing = false;
+            return await flush(true);
+          }
+          throw Object.assign(Error('Activity changed again. Your edits are retained.'), {
+            status: 409,
+            retry: true,
+          });
+        }
+        syncFailed = true;
+        conflictWarning(result);
+        return;
+      }
+      throw Object.assign(Error(result.error || 'Save temporarily unavailable.'), {
+        status: response.status,
+        retry: [408, 429, 500, 502, 503, 504, 409].includes(response.status),
+      });
+    }
+    const pending = changesBetween(snapshot, state);
+    state = applyChanges(result.state, pending);
+    baseline = structuredClone(result.state);
+    revision = result.version;
+    fingerprints = result.blocks || '';
+    fingerprintBase = baseline;
+    retryAttempt = 0;
+    clearTimeout(retryTimer);
+    pendingConflict = null;
+    $('#storagewarning').hidden = true;
+    syncLabel('● All changes synced');
+    addon.update();
+  } catch (err) {
+    document.dispatchEvent(new Event('gryn-save-error'));
+    syncFailed = true;
+    confirmationBlocked = !!err.accepted;
+    const temporary = err.retry || !err.status;
+    saveWarning(
+      err.status === 409
+        ? 'CRM records are being updated. Keep this tab open while your changes retry.'
+        : temporary
+          ? 'Connection interrupted. Your changes are retained in this tab and will retry automatically.'
+          : err.status === 401
+            ? 'Your session expired. Your entries remain in this tab. Sign in again in another tab, then choose Retry now.'
+            : err.message,
+      !err.accepted,
+    );
+    syncLabel(temporary ? '● Retrying save automatically' : '● Save needs attention');
+    if (temporary) retrySave(Math.min(30000, 1000 * 2 ** Math.min(retryAttempt++, 5)));
+  } finally {
+    syncing = false;
+    if (!syncFailed && changesBetween(baseline, state).length) persist();
+  }
+}
+window.addEventListener('online', () => {
+  if (syncFailed && !pendingConflict) retrySave(0);
+  else if (!syncing && !syncFailed) syncLabel('● Reconnected');
+});
+window.addEventListener('beforeunload', (e) => {
+  if (
+    !leaving &&
+    (syncing ||
+      syncFailed ||
+      document.querySelector('[data-mail-edited]') ||
+      changesBetween(baseline, state).length)
+  ) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+let fingerprints = boot.blocks || '',
+  fingerprintBase = baseline,
+  verified = Date.now(),
+  syncController;
+function editsPending() {
+  if (document.querySelector('[data-owner-controls][open], [data-list-root]')) return true;
+  return !!(
+    $('#dialog').open ||
+    formNav.hasDrafts() ||
+    document.activeElement?.matches('input,textarea,select,[contenteditable=true]') ||
+    document.querySelector('form[data-submitting="true"],form[data-dirty]') ||
+    document.querySelector('#schoolEnquiriesWorkspace [data-search-active]')
+  );
+}
+async function pullState(force) {
+  if (leaving || signingOut || syncing || syncFailed || changesBetween(baseline, state).length) return;
+  const base = baseline,
+    version = revision;
+  const query = new URLSearchParams({ sync: '1' });
+  if (!force && Date.now() - verified < 120000) query.set('since', String(version));
+  const headers = base === fingerprintBase && fingerprints ? { 'X-Gryn-Blocks': fingerprints } : {};
+  const controller = new AbortController(),
+    timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const r = await fetch('/api/gryn/state?' + query, { headers, cache: 'no-store', signal: controller.signal });
+    if (signingOut || leaving) return;
+    if (r.status === 401) {
+      if (
+        editsPending() ||
+        syncing ||
+        syncFailed ||
+        changesBetween(baseline, state).length ||
+        document.querySelector('[data-dock] form')
+      ) {
+        syncLabel('● Sign-in required — entries retained');
+        return { note: 'Session expired. Sign in again in another tab.' };
+      }
+      location.replace('/index.html');
+      return;
+    }
+    if (r.status === 403) {
+      const denied = await r.json();
+      if (denied.enrollmentRequired && !editsPending()) location.replace('/mfa.html');
+      else syncLabel('● Access requires verification');
+      return { note: 'Check your sign-in' };
+    }
+    if (!r.ok) throw Error('Update request failed');
+    const text = await r.text(),
+      data = JSON.parse(text),
+      bytes = new TextEncoder().encode(text).length;
+    if (
+      signingOut ||
+      leaving ||
+      syncing ||
+      syncFailed ||
+      base !== baseline ||
+      revision !== version ||
+      data.version < version ||
+      changesBetween(baseline, state).length
+    )
+      return;
+    if (data.actor !== actor) {
+      syncLabel('● Account changed. Reopen your workspace.');
+      return { bytes, note: 'Account changed' };
+    }
+    if (data.unchanged) {
+      if (document.querySelector('.savestate')?.textContent.includes('Update delayed'))
+        syncLabel('● All changes synced');
+      return { bytes };
+    }
+    const incoming = unpack(data, base);
+    if (!incoming?.staff?.some((u) => u.id === actor)) throw Error('Incomplete workspace');
+    addon.update(incoming.notifications || []);
+    if (editsPending()) return { bytes, note: 'Updates waiting until you finish editing' };
+    if (!query.has('since')) verified = Date.now();
+    if (data.version === revision && !data.patch && !data.blocks) return { bytes };
+    const changed = !data.patch || data.patch.changed.length > 0 || data.version !== revision;
+    const presenceOnly =
+      data.patch &&
+      data.patch.changed.length > 0 &&
+      data.patch.changed.every(([key]) => key === 'presence') &&
+      Object.keys(base).length === data.patch.shape.length &&
+      data.patch.shape.every(([key, len]) => Object.hasOwn(base, key) && (len < 0 || base[key]?.length === len));
+    state = incoming;
+    baseline = structuredClone(state);
+    revision = data.version;
+    fingerprints = data.blocks || '';
+    fingerprintBase = baseline;
+    if (changed && !(presenceOnly && !['monitor', 'staff', 'dashboard'].includes(route))) {
+      fromStorage = true;
+      try {
+        render();
+      } finally {
+        fromStorage = false;
+      }
+    }
+    syncLabel('● Changes synced');
+    return { bytes, updated: changed };
+  } catch (e) {
+    if (base === fingerprintBase) {
+      fingerprints = '';
+    }
+    if (!syncFailed && !syncing) syncLabel('● Update delayed — retrying');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-function toast(t){$('#toast').textContent=t;$('#toast').style.display='block';clearTimeout(toastHandle);toastHandle=setTimeout(()=>$('#toast').style.display='none',5000)}
-function table(headers,rows){return rows.length?`<div class="tablewrap"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c??''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:empty('No records in this view. Add a record or change the filters.')}
-const panel=(title,body,action='')=>`<section class="panel"><div class="panel-head"><h2>${title}</h2>${action}</div>${body}</section>`;
-function staffOptions(selected='',subset=state.staff){return subset.map(u=>`<option value="${esc(u.id)}" ${u.id===selected?'selected':''}>${esc(u.name)} · ${esc(u.accessRole)}</option>`).join('')}function selectOptions(options,value=''){return options.map(x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(x)}</option>`).join('')}
-const field=(label,name,value='',type='text',required=false)=>`<div class="field"><label for="f-${name}">${label}${required?' *':''}</label><input id="f-${name}" name="${name}" type="${type}" value="${esc(value)}" ${required?'required':''} ${type==='number'?'min="0" step="0.01"':'maxlength="200"'}></div>`;
-const choose=(label,name,options,disabled=false)=>`<div class="field"><label for="f-${name}">${label}</label><select id="f-${name}" name="${name}" ${disabled?'disabled':''}>${options}</select></div>`;const area=(label,name,value='')=>`<div class="field full"><label for="f-${name}">${label}</label><textarea id="f-${name}" name="${name}" maxlength="6000">${esc(value)}</textarea></div>`;
-function dialog(title,body,form='',id=''){ formNav.beforeOpen(); $('#dialogtitle').textContent=title;$('#dialogbody').innerHTML=form?`<form data-form="${form}" data-id="${esc(id)}"><div class="feedback" id="formerror"></div>${body}<div class="form-actions">${button('Cancel','close')}<button class="primary" type="submit">Save changes</button>${(me().accessRole!=='Marketing Team'&&['app','visa'].includes(form)&&!(form==='app'&&appBy(id)?.visaId))?`<button class="primary" type="submit" data-submit-case ${form==='app'?'hidden':''}>${form==='app'?'Confirm submitted in portal':'Submit visa'}</button>`:''}</div></form>`:body;if(!$('#dialog').open)$('#dialog').showModal();formNav.decorate();syncTopUpRoute($('#dialogbody'))}
-function formError(err){if($('#formerror')){$('#formerror').textContent=err.message;$('#formerror').classList.add('show');$('#formerror').setAttribute('role','alert');$('#formerror').tabIndex=-1;$('#formerror').focus()}else toast(err.message)}
-function blocked(){return me().frozen||me().loggedOut||sessionVersion!==(me().sessionVersion||0)}
-function myNotices(){return state.notices.filter(n=>n.mandatory&&(n.recipientIds||[]).includes(actor)&&!(n.acknowledgedBy||[]).includes(actor))}
-function go(to){
- if(route==='email'&&document.querySelector('[data-mail-edited]')&&!confirm('Leaving Mail discards this unsent draft. Leave anyway?')){
-  if(location.hash!=='#email')history.replaceState(null,'','#email');
-  return;
- }
- formNav.routeChange(to);if(!pages(state,actor).includes(to))to='dashboard';route=to;syncController?.schedule();location.hash=to;q='';statusFilter='';ownerFilter='';sub=to==='payments'?'overview':'register';render();$('#sidebar').classList.remove('open');window.scrollTo(0,0)}
+function toast(t) {
+  $('#toast').textContent = t;
+  $('#toast').style.display = 'block';
+  clearTimeout(toastHandle);
+  toastHandle = setTimeout(() => ($('#toast').style.display = 'none'), 5000);
+}
+function staffOptions(selected = '', subset = state.staff) {
+  return subset
+    .map(
+      (u) =>
+        `<option value="${esc(u.id)}" ${u.id === selected ? 'selected' : ''}>${esc(u.name)} · ${esc(u.accessRole)}</option>`,
+    )
+    .join('');
+}
+function dialog(title, body, form = '', id = '') {
+  formNav.beforeOpen();
+  $('#dialogtitle').textContent = title;
+  $('#dialogbody').innerHTML = form
+    ? `<form data-form="${form}" data-id="${esc(id)}"><div class="feedback" id="formerror"></div>${body}<div class="form-actions">${button('Cancel', 'close')}<button class="primary" type="submit">Save changes</button>${me().accessRole !== 'Marketing Team' && ['app', 'visa'].includes(form) && !(form === 'app' && appBy(id)?.visaId) ? `<button class="primary" type="submit" data-submit-case ${form === 'app' ? 'hidden' : ''}>${form === 'app' ? 'Confirm submitted in portal' : 'Submit visa'}</button>` : ''}</div></form>`
+    : body;
+  if (!$('#dialog').open) $('#dialog').showModal();
+  formNav.decorate();
+  syncTopUpRoute($('#dialogbody'));
+}
+function formError(err) {
+  if ($('#formerror')) {
+    $('#formerror').textContent = err.message;
+    $('#formerror').classList.add('show');
+    $('#formerror').setAttribute('role', 'alert');
+    $('#formerror').tabIndex = -1;
+    $('#formerror').focus();
+  } else toast(err.message);
+}
+function blocked() {
+  return me().frozen || me().loggedOut || sessionVersion !== (me().sessionVersion || 0);
+}
+function myNotices() {
+  return state.notices.filter(
+    (n) => n.mandatory && (n.recipientIds || []).includes(actor) && !(n.acknowledgedBy || []).includes(actor),
+  );
+}
+function go(to) {
+  quickList = false;
+  if (
+    route === 'email' &&
+    document.querySelector('[data-mail-edited]') &&
+    !confirm('Leaving Mail discards this unsent draft. Leave anyway?')
+  ) {
+    if (location.hash !== '#email') history.replaceState(null, '', '#email');
+    return;
+  }
+  formNav.routeChange(to);
+  if (!pages(state, actor).includes(to)) to = 'dashboard';
+  route = to;
+  syncController?.schedule();
+  location.hash = to;
+  q = '';
+  statusFilter = '';
+  ownerFilter = '';
+  sub = to === 'payments' ? 'overview' : 'register';
+  render();
+  $('#sidebar').classList.remove('open');
+  window.scrollTo(0, 0);
+}
 let design;
 // Move the same prompts back before replacing the page, preserving their handlers.
-function positionMailNotices(mail){
- const banner=$('#loginLocationBanner'),warning=$('#storagewarning');
- if(mail){
-  const slot=mail.querySelector('[data-mail-notices]');
-  if(banner)slot.append(banner);
-  slot.append(warning);
- }else if(warning.closest('[data-mail-notices]')){
-  if(banner)$('main').prepend(banner);
-  $('#content').before(warning);
- }
+function positionMailNotices(mail) {
+  const banner = $('#loginLocationBanner'),
+    warning = $('#storagewarning');
+  if (mail) {
+    const slot = mail.querySelector('[data-mail-notices]');
+    if (banner) slot.append(banner);
+    slot.append(warning);
+  } else if (warning.closest('[data-mail-notices]')) {
+    if (banner) $('main').prepend(banner);
+    $('#content').before(warning);
+  }
 }
-function render(){positionMailNotices(null);setAvatarDirectory(state.avatarDirectory||[]);document.body.dataset.page=route;personal.update();if(!pages(state,actor).includes(route))route='dashboard';$('#actor').innerHTML=staffOptions(actor,state.staff.filter(u=>allowedActors.includes(u.id)));$('#actor').disabled=allowedActors.length<2;$('#rolecaption').innerHTML=esc(me().accessRole)+'<br><span class="fine">'+esc(me().name)+'</span>';const available=pages(state,actor);$('#nav').innerHTML=renderNavigation(NAV,available,route,actor);const nav=NAV.find(n=>n[0]===route);$('#crumb').textContent=nav?.[1]||'Dashboard';$('#eyebrow').textContent=me().accessRole.toUpperCase();$('#title').textContent=route==='dashboard'?'Welcome, '+me().name+'.':nav?.[1]||'Dashboard';$('#description').textContent='';$('#description').hidden=true;$('#pageactions').innerHTML=route==='leads'&&canEdit(state,actor,'leads')?button('Marketing form link','marketingLink')+button('＋ New lead','newLead','','primary'):['Owner','Operations','Relationship Management','Admission Team'].includes(me().accessRole)&&['applications','visa'].includes(route)?button(route==='visa'?'＋ Apply for visa':'＋ Add application',route==='visa'?'newDirectVisa':'newApplication','','primary'):'';if(blocked()){$('#content').innerHTML=`<section class="gate session-frozen"><h2>${me().frozen?'Work access is frozen':'Session ended'}</h2>${!me().loggedOut&&!me().frozen?button('Sign in again','resumeSession','','primary'):''}</section>`;$('#pageactions').innerHTML='';alerts();return;}const mandatory=myNotices();if(mandatory.length&&route!=='profile'){$('#content').innerHTML=panel('Mandatory Owner messages',mandatory.map(n=>`<article class="noticeitem"><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p><small>From ${esc(staffName(n.from))} · ${new Date(n.createdAt).toLocaleString()}</small><div class="inline-actions">${button('Acknowledge & continue','ackNotice',n.id,'primary')}</div></article>`).join(''));$('#pageactions').innerHTML='';alerts();return;}if(needsTasks(state,actor,taskDay())){$('#content').innerHTML=`<section class="gate"><span class="eyebrow">START WITH A CLEAR PLAN</span><h2>What will you work on today?</h2><form data-form="daily"><textarea name="tasks" aria-label="Tasks for today" placeholder="Review new leads&#10;Follow up on pending applications" required maxlength="4000"></textarea><button class="primary">Save today’s plan & open dashboard →</button></form></section>`;$('#pageactions').innerHTML='';alerts();return;}if(route==='payments'&&sub==='office'&&$('#officeFinanceContent')){recordPresence();alerts();addon.update();ops.update();return;}if(route==='enquiries'&&$('#schoolEnquiriesWorkspace')){recordPresence();alerts();return;}if((route==='email'&&$('#staffEmailWorkspace'))||(route==='social'&&$('#socialMediaWorkspace'))){recordPresence();alerts();return;}const view={enquiries:enquiriesPage,email:emailPage,social:socialPage,dashboard:dashboard,leads:leadsView,applications:applicationsView,compliance:()=>reviewQueue(state,state.applications.filter(a=>{const l=leadOf(a);return l&&visibleLead(state,actor,l)&&(isApplication(a)||l.caseDocuments?.some(d=>d.id&&!d.internal));}),true),visa:visaView,payments:paymentsView,reports:reportsView,chat:chatView,staff:staffView,users:usersView,admin:adminView,monitor:()=>ops.monitor()+personal.report(),tasks:tasksView,profile:profileView,settings:()=>healthPanel(isLeadership())+ops.settings()+addon.settings()+personal.report(),referrals:()=>addon.referrals(),notifications:()=>addon.notifications()}[route];const currentMail=$('#staffEmailWorkspace');
-const mailOwner=JSON.stringify([actor,me().email,me().accessRole,state.loginStarts?.[actor]]);
-const keepMail=route==='email'&&fromStorage&&currentMail?.mailOwner===mailOwner;
-const keepSearch=route==='enquiries'&&fromStorage&&$('#schoolEnquiriesWorkspace')?.searchOwner===mailOwner;
-if(!keepMail&&!keepSearch)$('#content').innerHTML=view();
-if(route==='enquiries'&&!keepSearch){const root=$('#schoolEnquiriesWorkspace');root.searchOwner=mailOwner;mountEnquiries(root,{apiRoot:'/api/gryn'});}if(route==='email'){
- const mail=$('#staffEmailWorkspace');
- mail.mailOwner=mailOwner;
- positionMailNotices(mail);
- if(!keepMail)mountEmail(mail,chooseAttachmentStudent);
-}if(route==='social')mountSocial($('#socialMediaWorkspace'));mountWorkspaceTools({root:$('#content'),apiRoot:'/api/gryn',cases:state.leads,context:route});if($('#officeFinanceContent'))loadOfficeFinance();if($('#paymentOfficeOverview'))mountOfficeOverview($('#paymentOfficeOverview'),financeMonth);recordPresence();alerts();addon.update();ops.update();design?.update();syncController?.show();}
-let lastInteraction=Date.now(), lastPublished=0;
-for(const event of ['pointerdown','keydown','wheel','touchstart'])document.addEventListener(event,e=>{
- if(e.isTrusted&&!document.hidden){lastInteraction=Date.now();recordPresence();}
-},{passive:true,capture:true});
-function recordPresence(){
- if(fromStorage||document.hidden||signingOut||blocked()||lastInteraction<=lastPublished)return;
- if(Date.now()-lastPublished<(route===state.presence[actor]?.menu?30000:4000))return;
- lastPublished=Date.now();state.presence[actor]={menu:route,at:new Date(lastInteraction).toISOString()};persist();
+function render() {
+  positionMailNotices(null);
+  setAvatarDirectory(state.avatarDirectory || []);
+  document.body.dataset.page = route;
+  personal.update();
+  if (!pages(state, actor).includes(route)) route = 'dashboard';
+  $('#actor').innerHTML = staffOptions(
+    actor,
+    state.staff.filter((u) => allowedActors.includes(u.id)),
+  );
+  $('#actor').disabled = allowedActors.length < 2;
+  $('#rolecaption').innerHTML = esc(me().accessRole) + '<br><span class="fine">' + esc(me().name) + '</span>';
+  const available = pages(state, actor);
+  $('#nav').innerHTML = renderNavigation(NAV, available, route, actor);
+  const nav = NAV.find((n) => n[0] === route);
+  $('#crumb').textContent = nav?.[1] || 'Dashboard';
+  $('#eyebrow').textContent = me().accessRole.toUpperCase();
+  $('#title').textContent = route === 'dashboard' ? 'Welcome, ' + me().name + '.' : nav?.[1] || 'Dashboard';
+  $('#description').textContent = '';
+  $('#description').hidden = true;
+  $('#pageactions').innerHTML =
+    route === 'leads' && canEdit(state, actor, 'leads')
+      ? button('Marketing form link', 'marketingLink') + button('＋ New lead', 'newLead', '', 'primary')
+      : ['Owner', 'Operations', 'Relationship Management', 'Admission Team'].includes(me().accessRole) &&
+          ['applications', 'visa'].includes(route)
+        ? button(
+            route === 'visa' ? '＋ Apply for visa' : '＋ Add application',
+            route === 'visa' ? 'newDirectVisa' : 'newApplication',
+            '',
+            'primary',
+          )
+        : '';
+  if (blocked()) {
+    $('#content').innerHTML =
+      `<section class="gate session-frozen"><h2>${me().frozen ? 'Work access is frozen' : 'Session ended'}</h2>${!me().loggedOut && !me().frozen ? button('Sign in again', 'resumeSession', '', 'primary') : ''}</section>`;
+    $('#pageactions').innerHTML = '';
+    alerts();
+    return;
+  }
+  const mandatory = myNotices();
+  if (mandatory.length && route !== 'profile') {
+    $('#content').innerHTML = panel(
+      'Mandatory Owner messages',
+      mandatory
+        .map(
+          (n) =>
+            `<article class="noticeitem"><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p><small>From ${esc(staffName(n.from))} · ${new Date(n.createdAt).toLocaleString()}</small><div class="inline-actions">${button('Acknowledge & continue', 'ackNotice', n.id, 'primary')}</div></article>`,
+        )
+        .join(''),
+    );
+    $('#pageactions').innerHTML = '';
+    alerts();
+    return;
+  }
+  if (needsTasks(state, actor, taskDay())) {
+    $('#content').innerHTML =
+      `<section class="gate"><span class="eyebrow">START WITH A CLEAR PLAN</span><h2>What will you work on today?</h2><form data-form="daily"><textarea name="tasks" aria-label="Tasks for today" placeholder="Review new leads&#10;Follow up on pending applications" required maxlength="4000"></textarea><button class="primary">Save today’s plan & open dashboard →</button></form></section>`;
+    $('#pageactions').innerHTML = '';
+    alerts();
+    return;
+  }
+  if (route === 'payments' && sub === 'office' && $('#officeFinanceContent')) {
+    recordPresence();
+    alerts();
+    addon.update();
+    ops.update();
+    return;
+  }
+  if (route === 'enquiries' && $('#schoolEnquiriesWorkspace')) {
+    recordPresence();
+    alerts();
+    return;
+  }
+  if ((route === 'email' && $('#staffEmailWorkspace')) || (route === 'social' && $('#socialMediaWorkspace'))) {
+    if (route === 'email') positionMailNotices($('#staffEmailWorkspace'));
+    recordPresence();
+    alerts();
+    return;
+  }
+  const view = {
+    enquiries: () => placeholder('enquiries'),
+    email: () => placeholder('email'),
+    social: () => placeholder('social'),
+    dashboard: dashboard,
+    leads: leadsView,
+    applications: applicationsView,
+    compliance: () =>
+      reviewQueue(
+        state,
+        state.applications.filter((a) => {
+          const l = leadOf(a);
+          return (
+            l &&
+            visibleLead(state, actor, l) &&
+            (isApplication(a) || l.caseDocuments?.some((d) => d.id && !d.internal))
+          );
+        }),
+        true,
+      ),
+    visa: visaView,
+    payments: paymentsView,
+    reports: reportsView,
+    chat: chatView,
+    staff: staffView,
+    users: usersView,
+    admin: adminView,
+    monitor: () => ops.monitor() + personal.report(),
+    tasks: tasksView,
+    profile: profileView,
+    settings: () => healthPanel(isLeadership()) + ops.settings() + addon.settings() + personal.report(),
+    referrals: () => addon.referrals(),
+    notifications: () => addon.notifications(),
+  }[route];
+
+  const compact = capabilities.modules && ['leads', 'applications', 'tasks', 'notifications'].includes(route);
+  if (compact) {
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'secondary smallbtn';
+    toggle.textContent = quickList ? 'Full register' : 'Quick list';
+    toggle.onclick = () => {
+      quickList = !quickList;
+      render();
+    };
+    $('#pageactions').append(toggle);
+  }
+  if (compact && quickList) {
+    const key = route;
+    $('#content').innerHTML =
+      '<section class="panel" data-list-root><h2>Quick list</h2><p>Read-only summaries. Open the full register to make changes.</p><p role="status">Loading…</p><div class="tablewrap"></div><div class="inline-actions"><button class="secondary" data-back disabled>Previous</button><button class="secondary" data-next disabled>Next</button><button class="secondary" data-reload disabled>Refresh list</button></div></section>';
+    const root = $('[data-list-root]');
+    feature('summaries')
+      .then(
+        (m) =>
+          root.isConnected &&
+          m.mountList(root, { key, actor, staffName, studentName: (id) => leadBy(id)?.name || id }),
+      )
+      .catch((e) => (root.querySelector('[role=status]').textContent = e.message));
+    recordPresence();
+    alerts();
+    return;
+  }
+  $('#content').innerHTML = view();
+  const slot = $('#content > [data-feature]');
+  if (slot) mountPage(slot, positionMailNotices, chooseAttachmentStudent);
+  if (route === 'settings' && capabilities.security && me().accessRole === 'Owner') {
+    const details = document.createElement('details');
+    details.className = 'panel';
+    details.dataset.ownerControls = '';
+    details.innerHTML = '<summary>Security · Sessions and record history</summary><div>Loading…</div>';
+    $('#syncHealth').after(details);
+    details.ontoggle = async () => {
+      const host = details.querySelector('div');
+      if (!details.open) {
+        host.replaceChildren();
+        return;
+      }
+      try {
+        const m = await feature('security');
+        if (details.isConnected && details.open)
+          m.mountSecurity(
+            host,
+            (id) =>
+              state.staff.find((x) => x.id === id)?.name || state.referrals?.find((x) => x.id === id)?.name || id,
+            actor,
+          );
+      } catch (e) {
+        host.textContent = e.message;
+      }
+    };
+  }
+  if (route === 'monitor') refreshActivity();
+  mountWorkspaceTools({ root: $('#content'), apiRoot: '/api/gryn', cases: state.leads, context: route });
+  if ($('#officeFinanceContent')) loadOfficeFinance();
+  if ($('#paymentOfficeOverview')) mountOfficeOverview($('#paymentOfficeOverview'), financeMonth);
+  recordPresence();
+  alerts();
+  addon.update();
+  ops.update();
+  design?.update();
+  syncController?.show();
 }
-function workRecord(){const key=taskDay()+'-'+actor;return state.work[key]??={elapsed:0,runningSince:null}}
-function timeFor(id=actor){return duration(workTotal(state,id))}
-function alerts(){const m=metrics(state,actor),tasks=state.tasks.filter(t=>t.staffId===actor&&t.day===taskDay()&&!t.done),msgs=unreadChat(state.notifications),notice=myNotices();$('#alerttrack').innerHTML=`<span>Time worked: <b data-clock>${timeFor()}</b></span><button data-route="applications">${m.pending} pending · ${m.unworked} unattended cases</button><button data-route="leads">${m.unattended} unattended leads</button><button data-route="reports">${m.overdue} overdue follow-ups</button><button data-route="tasks">${tasks.length} unfinished daily tasks</button><button data-route="chat">${notice.length} mandatory messages · ${msgs.length} unread messages${msgs[0]?' · '+esc(String(msgs[0].body||'').slice(0,90)):''}</button><span>${m.issues} unresolved issues</span>`}
-function statCards(items){return `<div class="stats">${items.map(([label,n,note,to,tone='#9e69b7',light='#f1e6f8'])=>`<button class="stat" style="--tone:${tone};--light:${light}" data-route="${to}"><div class="stat-icon">▦</div><small>${label}</small><strong>${n}</strong><span>${note}</span></button>`).join('')}</div>`}
-function dashboard(){const role=me().accessRole,m=metrics(state,actor),finance=['Owner','Operations','Management'].includes(role);let items=role==='Management'?[['Staff profiles',state.staff.length,'Organisation workforce','staff'],['Open queries',state.queries.filter(q=>!q.response).length,'Awaiting staff response','staff'],['Appraisals',state.appraisals.length,'Staff performance records','staff']]:[['Leads',m.leads.length,m.unattended+' unattended','leads'],['Applications',m.apps.length,m.pending+' active cases','applications','#cc6e9f','#fbeaf2'],['Overdue follow-ups',m.overdue,'More than five days','reports','#cba050','#fff2df'],['Unresolved issues',m.issues,'Need attention','dashboard','#5ba592','#e7f5ee']];const duties={Owner:'Organisation-wide visibility. Clear decisions. Final authorisation.',Operations:'Keep the team moving, balance workloads and catch delays early.',Management:'Support your people with clear records, reviews and approvals.','Relationship Management':'Guide your team from the first lead to successful enrolment.','Admission Team':'Turn today’s priorities into progress for your students.','Marketing Team':'Build meaningful leads and connect them to the right team.'};return `<div class="dashboard-home">${visualDashboard({state,actor,period:dashboardPeriod,day:dashboardDate,metrics:m,allowed:pages(state,actor)})}<div class="columns dashboard-columns"><div class="dashboard-work">${addon.tasksPanel()}${role==='Management'?'':panel('Recent leads',leadTable(m.leads.slice(0,5)),goBtn('View register →','leads'))}${role==='Management'?'':stageOverview(m.apps)}${panel('Latest activity',auditTable(state.audit.filter(a=>isLeadership()||a.actorId===actor||isHR()&&['Staff','HR','appraisal','query','disbursement'].some(k=>a.action.toLowerCase().includes(k.toLowerCase()))).slice(0,8)))}</div><div class="dashboard-sidebar">${ops.newsPanel()}${role==='Owner'?'':panel('Attention desk',`<div class="step"><span class="stepnum">${m.overdue}</span><div><strong>Follow-ups overdue</strong><small>Submitted applications use their recorded follow-up deadlines. Other active stages use the five-day default.</small></div></div><div class="step"><span class="stepnum">${myNotices().length}</span><div><strong>Mandatory messages</strong><small>Owner messages require acknowledgement.</small></div></div><div class="inline-actions">${button('Log an issue','newIssue')}</div>`)}${panel('Overdue tasks',state.tasks.filter(t=>!t.done&&t.day<taskDay()&&(isLeadership()||t.staffId===actor||who(state,t.staffId)?.managerId===actor)).map(t=>`<div class="issueitem"><strong>${esc(t.text)}</strong><small>${esc(staffName(t.staffId))} · ${esc(t.day)}</small>${goBtn('Open tasks','tasks')}</div>`).join('')||empty('No overdue tasks.'))}${panel('Unresolved issues',state.issues.filter(i=>!i.resolvedAt&&(isLeadership()||i.staffId===actor||who(state,i.staffId)?.managerId===actor)).map(i=>`<div class="issueitem"><strong>${esc(i.title)}</strong><p>${esc(i.notes)}</p>${button('Resolve issue','resolveIssue',i.id)}</div>`).join('')||empty('No unresolved issues in this view.'))}${panel('Your role focus',`<p class="section-source">${duties[role]}<br>Reports and records are scoped to your role. Your account opens only its assigned platform.</p>`)}</div></div><div class="dashboard-outcomes">${performancePanel()}</div></div>`}
-function prioritySummary(){const p=priorityCounts(state.tasks,actor,taskDay());return `<div class="priority-grid">${[['Urgent · overdue',p.overdue],['Due today',p.today],['Upcoming',p.upcoming]].map(([label,count])=>`<button type="button" class="priority-cell" data-route="tasks"><small>${label}</small><strong>${count}</strong><small>My assigned tasks · open Daily Tasks</small></button>`).join('')}</div>`}
-function availableButton(to,label){return pages(state,actor).includes(to)?`<button class="secondary smallbtn" data-route="${to}">${label}</button>`:''}
-function auditTable(rows){return table(['When','Staff','Activity'],rows.map(a=>[new Date(a.at).toLocaleString(),esc(staffName(a.actorId)),esc(a.action)]))}
-function filters(){return `<div class="tools"><input id="search" class="search" value="${esc(q)}" placeholder="Search student, source, destination or course…" aria-label="Search records"><select id="statusFilter" aria-label="Status filter"><option value="">All statuses</option>${selectOptions([...new Set([...APP_STATUSES,...VISA_STATUSES])],statusFilter)}</select><select id="ownerFilter" aria-label="Assigned staff"><option value="">All accessible staff</option>${staffOptions(ownerFilter,state.staff.filter(s=>scoped(state,actor).some(l=>l.staffId===s.id)))}</select></div>`}
-function filterLeads(ls){return ls.filter(l=>[l.name,l.email,l.course,l.country,l.school,l.intake,l.intakeYear,l.source,staffName(l.staffId)].join(' ').toLowerCase().includes(q.toLowerCase())&&(!ownerFilter||l.staffId===ownerFilter))}
-function leadsView(){return (isLeadership()?'<p><button class="secondary smallbtn" data-route="settings">School directory & historical CSV import →</button></p>':'')+panel('Lead directory',`${filters()}<div id="results">${leadTable(filterLeads(scoped(state,actor)).filter(l=>!statusFilter||leadStatus(state,l)===statusFilter))}</div>`)}
-function leadTable(ls){return table(['Student / source','Course / destination','Assigned staff','Lead status','Next step'],ls.map(l=>{const a=state.applications.find(a=>a.id===l.applicationId);return[`<strong>${esc(l.name)}</strong><small>Added ${entryDate(l.createdAt)}</small>${route==='applications'?addon.qualityBadge(l.applicationId):''}<small>${esc(l.email)} · ${esc(referralLabel(l))}</small>`,esc(l.course||'To be confirmed')+'<small>'+esc(l.country)+'</small><small>'+esc([l.intake,l.intakeYear].filter(Boolean).join(' '))+'</small>',esc(staffName(l.staffId)),badge(leadStatus(state,l)),`${button('Student 360°','student360',l.id,'primary')}`]}))}
-function leadFields(l={}){const admin=isLeadership(),allowed=state.staff.filter(u=>!['Owner','Operations','Management'].includes(u.accessRole));return `<div class="formgrid">${field('Student name','name',l.name,'text',true)}${field('Email','email',l.email,'email')}${field('Phone','phone',l.phone,'tel')}${field('Date of birth','dateOfBirth',l.dateOfBirth,'date')}${field('Passport number','passportNumber',l.passportNumber)}${choose('Previous visa refusal','refusalHistory','<option value="">Choose</option>'+selectOptions(['Yes','No'],l.refusalHistory))}${choose('Travelling with dependants','dependentStatus','<option value="">Choose</option>'+selectOptions(['Yes','No'],l.dependentStatus))}${choose('Programme level','program','<option value="">Choose</option>'+selectOptions(PROGRAMS,l.program))}${choose('Assigned staff','staffId',staffOptions(l.staffId||actor,admin?state.staff:me().accessRole==='Relationship Management'?state.staff.filter(u=>u.id===actor||u.managerId===actor):[me()]))}${choose('Lead platform / source','source',selectOptions([...new Set(['Website','WhatsApp','Facebook','Instagram','TikTok','LinkedIn','X','Referral','Walk-in','Other',...(l.source?[l.source]:[])])],l.source||'Website'))}${ops.countryField(l.country)}${field('Course','course',l.course)}${ops.schoolField(l.school)}${ops.intakeFields(l)}${choose('Relationship Manager','relationshipId','<option value="">Not assigned</option>'+staffOptions(l.relationshipId,state.staff.filter(u=>u.accessRole==='Relationship Management')))}${isLeadership()?choose('Lead came from staff (auto-assign new lead)','createdByStaffId','<option value="">Admin / shared source</option>'+staffOptions(l.createdByStaffId)):''}${admin?area('Admin notes','notes',l.notes):area('My working notes','staffNotes',l.staffNotes)}${l.id?choose('Lead status (independent of Application)','leadStatus',selectOptions([...new Set([...APP_STATUSES,leadStatus(state,l)])],leadStatus(state,l)),!!appBy(l.applicationId)?.visaId||me().accessRole==='Marketing Team'):''}</div><div class="docbox"><label>Student documents for applications<input name="files" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx" multiple></label><div id="bulkCategories"></div></div>`}
-function leadDialog(id){const l=leadBy(id);if(l&&!visibleLead(state,actor,l))throw Error('Record not available.');const edit=canEdit(state,actor,'leads',l);if(!edit)return dialog('Lead details',leadDetails(l)+casePanel(l.id));dialog(l?'Lead · '+l.name:'New lead',`${l?leadDetails(l):'<div class="info">A linked draft is created with In review status. Staff-originated leads auto-assign to that staff member. New social-media leads from Admin route to an available Marketing profile; Share the marketing form link to collect enquiries directly into Leads.</div>'}${leadFields(l||{})}<details><summary>Shareable marketing form link</summary>${marketingLinkPanel()}</details>`,'lead',id);if(l)document.querySelector('#dialogbody').insertAdjacentHTML('beforeend',casePanel(l.id));}
-function referralLabel(l){return l.referralId?'Referral · '+(state.referrals?.find(r=>r.id===l.referralId)?.name||l.referralName||'Registered referral'):l.source||'';}
-function documentCategories(docs,receipt=false){return docs.map(d=>`<label>${esc(d.name)}<select name="existing-${d.id}">${selectOptions(receipt?['Payment receipt',...DOC_CATEGORIES]:DOC_CATEGORIES,d.category||'Other')}</select></label>`).join('')+docsList(docs);}
-function leadDetails(l){return `<div class="detailgrid">${[['Source / referral',referralLabel(l)],['Campaign',l.campaign],['Program interest',l.program],['Email',l.email],['Phone',l.phone],['Destination',l.country],['Course',l.course],['Intake',[l.intake,l.intakeYear].filter(Boolean).join(' ')],['School',l.school],['Assigned staff',staffName(l.staffId)],['Admission processor',l.admissionId?staffName(l.admissionId):'Not assigned'],['Relationship Manager',l.relationshipId?staffName(l.relationshipId):'Not assigned']].map(([k,v])=>`<div><small>${k}</small>${esc(v||'Not provided')}</div>`).join('')}</div><div class="assignment-note"><strong>Admin notes</strong><p>${esc(l.notes||'No notes attached.')}</p></div>`}
-let platformFilter='';
-document.addEventListener('change',e=>{if(e.target.id==='submissionPlatformFilter'){platformFilter=e.target.value;refreshResults();}});
-function applicationsView(){
- const leads=new Map(scoped(state,actor).map(l=>[l.id,l]));
- const apps=state.applications.filter(a=>isApplication(a)&&leads.has(a.leadId));
- return priorityPanel(apps,leads)+panel('Application register',`${filters()}<label>Submission platform<select id="submissionPlatformFilter"><option value="">All platforms</option>${[...new Map(apps.map(a=>[a.submissionPlatform?.id||'unrecorded',a.submissionPlatform?.name||'Not recorded'])).entries()].map(([id,name])=>`<option value="${esc(id)}" ${id===platformFilter?'selected':''}>${esc(name)}</option>`).join('')}</select></label><div id="results">${appTable(apps.filter(a=>filterLeads([{...leadOf(a),school:a.school||leadOf(a).school,course:a.course||leadOf(a).course,country:a.country||leadOf(a).country}]).length&&(!statusFilter||a.status===statusFilter)))}</div>`)}
-function appTable(apps){if(platformFilter)apps=apps.filter(a=>(a.submissionPlatform?.id||'unrecorded')===platformFilter);const grouped=[...new Set(apps.map(a=>a.leadId))];return table(['Student / created','Applications','Team','Action'],grouped.map(id=>{const l=leadBy(id),all=state.applications.filter(a=>a.leadId===id&&isApplication(a)),matches=apps.filter(a=>a.leadId===id);return [`<button type="button" class="secondary smallbtn" data-act="student360" data-id="${esc(l.id)}">${esc(l.name)}</button>${button('Student 360°','student360',l.id)}<small>Student added ${entryDate(l.createdAt)}</small><small>${esc(l.email)}</small><small>${esc(referralLabel(l))}</small>`,matches.map(a=>`<div class="application-summary"><strong>${esc(a.school||l.school||'School to confirm')}</strong><small>${esc(a.course||l.course)} · ${esc(a.country||l.country)}</small><small>${esc(a.intake||l.intake)} ${esc(a.intakeYear||l.intakeYear)} · Created ${entryDate(a.proceededAt||a.createdAt)}</small>${badge(a.status==='In review'&&approvalCurrent(state,a)?'Ready for submission':a.status)}<small>Submission route: ${a.submissionPlatform?esc(a.submissionPlatform.kind)+' · '+esc(a.submissionPlatform.name):'Not recorded'}</small></div>`).join(''),esc(staffName(l.staffId))+'<small>Admission: '+esc(staffName(l.admissionId))+'</small>',button('Manage '+all.length+' application'+(all.length===1?'':'s'),'studentApplications',id,'primary')];}));}
-function chooseAttachmentStudent(file){
- const students=state.leads.filter(l=>canEdit(state,actor,'leads',l)).sort((a,b)=>a.name.localeCompare(b.name));
- dialog('Save attachment to student profile',`<p>${esc(file.name)}</p><label>Find student<input type="search" data-find-student placeholder="Name, email or student reference"></label><label>Student<select data-mail-student></select></label><div class="inline-actions"><button type="button" data-act="close">Cancel</button><button type="button" data-open-student disabled>Continue to student profile</button></div>`);
- const search=$('[data-find-student]'),select=$('[data-mail-student]'),open=$('[data-open-student]');
- function filter(){
-  const term=search.value.trim().toLowerCase();
-  const matches=students.filter(l=>[l.name,l.email,l.id].some(v=>String(v||'').toLowerCase().includes(term)));
-  select.replaceChildren(new Option(matches.length?'Select a student':'No matching students',''));
-  for(const l of matches)select.add(new Option([l.name,l.email,l.id].filter(Boolean).join(' · '),l.id));
-  open.disabled=true;
- }
- search.oninput=filter;select.onchange=()=>open.disabled=!select.value;filter();
- open.onclick=()=>{
-  const l=leadBy(select.value);if(!l||!canEdit(state,actor,'leads',l))return;
-  const bytes=Uint8Array.from(atob(file.data),c=>c.charCodeAt(0));
-  const attachment=new File([bytes],file.name,{type:file.preview||'application/octet-stream'});
-  dialog('Student 360° · '+l.name,studentProfile(state,l.id,pages(state,actor),'communications'));
-  $('#dialogbody [data-case-workspace]').pendingMailFile=attachment;
- };
+let lastInteraction = Date.now(),
+  lastPublished = 0;
+for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart'])
+  document.addEventListener(
+    event,
+    (e) => {
+      if (e.isTrusted && !document.hidden) {
+        lastInteraction = Date.now();
+        recordPresence();
+      }
+    },
+    { passive: true, capture: true },
+  );
+async function refreshActivity() {
+  if (
+    !capabilities.modules ||
+    route !== 'monitor' ||
+    document.hidden ||
+    navigator.onLine === false ||
+    signingOut ||
+    Date.now() - lastActivityRead < 10000
+  )
+    return;
+  lastActivityRead = Date.now();
+  try {
+    const result = await activity.read();
+    if (result && route === 'monitor' && !signingOut) recentPresence = result;
+  } catch {
+    lastActivityRead = 0;
+  }
 }
-function studentApplications(id){const l=leadBy(id);if(!l||!visibleLead(state,actor,l))throw Error('Student not available.');return dialog('Student 360° · '+l.name,studentProfile(state,id,pages(state,actor),'applications'));}
-function manageStudentApplications(id){const l=leadBy(id);if(!l||!visibleLead(state,actor,l))throw Error('Student not available.');const apps=state.applications.filter(a=>a.leadId===id);dialog('Applications · '+l.name,`<p>${esc(referralLabel(l))}</p><p>One student record · ${apps.length} of 5 application slots used. Extra applications start with the first application’s documents. Document categories, status, visa and payments remain independent. Assignment changes apply to the student’s team.</p>${apps.map((a,i)=>`<section class="application-choice"><h3>Application ${i+1} · ${esc(a.school||l.school||'School to confirm')}</h3><p>${esc(a.course||l.course)} · ${esc(a.country||l.country)} · ${esc(a.intake||l.intake)} ${esc(a.intakeYear||l.intakeYear)}</p><p>Created ${entryDate(a.proceededAt||a.createdAt)} · ${badge(a.status==='In review'&&approvalCurrent(state,a)?'Ready for submission':a.status)}</p>${button('Open application','app',a.id,'primary')}${(workflowActive(state)?isMarketing(state,actor):isLeadership()||me().accessRole==='Relationship Management')?` <button class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">Assign student team</button>`:''}</section>`).join('')}${apps.length<5&&canEdit(state,actor,'applications',l)?button('＋ Add another application','addStudentApplication',id,'primary'):''}`+casePanel(l.id));}
-function extraApplicationDialog(id){const l=leadBy(id);if(!l||!canEdit(state,actor,'applications',l))throw Error('Application access required.');dialog('New application · '+l.name,`<div class="formgrid">${ops.schoolField()}${field('Course','course','','text',true)}${ops.countryField(l.country)}${ops.intakeFields()}</div>`,'multiApplication',id);}
+function recordPresence() {
+  if (fromStorage || document.hidden || signingOut || blocked() || lastInteraction <= lastPublished) return;
+  if (Date.now() - lastPublished < (route === lastMenu ? 30000 : 4000)) return;
+  lastMenu = route;
+  if (capabilities.modules) {
+    if (navigator.onLine === false) return;
+    lastPublished = Date.now();
+    activity.publish({ menu: route, at: new Date(lastInteraction).toISOString() }).catch(() => {
+      lastPublished = 0;
+    });
+    return;
+  }
+  lastPublished = Date.now();
+  state.presence[actor] = { menu: route, at: new Date(lastInteraction).toISOString() };
+  persist();
+}
+function workRecord() {
+  const key = taskDay() + '-' + actor;
+  return (state.work[key] ??= { elapsed: 0, runningSince: null });
+}
+function timeFor(id = actor) {
+  return duration(workTotal(state, id));
+}
+function alerts() {
+  const m = metrics(state, actor),
+    tasks = state.tasks.filter((t) => t.staffId === actor && t.day === taskDay() && !t.done),
+    msgs = unreadChat(state.notifications),
+    notice = myNotices();
+  $('#alerttrack').innerHTML =
+    `<span>Time worked: <b data-clock>${timeFor()}</b></span><button data-route="applications">${m.pending} pending · ${m.unworked} unattended cases</button><button data-route="leads">${m.unattended} unattended leads</button><button data-route="reports">${m.overdue} overdue follow-ups</button><button data-route="tasks">${tasks.length} unfinished daily tasks</button><button data-route="chat">${notice.length} mandatory messages · ${msgs.length} unread messages${msgs[0] ? ' · ' + esc(String(msgs[0].body || '').slice(0, 90)) : ''}</button><span>${m.issues} unresolved issues</span>`;
+}
+function statCards(items) {
+  return `<div class="stats">${items.map(([label, n, note, to, tone = '#9e69b7', light = '#f1e6f8']) => `<button class="stat" style="--tone:${tone};--light:${light}" data-route="${to}"><div class="stat-icon">▦</div><small>${label}</small><strong>${n}</strong><span>${note}</span></button>`).join('')}</div>`;
+}
+function dashboard() {
+  return dashboardPage({
+    state,
+    actor,
+    dashboardPeriod,
+    dashboardDate,
+    addon,
+    ops,
+    me,
+    isLeadership,
+    isHR,
+    leadTable,
+    myNotices,
+    staffName,
+  });
+}
+function filters() {
+  return `<div class="tools"><input id="search" class="search" value="${esc(q)}" placeholder="Search student, source, destination or course…" aria-label="Search records"><select id="statusFilter" aria-label="Status filter"><option value="">All statuses</option>${selectOptions([...new Set([...APP_STATUSES, ...VISA_STATUSES])], statusFilter)}</select><select id="ownerFilter" aria-label="Assigned staff"><option value="">All accessible staff</option>${staffOptions(
+    ownerFilter,
+    state.staff.filter((s) => scoped(state, actor).some((l) => l.staffId === s.id)),
+  )}</select></div>`;
+}
 
-function docsList(documents){return documents.length?documents.map(d=>`<div class="docrow"><span><strong>${esc(d.name)}</strong><small>${esc(d.category||'Unclassified')} · ${Math.ceil(d.size/1024)} KB ${d.converted?'· Converted to PDF':''}</small></span>${button('Download','doc',d.id)}</div>`).join(''):'<p class="hint">No documents saved yet.</p>'}
-function appDialog(id){const a=appBy(id);if(!a||!visibleLead(state,actor,leadOf(a)))throw Error('Application not available');const baseLead=leadOf(a),l={...baseLead,...Object.fromEntries(['school','course','country','intake','intakeYear'].filter(k=>a[k]).map(k=>[k,a[k]]))},edit=canEdit(state,actor,'applications',l);let body=button('Student 360°','student360',l.id,'secondary')+button('Coridr document review','coridrReview',a.id,'secondary')+`<section class="info"><strong>GII Bot · statement & interview preparation</strong><a href="/charlin.html?app=${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Open GII Bot for this application ↗</a></section>`+(a.documentsInheritedFrom?'<p class="info">Documents were reused from the first application. Review them for this course and use Supporting documents below to add more. Your rating is specific to this application.</p>':'')+leadDetails(l)+`<div class="detailtop"><span>${badge(a.status==='In review'&&approvalCurrent(state,a)?'Ready for submission':a.status)}</span><small>${esc(id.slice(0,10))}</small></div>`;if(a.visaId)body+=`<div class="status-lock"><span>Visa processing has started. Update status only in Visa.</span>${button('Open Visa record','visa',a.visaId)}</div>`;else if(edit)body+=choose('Application status','status',selectOptions(APP_STATUSES,a.status),me().accessRole==='Marketing Team');if(edit)body+=`<div class="formgrid">${choose('Staff application rating','manualRank','<option value="">Choose rating</option>'+selectOptions(['Green','Amber','Red'],a.manualRank))}${area('Assessment notes / corrections needed','manualNotes',a.manualNotes||'')}${choose('Program','program','<option value="">Choose program</option>'+selectOptions(PROGRAMS,a.program))}${choose('Top-Up qualification route','topUpQualification','<option value="">Choose route</option>'+selectOptions(['HND','Third-class BSc'],a.topUpQualification))}${area('Additional admission notes (optional)','incompleteDocumentsNote',a.incompleteDocumentsNote||'')}${choose('IELTS required for this institution / destination?','englishRequired',selectOptions(['Not confirmed','Yes','No'],a.englishRequired||'Not confirmed'))}${ops.schoolField(a.school||l.school)}${field('Course','course',a.course||l.course)}${ops.countryField(a.country||l.country)}${ops.intakeFields({...l,...a})}${field('Passport number','passportNumber',a.passportNumber||l.passportNumber||'')}${choose('Travelling with dependants','dependentStatus','<option value="">Choose</option>'+selectOptions(['Yes','No'],a.dependentStatus||l.dependentStatus))}${area('Application details / next action','applicationNotes',a.applicationNotes||'')}${choose('Any previous visa refusals?','refusalHistory','<option value="">Select Yes or No</option>'+selectOptions(['Yes','No'],a.refusalHistory||l.refusalHistory))}${area('Refusal details: country, date and reason','refusalDetails',a.refusalDetails||'')}<label class="field full"><span><input type="checkbox" name="refusalDeclaration" ${a.refusalDeclaration?'checked':''}> I confirm the visa refusal history has been asked, recorded and checked.</span></label></div><p class="info">Payment receipts must be uploaded from the Payment register. Selecting Deposit paid creates its Tuition deposit entry automatically.</p><div class="docbox"><label for="files">Supporting documents</label><input id="files" name="files" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx" multiple><p class="hint">JPG and PNG images automatically become PDFs. Up to 10 MB per file. You can select files in several batches. Review each file category below; files count towards the checklist before saving.</p><div id="bulkCategories"></div></div>`;if(edit&&!a.visaId&&me().accessRole!=='Marketing Team')body+=handoffMarkup(state,l.school);
- body+=workflowPanel(state,actor,a);body+='<div id="applicationChecklist">'+applicationChecklist(a)+'</div>';body+=addon.qualityBadge(a.id)+(edit?a.documents.map(d=>`<div class="application-document"><strong>${esc(d.name)}</strong><label>Category<select name="existing-${d.id}">${selectOptions(DOC_CATEGORIES,d.category||'Other')}</select></label><label><input type="checkbox" name="remove-${esc(d.id)}"> Delete this document when saving</label>${button('Download','doc',d.id)}</div>`).join(''):docsList(a.documents));body+=`<div class="inline-actions">${button('Record follow-up today','followup',a.id)}${state.payments.find(p=>p.appId===a.id&&p.origin==='application'&&p.type==='Tuition deposit')?button('Open tuition deposit payment','payment',state.payments.find(p=>p.appId===a.id&&p.origin==='application'&&p.type==='Tuition deposit').id):''}${canEdit(state,actor,'leads',l)?button('Edit lead / assignment','lead',l.id):''}</div>`;dialog('Application · '+l.name,body,edit?'app':'',id);const form=document.querySelector('#dialogbody form[data-form="app"]');if(form&&form.elements.submissionRoute)bindHandoff(form,state,async(event,route,missingUrl)=>{if(workflowActive(state)&&l.admissionId!==actor)throw Error('Only the assigned Admission Officer can submit.');assertSubmissionRelease(state,a);
- await flush();if(syncFailed)throw Error('Resolve pending changes before recording work.');
- const snapshot=structuredClone(baseline);
- const result=await requestJSON('/api/gryn/action',{action:'submissionWork',event,routeId:route.id,missingUrl,id:a.id});
- state=applyChanges(result.state,changesBetween(snapshot,state));baseline=structuredClone(result.state);revision=result.version;
- if(missingUrl)return directory(result.state).find(r=>r.kind===route.kind&&r.url===missingUrl&&r.school.trim().toLowerCase()===route.school.trim().toLowerCase());
- });document.querySelector('#dialogbody').insertAdjacentHTML('beforeend',casePanel(l.id,a.id));}
-function visaView(){const vs=state.visas.filter(v=>{const l=leadBy(v.leadId);return visibleLead(state,actor,l)&&(['Owner','Operations','Relationship Management'].includes(me().accessRole)||v.assigneeId===actor||admissionCanFollowVisa(state,actor,v))});return panel('Visa register',`${filters()}<div id="results">${visaTable(vs.filter(v=>filterLeads([leadBy(v.leadId)]).length&&(!statusFilter||v.status===statusFilter)))}</div>`)}
-function visaTable(vs){return table(['Student / destination','School / course','Visa type','Visa staff','Status','Action'],vs.map(v=>{const l=leadBy(v.leadId);return[`<strong>${esc(l.name)}</strong><small>Created ${entryDate(v.createdAt)}</small><small>${esc(appBy(v.appId)?.country||l.country)}</small>`,esc(appBy(v.appId)?.school||l.school)+'<small>'+esc(appBy(v.appId)?.course||l.course)+'</small>',esc(v.type),esc(staffName(v.assigneeId)),badge(v.status),button('Open Visa record','visa',v.id,'primary')]}))}
-function visaApprovalPanel(v){const a=v.submissionApproval,officer=who(state,v.assigneeId),pending=a?.status==='Requested'&&a.staffId===v.assigneeId;return `<section class="info"><strong>Visa submission approval</strong><p>Owner, Operations and Relationship Managers may submit from the Visa menu. Admission Officers need approval from their own Relationship Manager. Save any form changes before requesting or deciding approval.</p>${admissionCanFollowVisa(state,actor,v)?button('Request visa update','visaFollowup',v.id):''}${(v.visaFollowups||[]).slice(-5).map(f=>`<p>${esc(staffName(f.by))} · ${esc(f.note)} · ${entryDate(f.at)}</p>`).join('')}${a?`<p>${esc(a.status)} · ${esc(staffName(a.staffId))}${a.approvedBy?' · Approved by '+esc(staffName(a.approvedBy)):''}${a.usedAt?' · Used for submission':''}</p>`:''}${me().accessRole==='Admission Team'&&v.assigneeId===actor&&!['Visa Submitted','Visa Received','Enrolled'].includes(v.status)&&(!pending&&!(a?.status==='Approved'&&!a.usedAt&&a.staffId===actor&&a.approvedBy===me().managerId))?button('Request manager approval','requestVisaApproval',v.id):''}${me().accessRole==='Relationship Management'&&pending&&a.managerId===actor&&officer?.managerId===actor?button('Approve visa submission','approveVisaSubmission',v.id,'primary')+button('Decline request','declineVisaSubmission',v.id):''}</section>`;}
-function visaDialog(id){const v=state.visas.find(v=>v.id===id),l=leadBy(v?.leadId);if(!v||!visibleLead(state,actor,l))throw Error('Visa not available');const edit=canEdit(state,actor,'visa',l)&&(['Owner','Operations','Relationship Management'].includes(me().accessRole)||v.assigneeId===actor);const body=leadDetails(l)+workflowPanel(state,actor,appBy(v.appId),v)+visaApprovalPanel(v)+(v.visaSubmittedAt?'<p class="hint">Submitted '+entryDate(v.visaSubmittedAt)+' by '+esc(staffName(v.submittedBy))+' · Assigned to '+esc(staffName(v.assigneeId))+'</p>':'')+`<div class="info">Linked Application: ${esc(v.appId.slice(0,10))}. Status changes here update the Application and lead automatically.</div>`+(edit?`<div class="formgrid">${choose('Visa status','status',selectOptions(VISA_STATUSES,v.status))}${choose('Visa application type','type',selectOptions(['Study visa','Visit visa','Tourism visa'],v.type))}${field('Passport / reference','passport',v.passport)}${field('Planned travel date','travelDate',v.travelDate,'date')}${field('Visa appointment date','appointmentDate',v.appointmentDate,'date')}${field('Application reference','reference',v.reference)}${['Owner','Operations','Relationship Management'].includes(me().accessRole)?choose('Assign Visa task to staff','assigneeId',staffOptions(v.assigneeId,me().accessRole==='Relationship Management'?state.staff.filter(u=>u.id===actor||u.managerId===actor):state.staff)):''}${area('Visa working notes','notes',v.notes)}</div><div class="docbox"><p class="hint">Upload payment receipts from the Payment register only.</p><label for="files">Visa documents</label><input id="files" type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png,.docx"><p class="hint">Upload together, then choose categories. Images convert to PDF; maximum 10 MB per file.</p><div id="bulkCategories"></div></div>`:`<div class="detailgrid"><div><small>Visa type</small>${esc(v.type)}</div><div><small>Status</small>${badge(v.status)}</div></div>`)+'<h3>Visa documents</h3>'+(edit?documentCategories(v.documents||[]):docsList(v.documents||[]))+'<h3 style="margin-top:20px">Linked application documents</h3>'+docsList(appBy(v.appId).documents)+`<div class="inline-actions">${edit?button('Payment · create register record','visaPayment',id):''}${button('View linked Application','app',v.appId)}</div>`;dialog('Visa · '+l.name,body,edit?'visa':'',id)}
-async function loadOfficeFinance(){const target=$('#officeFinanceContent');try{const response=await fetch('/office-finance.html');if(!response.ok)throw Error('Finance form could not load. Please reopen Payment.');const doc=new DOMParser().parseFromString(await response.text(),'text/html');if(!target.isConnected)return;const content=doc.querySelector('main');if(!content)throw Error('Finance form is unavailable.');content.querySelector('h1')?.remove();content.querySelector('.eyebrow')?.remove();target.replaceChildren(...content.childNodes);await mountOfficeFinance(target);if(target.isConnected)formNav.decorate();}catch(err){if(target.isConnected)target.textContent=err.message;}}
-function paymentsView(){const corp=['Owner','Operations','Management'].includes(me().accessRole),tabs=isHR()?[['overview','Financial overview'],['office','Office finance & documents'],['vouchers','Staff vouchers'],['payroll','Payslips'],['budgets','Staff budgets'],['ledger','Staff ledger'],['financial','Staff cost reports']]:[['overview','Financial overview'],['register','Payment register'],['office','Office finance & documents'],...([['vouchers','Vouchers'],['payroll','Payslips'],['invoices','Invoices'],['budgets','Budgets'],['ledger','Ledgers'],['financial','Financial reports']])];if(!tabs.some(t=>t[0]===sub))sub=tabs[0][0];const commission=(isHR()?'':panel('Quarterly commission reporting',`${button('Prepare quarterly commission report','quarterlyCommission','','primary')}`));return (sub==='overview'?'':commission)+`<div class="subnav">${tabs.map(([k,t])=>`<button data-sub="${k}" class="${sub===k?'active':''}">${t}</button>`).join('')}</div>`+({overview:()=>paymentOverview(state,{currency:financeCurrency,month:financeMonth,role:me().accessRole,currencies:Object.keys(CURRENCIES)}),register:paymentRegister,vouchers:vouchersView,payroll:payrollView,invoices:invoicesView,budgets:budgetsView,ledger:ledgerView,financial:financialView,office:()=>`<section class="panel office-finance-panel"><h2>Office finance & Management documents</h2><div id="officeFinanceContent" class="finance-inline"><p>Loading finance form…</p></div></section>`}[sub])()+(sub==='overview'?commission:'')}
-function paymentRegister(){const ls=scoped(state,actor),ps=state.payments.filter(p=>ls.some(l=>l.id===appBy(p.appId)?.leadId));return panel('Application & Visa receipts',`${table(['Student','Origin / purpose','Amount','Date paid','Revenue staff','Record','Action'],ps.map(p=>{const l=ls.find(l=>l.id===appBy(p.appId)?.leadId);return[`<strong>${esc(l.name)}</strong><small>Created ${entryDate(p.createdAt)}</small><small>${esc(appBy(p.appId)?.school||l.school)}</small>`,esc(p.origin||'application')+'<small>'+esc(p.type)+'</small>',money(Math.round(Number(p.amount||0)*100),p.currency),esc(p.paidDate||'Awaiting details'),esc(staffName(p.staffId||l.staffId)),badge(p.status||'Legacy'),button('Edit receipt','payment',p.id)]}))}`,button('＋ Payment record','newPayment','','primary'))}
-function paymentDialog(id){const p=state.payments.find(p=>p.id===id),l=state.leads.find(l=>l.id===appBy(p?.appId)?.leadId);if(!p||!canEdit(state,actor,'payments',l))throw Error('Payment edit not available for this role.');dialog('Payment · '+l.name,`<div class="info">This records a receipt; no funds are moved. Correcting a posted receipt creates reversal and replacement entries so the ledger stays balanced.</div><div class="formgrid">${field('Amount paid','amount',p.amount||'','number',true)}${choose('Currency','currency',Object.entries(CURRENCIES).map(([k,v])=>`<option value="${k}" ${p.currency===k?'selected':''}>${v} (${k})</option>`).join(''))}${field('Date paid','paidDate',p.paidDate,'date',true)}${choose('Purpose of payment','type',selectOptions(PURPOSES,p.type))}${choose('Revenue-generating staff','staffId',staffOptions(p.staffId||l.staffId))}${field('Payment reference','reference',p.reference,'text',true)}${area('Receipt notes','notes',p.notes)}</div><label>Upload payment receipt<input type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png,.docx"></label><p class="hint">Upload payment receipts here only. Application document checks do not apply.</p><div id="bulkCategories"></div>${documentCategories(p.documents||[],true)}`,'payment',id)}
-function vouchersView(){const vs=state.vouchers.filter(v=>!isHR()||v.category==='Staff');return panel('Disbursement vouchers',`${voucherTable(vs)}`,button('＋ Request voucher','newVoucher','','primary'))}
-function voucherTable(vs){return table(['Voucher / payee','Category','Amount','Date','Approval stage','Action'],vs.map(v=>[esc(v.description)+'<small>'+esc(v.payee||staffName(v.staffId))+'</small>',esc(v.category),money(v.amountMinor,v.currency),esc(v.date),badge(v.status),`<div class="tableactions">${v.status==='Awaiting HR approval'&&['Owner','Management'].includes(me().accessRole)||v.status==='Awaiting Owner authorisation'&&me().accessRole==='Owner'?button(v.status==='Awaiting HR approval'?'Approve HR review':'Final authorisation','approveVoucher',v.id,'primary'):''}${v.status==='Authorised'&&me().accessRole==='Owner'?button('Post record','postVoucher',v.id,'primary'):''}${button('Download voucher','voucherExport',v.id)}${docsList(v.documents||[])}</div>`]))}
-function voucherDialog(){dialog('Request a payment voucher',`<div class="info">No payment occurs here. The voucher must pass HR review and Owner authorisation before its disbursement is recorded.</div><div class="formgrid">${field('Description','description','','text',true)}${field('Payee','payee','','text',true)}${choose('Category','category',selectOptions(isHR()?['Staff']:['Staff','Operating']))}${choose('Related staff','staffId',staffOptions(actor,isLeadership()||isHR()?state.staff:[me()]))}${field('Amount','amount','','number',true)}${choose('Currency','currency',currencyOptions('NGN'))}${field('Payment date','date',taskDay(),'date',true)}${area('Purpose / supporting note','notes')}</div><label>Upload payment receipt<input type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png,.docx"></label><div id="bulkCategories"></div>`,'voucher')}
-function currencyOptions(c){return Object.entries(CURRENCIES).map(([k,v])=>`<option value="${k}" ${k===c?'selected':''}>${v} (${k})</option>`).join('')}
-function payrollView(){return panel('Staff payslips',`${table(['Staff','Month','Currency','Gross','Deductions','Net','Action'],state.payslips.map(p=>[esc(staffName(p.staffId)),esc(p.month),esc(p.currency),money(p.gross,p.currency),money(p.deductions,p.currency),money(p.net,p.currency),button('Download payslip','payslipExport',p.id)]))}`,(isLeadership()||isHR()?button('＋ Create payslip','newPayroll','','primary'):''))}
-function payrollDialog(){dialog('Create staff payslip',`<div class="formgrid">${choose('Staff member','staffId',staffOptions(''))}${field('Pay month','month',taskDay().slice(0,7),'month',true)}${field('Gross pay','gross','','number',true)}${field('Deductions','deductions','0','number',true)}${choose('Currency','currency',currencyOptions('NGN'))}${field('Planned payment date','date',taskDay(),'date',true)}${area('Payslip notes','notes')}</div>`,'payroll')}
-function invoicesView(){return panel('Service invoices',`${table(['Customer','Description','Amount','Date','Revenue staff','Status','Action'],state.invoices.map(i=>[esc(i.customer),esc(i.description),money(i.amountMinor,i.currency),esc(i.date),esc(staffName(i.staffId)),badge(i.status),`<div class="tableactions">${i.status!=='Paid'&&isLeadership()?button('Record receipt','settleInvoice',i.id):''}${button('Download invoice','invoiceExport',i.id)}</div>`]))}`,(isLeadership()?button('＋ Issue invoice','newInvoice','','primary'):''))}
-function invoiceDialog(){dialog('Issue a service invoice',`<div class="formgrid">${field('Customer','customer','','text',true)}${field('Service description','description','','text',true)}${field('Amount','amount','','number',true)}${choose('Currency','currency',currencyOptions('NGN'))}${field('Invoice date','date',taskDay(),'date',true)}${choose('Revenue-generating staff','staffId',staffOptions(''))}</div>`,'invoice')}
-function budgetsView(){const bs=state.budgets.filter(b=>!isHR()||b.category==='Staff');return panel('Monthly expense budgets',table(['Month','Category','Currency','Budget','Actual expense','Budget remaining','Notes'],bs.map(b=>{const p=profit(state,{currency:b.currency,from:b.month+'-01',to:b.month+'-31'}),account=b.category==='Staff'?'Staff expense':'Operating expense',actual=(p.accounts[account]?.debit||0)-(p.accounts[account]?.credit||0);return[esc(b.month),esc(b.category),esc(b.currency),money(b.amountMinor,b.currency),money(actual,b.currency),money(b.amountMinor-actual,b.currency),esc(b.notes)]})),(isLeadership()||isHR()?button('＋ Add budget','newBudget','','primary'):''))}
-function budgetDialog(){dialog('Create monthly budget',`<div class="formgrid">${field('Budget month','month',taskDay().slice(0,7),'month',true)}${choose('Category','category',selectOptions(isHR()?['Staff']:['Staff','Operating']))}${field('Budget amount','amount','','number',true)}${choose('Currency','currency',currencyOptions('NGN'))}${area('Budget notes','notes')}</div>`,'budget')}
-function financeFilters(){return `<div class="tools"><label class="fine">Currency <select id="financeCurrency">${currencyOptions(financeCurrency)}</select></label><label class="fine">Month <input id="financeMonth" type="month" value="${financeMonth}"></label><span class="muted">Currencies are never added together.</span></div>`}
-function ledgerView(){const journals=state.journals.filter(j=>j.currency===financeCurrency&&j.date.startsWith(financeMonth));const allowed=isHR()?journals.filter(j=>j.lines.some(l=>l.account==='Staff expense')):journals;const debit=allowed.reduce((n,j)=>n+j.lines.reduce((a,l)=>a+(l.debit||0),0),0),credit=allowed.reduce((n,j)=>n+j.lines.reduce((a,l)=>a+(l.credit||0),0),0);return panel('Balanced journal ledger',`${financeFilters()}<div class="financial-total"><span>Debits ${money(debit,financeCurrency)}</span><span>Credits ${money(credit,financeCurrency)}</span><strong>${debit===credit?'Balanced ✓':'Needs review'}</strong></div>${table(['Date','Memo','Account','Debit','Credit'],allowed.flatMap(j=>j.lines.map((l,i)=>[i?'':esc(j.date),i?'':esc(j.memo),esc(l.account),l.debit?money(l.debit,j.currency):'—',l.credit?money(l.credit,j.currency):'—'])))}<p class="ledger-note">A balanced ledger verifies arithmetic equality, not correctness of classification or available cash. Entries reflect records saved in the CRM.</p>`)}
-function financialView(){const year=financeMonth.slice(0,4),f={currency:financeCurrency,from:financeMonth+'-01',to:financeMonth+'-31'},p=profit(state,f),annual=profit(state,{currency:financeCurrency,from:year+'-01-01',to:year+'-12-31'});const staffExpense=-(p.accounts['Staff expense']?.credit||0)+(p.accounts['Staff expense']?.debit||0);return panel(isHR()?'Staff financial report':'Expense & profit report',`${financeFilters()}${isHR()?`<div class="financial-total"><span>Monthly staff expense</span><strong>${money(staffExpense,financeCurrency)}</strong></div>`:statCards([['Monthly revenue',money(p.revenue,financeCurrency),'Accrual service revenue','payments'],['Monthly expenses',money(p.expenses,financeCurrency),'Posted operating & staff costs','payments'],['Monthly profit',money(p.profit,financeCurrency),'Revenue less expenses','payments'],['Yearly profit',money(annual.profit,financeCurrency),year+' calendar year','payments']])}<p class="sectionnote">${isHR()?'HR sees staff costs only.':'Tuition deposits remain a liability. Unpaid invoices are recognised revenue; cash receipts are shown in the ledger. No conversion rates are assumed.'}</p>${table(['Period','Metric','Currency','Amount'],financeRows())}<div class="exports">${['pdf','docx','xlsx','csv'].map(f=>button(f.toUpperCase(),'financeExport',f)).join('')}</div>`)}
-function financeRows(){const year=financeMonth.slice(0,4),currency=financeCurrency,p=profit(state,{currency,from:financeMonth+'-01',to:financeMonth+'-31'}),y=profit(state,{currency,from:year+'-01-01',to:year+'-12-31'});if(isHR()){const expense=o=>(o.accounts['Staff expense']?.debit||0)-(o.accounts['Staff expense']?.credit||0);return[[financeMonth,'Staff expense',currency,(expense(p)/100).toFixed(2)],[year,'Staff expense',currency,(expense(y)/100).toFixed(2)]]}return[[financeMonth,'Revenue',currency,(p.revenue/100).toFixed(2)],[financeMonth,'Expenses',currency,(p.expenses/100).toFixed(2)],[financeMonth,'Profit',currency,(p.profit/100).toFixed(2)],[year,'Revenue',currency,(y.revenue/100).toFixed(2)],[year,'Expenses',currency,(y.expenses/100).toFixed(2)],[year,'Profit',currency,(y.profit/100).toFixed(2)]]}
-function permittedReports(){if(isHR())return ['payroll','queries','appraisals','vouchers','budgets','ledger'];if(me().accessRole==='Marketing Team')return ['leads','platform','staff','converted','closed','unattended','applications','visa'];if(isLeadership())return Object.keys(REPORTS);return ['leads','platform','staff','converted','closed','unattended','applications','visa','payments','revenue']}
-function reportsView(){if(!permittedReports().includes(reportCfg.type))reportCfg.type=permittedReports()[0];const r=buildReport(state,actor,reportCfg),staffs=isHR()||isLeadership()?state.staff:state.staff.filter(u=>scoped(state,actor).some(l=>l.staffId===u.id));return panel(isLeadership()?'Analysis centre':'My reports',`<div class="report-tools"><label>Report type<select data-report="type">${permittedReports().map(k=>`<option value="${k}" ${k===reportCfg.type?'selected':''}>${REPORTS[k]}</option>`).join('')}</select></label><label>Assigned / revenue staff<select data-report="staffId"><option value="">All accessible staff</option>${staffOptions(reportCfg.staffId,staffs)}</select></label><label>Status<select data-report="status"><option value="">All statuses</option>${selectOptions([...new Set([...APP_STATUSES,...VISA_STATUSES])],reportCfg.status)}</select></label><label>Source<select data-report="source"><option value="">All sources</option>${selectOptions([...new Set(state.leads.map(l=>l.source))],reportCfg.source)}</select></label>${['applications','leads','visa','converted','closed','unattended','platform','staff'].includes(reportCfg.type)?[['school','School'],['country','Destination'],['agent','Agent / referral']].map(([key,label])=>{const ls=scoped(state,actor),items=key==='agent'?[...new Set(ls.map(l=>l.referralId).filter(Boolean))].map(id=>[id,state.referrals.find(r=>r.id===id)?.name||id]):[...new Set([...ls,...state.applications].map(r=>r[key]).filter(Boolean))].sort().map(v=>[v,v]);return `<label>${label}<select data-report="${key}"><option value="">All</option>${items.map(([v,t])=>`<option value="${esc(v)}" ${reportCfg[key]===v?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`}).join(''):''}<label>Year<input type="number" min="2000" max="2100" data-report="year" value="${esc(reportCfg.year||'')}"></label><label>From<input type="date" data-report="from"  value="${reportCfg.from}"></label><label>To<input type="date" data-report="to" value="${reportCfg.to}"></label></div><div class="panel-head"><h2>${esc(r.title)} · ${r.rows.length} records</h2><div class="exports">${button('Print','printReport')}${['pdf','docx','xlsx','csv'].map(f=>button(f.toUpperCase(),'reportExport',f)).join('')}</div></div>${renderReportCharts(r)}<details class="bi-records"><summary>View detailed records (${r.rows.length})</summary>${table(r.headers,r.rows.map(row=>row.map(esc)))}</details>`)}
-function tasksView(){const reports=state.staff.filter(u=>u.id!==actor&&!u.frozen&&(isLeadership()||u.managerId===actor)),ts=state.tasks.filter(t=>(t.staffId===actor||isLeadership()||who(state,t.staffId)?.managerId===actor)&&(t.day===taskDay()||!t.done&&t.day<taskDay()));return panel('Daily tasks',`${ts.map(t=>`<article class="taskitem ${t.done?'done':''}"><input aria-label="Mark task complete" type="checkbox" data-task="${t.id}" ${t.staffId!==actor?'disabled':''} ${t.done?'checked':''}><div><strong>${esc(t.text)}</strong><small>${esc(staffName(t.staffId))} · ${esc(t.day)} · ${t.done?'Completed':'Pending'}${t.assignedBy?' · Assigned by '+esc(staffName(t.assignedBy)):''}</small><button type="button" data-act="taskFollowup" data-id="${t.id}">Follow up / view updates (${(t.followups||[]).length})</button></div></article>`).join('')||empty('No tasks entered for today.')}<form data-form="addTask" class="tools" style="margin-top:20px"><input name="text" placeholder="Add my own task…" aria-label="New daily task" required maxlength="500"><button class="primary">Add my task</button></form>${reports.length?`<h3>Assign a task to your team</h3><form data-form="assignDailyTask"><label>Team member<select name="staffId" required><option value="">Choose team member</option>${reports.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label><label>Task date<input name="day" type="date" value="${taskDay()}" required></label><label>Task description<textarea name="text" required maxlength="500"></textarea></label><button class="primary">Assign task</button></form>`:''}`)}
-async function saveDailyTask(data){await flush();if(syncFailed)throw Error('Pending changes must sync before this task can be saved.');const result=await requestJSON('/api/gryn/action',data);state=result.state;baseline=structuredClone(state);revision=result.version;$('#dialog').close();render();toast(data.action==='assignDailyTask'?'Task assigned. The team member has been notified.':'Task follow-up saved.');}
+function leadDialog(id) {
+  const l = leadBy(id);
+  if (l && !visibleLead(state, actor, l)) throw Error('Record not available.');
+  const edit = canEdit(state, actor, 'leads', l);
+  if (!edit) return dialog('Lead details', leadDetails(l) + casePanel(l.id));
+  dialog(
+    l ? 'Lead · ' + l.name : 'New lead',
+    `${l ? leadDetails(l) : '<div class="info">A linked draft is created with In review status. Staff-originated leads auto-assign to that staff member. New social-media leads from Admin route to an available Marketing profile; Share the marketing form link to collect enquiries directly into Leads.</div>'}${leadFields(l || {})}<details><summary>Shareable marketing form link</summary>${marketingLinkPanel()}</details>`,
+    'lead',
+    id,
+  );
+  if (l) document.querySelector('#dialogbody').insertAdjacentHTML('beforeend', casePanel(l.id));
+}
 
-function legacyChatView(){const full=isLeadership(),incoming=state.messages.filter(m=>full||m.staffId===actor),outgoing=state.chats.filter(m=>full||m.staffId===actor),all=[...incoming.map(m=>({...m,direction:'in'})),...outgoing].sort((a,b)=>new Date(a.createdAt)-new Date(b.createdAt));return `<section class="chatlayout"><div class="chatlist"><div class="chatlisthead"><h2>Chat</h2><span class="pill">Team chat</span></div><div class="chatsearch">${full?'Organisation conversations':'Team conversation'}</div><div class="contact selected"><span class="avatar adminavatar">GI</span><span><strong>Gryn Index team</strong><small>Messages & operating instructions</small></span></div><div class="chatdisclaimer">Messages sync with the admin and staff accounts. Owner announcements require acknowledgement from every recipient.</div>${['Owner','Operations'].includes(me().accessRole)?button('＋ Announcement','announcement'):''}${button('Mark messages read','readMessages')}</div><div class="conversation"><div class="conversationhead"><span class="avatar adminavatar">GI</span><div><strong>${full?'Team desk':'Admin conversation'}</strong><small>Team messages</small></div></div><div class="bubbles" id="bubbles"><span class="chatdate">MESSAGES</span>${all.map(m=>`<div class="bubble ${m.direction==='out'?'outgoing':'incoming'}"><strong>${esc(m.from?staffName(m.from):m.direction==='in'?'Admin':staffName(m.staffId))}${m.subject?' · '+esc(m.subject):''}</strong><p>${esc(m.body)}</p><small>${new Date(m.createdAt).toLocaleString()} · ${esc(staffName(m.staffId))}</small></div>`).join('')||'<div class="chatempty">Start a conversation below.</div>'}</div><form data-form="chat" class="chatcomposer">${full?`<select name="staffId" aria-label="Recipient">${staffOptions('')}</select>`:''}<textarea name="body" aria-label="Chat message" required maxlength="4000" placeholder="Type a message…"></textarea><button class="chatsend" aria-label="Send message">➤</button></form></div></section>`+panel('Announcements',state.notices.filter(n=>full||n.recipientIds.includes(actor)).map(n=>`<div class="noticeitem"><strong>${esc(n.title)}</strong><p>${esc(n.body)}</p><small>${n.acknowledgedBy.length} / ${n.recipientIds.length} acknowledged</small>${n.recipientIds.includes(actor)&&!n.acknowledgedBy.includes(actor)?button('Acknowledge','ackNotice',n.id):''}</div>`).join('')||empty('No announcements yet.'))}
-function announcementDialog(){if(!isLeadership())throw Error('Owner or Operations required.');dialog('Create team announcement',`<div class="info">Owner announcements go to every other staff profile and require acknowledgement before their dashboard opens. Operations receives operational messages as part of the routing.</div><div class="formgrid">${field('Title','title','','text',true)}${area('Message / required action','body')}</div>`,'announcement')}
-function staffView(){return addon.profiles()+`<div class="subnav">${[['profiles','Staff profiles'],['queries','Queries'],['appraisals','Appraisals']].map(([k,t])=>`<button class="${sub===k||sub==='register'&&k==='profiles'?'active':''}" data-sub="${k}">${t}</button>`).join('')}</div>`+(sub==='queries'?panel('Staff queries',table(['Staff','Query','Response','Date'],state.queries.map(q=>[esc(staffName(q.staffId)),esc(q.title)+'<small>'+esc(q.body)+'</small>',esc(q.response||'Awaiting response'),esc(q.createdAt.slice(0,10))])),button('＋ Issue query','newQuery')):sub==='appraisals'?panel('Appraisal setup',table(['Staff','Review','Notes / rating','Date'],state.appraisals.map(a=>[esc(staffName(a.staffId)),esc(a.title),esc(a.body)+'<small>'+esc(a.rating||'')+'</small>',esc(a.createdAt.slice(0,10))])),button('＋ Appraisal','newAppraisal')):panel('Staff profiles & control',table(['Staff','Role','Manager / targets','Work state','Actions'],state.staff.map(u=>[`${personal.photoHTML(u.id)}<strong>${esc(u.name)}</strong><small>${esc(u.email)}</small>`,esc(u.accessRole),esc(staffName(u.managerId))+'<small>Lead target: '+Number(u.leadTarget||0)+' · Application target: '+Number(u.appTarget||0)+'</small>',badge(u.frozen?'Frozen':u.loggedOut?'Session ended':'Enabled'),`<div class="tableactions">${button('Profile','staffProfile',u.id)}${mayControl(u)?button(u.frozen?'Unfreeze':'Freeze','freeze',u.id):''}${mayControl(u)?button(u.loggedOut?'Restore access':'End session','session',u.id):''}</div>`]))))}
-function mayControl(u){const r=me().accessRole;return u.id!==actor&&(r==='Owner'||r==='Operations'&&!['Owner','Operations'].includes(u.accessRole)||r==='Management'&&!['Owner','Operations','Management'].includes(u.accessRole))}
-function staffDialog(id){if(!['Owner','Operations','Management'].includes(me().accessRole))throw Error('Staff management access required.');const u=who(state,id)||{};if(u.id&&!mayControl(u)&&u.id!==actor&&me().accessRole!=='Owner')return dialog('Staff profile',`<div class="detailgrid"><div><small>Name</small>${esc(u.name)}</div><div><small>Role</small>${esc(u.accessRole)}</div></div>`);dialog(id?'Staff · '+u.name:'Create staff profile',`<div class="info">Account permissions are managed by Operations. Edit designation, reporting lines, duties and targets here. Create additional accounts from Admin Management.</div><div class="formgrid">${field('Name','name',u.name,'text',true)}${field('Email','email',u.email,'email')}${choose('Designation','role',selectOptions([...new Set([...ROLES,...(state.roleProfiles||[]).map(r=>r.name),'Relationship Manager','Admission Officer','Marketing Officer',...(u.role?[u.role]:[])])],u.role||u.accessRole))}${choose('Reports to · all roles','managerId','<option value="">No team manager</option>'+ROLES.map(r=>`<optgroup label="${esc(r)}">${state.staff.filter(s=>s.id!==u.id&&s.accessRole===r).map(s=>`<option value="${s.id}" ${u.managerId===s.id?'selected':''}>${esc(s.name)} · ${esc(s.role||s.accessRole)}</option>`).join('')}</optgroup>`).join(''))}${field('Lead target','leadTarget',u.leadTarget||0,'number')}${field('Application target','appTarget',u.appTarget||0,'number')}${area('Duties / profile notes','duties',u.duties)}</div>`,'staff',id)}
-function queryDialog(kind){dialog(kind==='query'?'Issue a staff query':'Create an appraisal',`<div class="formgrid">${choose('Staff member','staffId',staffOptions('',state.staff.filter(mayControl)))}${field(kind==='query'?'Query title':'Review title','title','','text',true)}${area('Details','body')}${kind==='appraisal'?field('Rating / review outcome','rating'):''}</div>`,kind)}
-function usersView(){return button('Create agent / student account','createExternalAccount')+(isLeadership()?panel('Deleted student records',(state.deletedStudents?.records||[]).map(t=>`<div class="record-line"><span>${esc(t.name)} · ${t.applications} applications · Deleted ${entryDate(t.deletedAt)}</span>${button('Restore student','restoreStudent',t.id)}</div>`).join('')||'<p>No deleted student records.</p>'):'')+panel('Registered student accounts',(state.referrals||[]).filter(r=>r.accountType==='student').map(r=>`<p>${personal.photoHTML(r.id)}${esc(r.name)} · ${esc(r.email)} · ${esc(r.accessStatus||'Active')}</p>`).join(''))+addon.referrals()+panel('Student profiles',table(['Student','Email','Phone','Assigned staff','Lead status','Action'],scoped(state,actor).map(l=>[esc(l.name),esc(l.email),esc(l.phone),esc(staffName(l.staffId)),badge(leadStatus(state,l)),button('Student 360°','student360',l.id)+button('Details','lead',l.id)+(isLeadership()?button('Delete student','deleteStudent',l.id,'danger'):'')])))}
-function adminView(){return (['Owner','Operations'].includes(me().accessRole)?panel('Submission links',button('Manage submission links','routeDirectory')):'')+(['Owner','Operations'].includes(me().accessRole)?panel('Coridr document review',`${button('Coridr connection','coridrSetup','','primary')}`):'')+(['Owner','Operations'].includes(me().accessRole)?panel('Social media connections',`${button('Social media connections','socialSetup','','primary')}`):'')+(me().accessRole==='Owner'?panel('Security & backups',`<p>Review security events and verified backups. Change any password previously shared in a message.</p>${button('Open security status','securityStatus','','primary')}`):'')+`<section class="panel"><h2>Email notifications</h2>${['Owner','Operations'].includes(me().accessRole)?button('Email setup','emailSetup','','primary'):''}${me().accessRole==='Owner'?button('Email notifications & delivery','smtpStatus'):''}</section><section class="panel"><h2>University directory</h2><p>Update schools and destinations used across all portals.</p><button data-route="settings" class="primary">Manage school directory</button></section><section class="panel"><h2>Password reset</h2><p>Owner and Operations can reset account passwords. Previous sessions will be signed out; roles and access restrictions stay unchanged.</p>${button('Reset account password','passwordReset','','primary')}</section><div class="inline-actions"><button class="primary" data-workspace="newStaff">Create staff account</button><button class="secondary" data-workspace="newRole">Create extra role</button></div>`+panel('Role & access assignments',`<div class="info">Assignments, feedback and access controls are shared across accounts. Role permissions are managed by authorised administrators. Manage social account authorisation above; shared inbox and publishing remain separate integrations.</div>${table(['Staff','Current role / designation','Role assignment','Reports to / duties'],state.staff.map(u=>[esc(u.name),esc(u.accessRole)+'<small>'+esc(u.role||u.accessRole)+'</small>',isLeadership()?`${esc(u.accessRole)} · Permission profile ${button('Designation / reporting','staffProfile',u.id)} ${u.accessRole!=='Owner'?button('Access control','menuLimits',u.id):''}`:'Read only',esc(staffName(u.managerId))+'<small>'+esc(u.duties||'Duties not set')+'</small>']))}<div class="inline-actions">${button('Export shared records (JSON)','backup')+button('Import existing records','importLegacy')}</div>`)}
-function monitorView(){const hr=isHR();return `<div class="monitor-toggle"><button class="${monitorMode==='leads'?'primary':'secondary'} smallbtn" data-monitor="leads">Lead activity</button><button class="${monitorMode==='applications'?'primary':'secondary'} smallbtn" data-monitor="applications">Application activity</button></div><div class="cards">${state.staff.map(u=>{const ls=state.leads.filter(l=>l.staffId===u.id),apps=state.applications.filter(a=>ls.some(l=>l.id===a.leadId)),p=state.presence[u.id],recent=p&&Date.now()-new Date(p.at).getTime()<120000;return `<article class="monitorcard"><h3>${avatar(u.id,u.name)}${esc(u.name)}</h3><p>${esc(u.accessRole)}</p><div class="metrics"><span><strong>${hr?state.queries.filter(q=>q.staffId===u.id&&!q.response).length:monitorMode==='leads'?ls.length:apps.length}</strong>${hr?'Open queries':monitorMode==='leads'?'Assigned leads':'Applications'}</span><span><strong>${timeFor(u.id)}</strong>Time worked today</span></div><p>${recent?'Recent activity':'Last recorded activity'}: ${esc(p?.menu||'No activity yet')}<br>${p?new Date(p.at).toLocaleString():''}</p>${!hr?`<p class="fine">Leads ${ls.length}/${u.leadTarget||'—'} target · Applications ${apps.length}/${u.appTarget||'—'} target</p>`:''}</article>`}).join('')}</div>${panel('Activity timeline',auditTable(state.audit.filter(a=>!hr||state.staff.some(u=>u.id===a.actorId)).slice(0,50)))}`}
-function profileView(){const queries=state.queries.filter(q=>q.staffId===actor);return photoUploader(actor,me().name)+personal.report()+panel('My profile',`<p><a href="/mfa.html">Authenticator security settings</a></p><div class="profile-badge">${esc(me().accessRole)}</div><h2>${esc(me().name)}</h2><p>${esc(me().email)}</p><div class="detailgrid"><div><small>Team manager</small>${esc(staffName(me().managerId))}</div><div><small>Today’s work timer</small><strong data-clock>${timeFor()}</strong></div><div><small>Current view</small>${esc(route)}</div></div><div class="noteslist">${esc(me().duties||'No duties recorded yet.')}</div>`)+panel('Queries requiring your response',queries.map(q=>`<div class="noticeitem"><strong>${esc(q.title)}</strong><p>${esc(q.body)}</p>${q.response?'<p>Response: '+esc(q.response)+'</p>':`<form data-form="respondQuery" data-id="${q.id}"><textarea name="response" aria-label="Query response" required maxlength="3000"></textarea><button class="secondary">Save response</button></form>`}</div>`).join('')||empty('No staff queries assigned to you.'))}
-let uploadFailures=[],uploadSaved=0;
-async function storeDocs(files,target){const result=await uploadBatch(files,async(file,index)=>{const prepared=await prepareDocument(file),id=makeId();await fileStore('put',id,prepared.blob);stagedFiles.push(id);return {id,name:prepared.name,size:prepared.blob.size,converted:prepared.converted,originalName:file.name,category:document.querySelector('[name="upload-'+index+'"]')?.value||'Other'};});uploadFailures.push(...result.rejected);uploadSaved+=result.accepted.length;target.push(...result.accepted);return result.accepted}
+function documentCategories(docs, receipt = false) {
+  return (
+    docs
+      .map(
+        (d) =>
+          `<label>${esc(d.name)}<select name="existing-${d.id}">${selectOptions(receipt ? ['Payment receipt', ...DOC_CATEGORIES] : DOC_CATEGORIES, d.category || 'Other')}</select></label>`,
+      )
+      .join('') + docsList(docs)
+  );
+}
 
-function mustFinance(){if(!['Owner','Operations','Management'].includes(me().accessRole))throw Error('Organisation accounting access is restricted to finance roles.');}
-async function act(action,id){if(action==='printReport'){window.print();return;}if(action==='routeDirectory'||action==='editRoute'){if(!['Owner','Operations'].includes(me().accessRole)||!pages(state,actor).includes('admin'))throw Error('Admin Management access required.');if(action==='routeDirectory')return dialog('Submission links',adminList(state));return dialog('Submission link',adminFields(directory(state).find(r=>r.id===id)),'submissionLink',id||'');}if(action==='coridrSetup')return openCoridrSetup();if(action==='coridrReview'){await flush();if(syncFailed)throw Error('Save your application changes before opening Coridr.');return openCoridrReview(id);}if(action==='credibility'){const a=appBy(id);requireEdit(state,actor,'applications',leadOf(a));const checks=a.credibilityChecks||{};return dialog('Credibility interview summary',Object.entries({deposit:'Deposit payment confirmed',interview:'Pre-CAS interview completed',bank:'Bank statement reviewed and confirmed',refusal:'Visa refusal history confirmed'}).map(([key,label])=>`<label><input type="checkbox" name="${key}" ${checks[key]?'checked':''}> ${label}</label>`).join('')+area('Interview summary','summary',checks.summary||''),'credibility',id);}if(action==='student360'){const l=leadBy(id);if(!l||!visibleLead(state,actor,l))throw Error('Student unavailable.');const a=appBy(l.applicationId);return dialog('Student 360°',studentProfile(state,id,pages(state,actor))+ (a?`<div class="inline-actions">${me().accessRole==='Marketing Team'?(workflowActive(state)?`<button type="button" class="primary smallbtn" data-ops="assignApplication" data-id="${esc(l.applicationId)}">Assign Admissions</button>`:button('Hand to manager','handoff',l.id)):button(a?.visaId||leadActionLabel(a)==='View application'?'View application':'Proceed to application','proceed',l.id,'primary')}</div>`:''));}if(action==='createExternalAccount')return dialog('Create agent / student account',`<form data-form="createExternalAccount" data-sensitive="true" autocomplete="off"><label>Account type<select name="accountType"><option value="agent">Agent / referral</option><option value="student">Student</option></select></label><label>Name<input name="name" required maxlength="150"></label><label>Email<input type="email" name="email" required></label><label>Phone / WhatsApp<input name="phone" maxlength="40"></label>${isLeadership()?['Marketing Team','Admission Team'].map((role,i)=>choose(i?'Admission officer':'Application manager',['marketingId','admissionId'][i],'<option value="">Assign later</option>'+staffOptions('',state.staff.filter(u=>u.accessRole===role&&!u.frozen&&!u.loggedOut)))).join(''):''}<p>The account stays pending until Operations or the Owner approves portal access.</p><button class="primary">Create account</button></form>`);if(action==='taskFollowup'){const t=state.tasks.find(t=>t.id===id);if(!t)throw Error('This task is no longer available.');return dialog('Task follow-up',`<p><strong>${esc(t.text)}</strong></p><p>${esc(staffName(t.staffId))} · ${esc(t.day)} · ${t.done?'Completed':'Pending'}</p>${(t.followups||[]).map(n=>`<article><strong>${esc(staffName(n.actorId))}</strong> <small>${esc(new Date(n.at).toLocaleString())}</small><p style="white-space:pre-wrap">${esc(n.note)}</p></article>`).join('')||'<p>No follow-up notes yet.</p>'}<form data-form="followDailyTask" data-id="${t.id}"><label>Progress update or follow-up request<textarea name="note" required maxlength="2000"></textarea></label><button class="primary">Save follow-up</button></form>`);}if(action==='quarterlyCommission')return openQuarterlyCommission();if(action==='socialSetup')return openSocialSetup();if(action==='emailSetup')return openEmailSetup();if(action==='smtpStatus'){const r=await fetch('/api/gryn/smtp-status'),d=await r.json();if(!r.ok)throw Error(d.error);return dialog('Email notifications & delivery',`<p><strong>Automation: ${d.automationEnabled?'Enabled':'Disabled'}</strong></p><p>Last background check: ${d.backgroundCheck?.last_reminder_check?esc(new Date(d.backgroundCheck.last_reminder_check).toLocaleString()):'Waiting for first check'}</p><p>${d.configured?'Mailbox credentials are configured.':'Mailbox password is missing.'} ${esc(d.host)} · port ${esc(d.port)} · ${esc(d.from)}</p>${table(['Recipient','Status','Result'],d.recent.map(m=>[esc(m.recipient),esc(m.status),esc(m.error||m.sent_at&&new Date(m.sent_at).toLocaleString()||'Waiting')]))}${button('Queue test to business mailbox','smtpTest','','primary')}${button('Refresh results','smtpStatus')}`);}if(action==='smtpTest'){const r=await fetch('/api/gryn/smtp-test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}),d=await r.json();if(!r.ok)throw Error(d.error);toast('SMTP test queued. Refresh results after the send attempt.');return act('smtpStatus');}if(action==='securityStatus'){const r=await fetch('/api/gryn/security'),d=await r.json();if(!r.ok)throw Error(d.error);return dialog('Security & backups',`${table(['Backup time','Status'],d.backups.map(b=>[esc(new Date(b.created).toLocaleString()),esc(b.status)]))}${button('Create and verify backup now','securityBackup','','primary')}<h3>Recent security events</h3>${table(['Time','Event','Account'],d.events.slice(0,30).map(e=>[esc(new Date(e.at).toLocaleString()),esc(e.event),esc(staffName(e.actor))]))}`);}if(action==='securityBackup'){toast('Creating and verifying a private backup…');const r=await fetch('/api/gryn/security-backup',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}),d=await r.json();if(!r.ok)throw Error(d.error);toast('Local backup verified, including '+d.verification.files+' document(s). Remote delivery: '+(d.backup.remote?.status||'not-connected')+'.');return act('securityStatus');}if(action==='passwordReset'){await flush();if(syncFailed)throw Error('Resolve unsaved changes first.');const r=await fetch('/api/gryn/password-reset'),d=await r.json();if(!r.ok)throw Error(d.error);return dialog('Reset account password',`<form id="resetAccountPassword"><label>Account<select name="email" required><option value="">Choose account by email</option>${d.accounts.map(a=>`<option value="${esc(a.email)}">${esc(a.email)} · ${esc(a.name)} · ${esc(a.role)} · ${esc(a.portal)}</option>`).join('')}</select></label><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>Confirm new password<input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><p>This signs the account out of its existing sessions. Share the new password privately. Suspended accounts remain suspended until restored separately.</p><p id="resetPasswordError" role="alert"></p><button class="primary">Reset password & sign out sessions</button>${button('Cancel','close')}</form>`);}if(['requestVisaApproval','approveVisaSubmission','declineVisaSubmission','visaFollowup'].includes(action)){if(route!=='visa')throw Error('Open the Visa menu first.');if($('#dialogbody form')?.dataset.unsaved)throw Error('Save changes before requesting an update or deciding approval.');await flush();if(syncFailed)throw Error('Resolve unsaved changes first.');const r=await fetch('/api/gryn/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,visaId:id,...(action==='visaFollowup'?{note:prompt('What visa update do you need?')||''}:{})})}),data=await r.json();if(!r.ok)throw Error(data.error);state=data.state;baseline=structuredClone(state);revision=data.version;formNav.reset();render();visaDialog(id);return toast(action==='visaFollowup'?'Visa update requested.':'Visa approval updated.');}if(action==='deleteStudent'){if(!isLeadership())throw Error('Admin access required.');const l=leadBy(id);return dialog('Delete complete student record',`<p>Delete <strong>${esc(l.name)}</strong> and all linked applications, visa records, receipt records and case conversations from the active CRM? Admins can restore it from All users. Posted accounting entries remain in the ledger for audit.</p><label>Type the student’s full name to confirm<input id="deleteStudentName" autocomplete="off"></label>${button('Confirm delete student','confirmDeleteStudent',id,'danger')}`);}if(action==='confirmDeleteStudent'||action==='restoreStudent'){if(!isLeadership())throw Error('Admin access required.');if(action==='restoreStudent'&&!confirm('Restore this student and all archived case records?'))return;await flush();if(syncFailed)throw Error('Save pending changes first.');const r=await fetch('/api/gryn/student-records',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:action==='restoreStudent'?'restoreStudent':'deleteStudent',leadId:id,id,confirmName:$('#deleteStudentName')?.value,version:revision})}),data=await r.json();if(!r.ok)throw Error(data.error);state=data.state;baseline=structuredClone(state);revision=data.version;$('#dialog').close();formNav.reset();render();return toast(action==='restoreStudent'?'Student restored.':'Student moved to deleted records.');}if(action==='marketingLink')return dialog('Share your lead enquiry form',marketingLinkPanel());if(action==='copyMarketingLink'){const input=$('#marketingUrl');try{await navigator.clipboard.writeText(input.value);toast('Marketing link copied.');}catch{input.focus();input.select();toast('Select and copy the link shown.');}return;}if(action==='importLegacy'){return dialog('Import existing records',`<p>Choose a JSON export from either previous portal. Cases are merged without replacing shared records. Legacy details are retained; documents must be uploaded again. Finance and chat history remain in the original export and are not posted into the shared registers.</p><input type="file" id="legacyFile" accept="application/json"><button class="primary" id="doImport">Import cases</button>`),$('#doImport').onclick=async()=>{try{const file=$('#legacyFile').files[0];const local=file?JSON.parse(await file.text()):JSON.parse(localStorage.getItem(KEY)||'null');if(!local)throw Error('Choose an export first.');await flush();if(syncFailed)throw Error('Resolve unsaved changes first.');const r=await fetch('/api/gryn/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:revision,source:local.apps?'staff':'admin',state:local})});const result=await r.json();if(!r.ok)throw Error(result.error);location.reload();}catch(err){toast(err.message);}};}if(action==='close')return formNav.discardClose();if(action==='resumeSession'&&!me().frozen&&!me().loggedOut){sessionVersion=me().sessionVersion||0;return render()}if(blocked())throw Error('Your session is restricted.');if(action==='manageStudentApplications')return manageStudentApplications(id);if(action==='studentApplications')return studentApplications(id);if(action==='addStudentApplication')return extraApplicationDialog(id);if(action==='newApplication')return dialog('Add application',`<form data-form="chooseStudent"><label>Existing student<select name="leadId" required><option value="">Choose student</option>${scoped(state,actor).map(l=>`<option value="${esc(l.id)}">${esc(l.name)} · ${esc(l.email)}</option>`).join('')}</select></label><button class="primary">Continue with this student</button></form><div class="inline-actions">${button('New student & application','newStudentApplication','','secondary')}</div>`);if(action==='newStudentApplication'||action==='newDirectVisa')return dialog(action==='newDirectVisa'?'Apply for visa':'Add application',leadFields()+ (action==='newDirectVisa'?choose('Visa type','visaType',selectOptions(['Study visa','Visit visa','Tourism visa'])):''),action==='newDirectVisa'?'directVisa':'directApplication');if(action==='newLead')return leadDialog();if(action==='lead')return leadDialog(id);if(action==='proceed'){const l=leadBy(id);if(canEdit(state,actor,'leads',l)&&me().accessRole!=='Marketing Team'){const a=submitLead(state,actor,id);persist();go('applications');return appDialog(a.id)}return appDialog(l.applicationId)}if(action==='app')return appDialog(id);if(action==='visa'){go('visa');return visaDialog(id);}if(action==='visaPayment'){const p=visaPayment(state,actor,id);persist();$('#dialog').close();go('payments');return paymentDialog(p.id)}if(action==='followup'){const a=appBy(id);requireEdit(state,actor,'applications',leadOf(a));a.lastFollowUpAt=new Date().toISOString();a.lastWorkedAt=a.lastFollowUpAt;leadOf(a).attendedAt=a.lastWorkedAt;audit(state,actor,'Recorded application follow-up',id);persist();render();return toast('Follow-up recorded. Five-day reminder reset.');}if(action==='handoff'){const l=leadBy(id);requireEdit(state,actor,'leads',l);return dialog('Hand lead to Relationship Manager',choose('Relationship Manager','managerId',staffOptions(l.relationshipId,state.staff.filter(u=>u.accessRole==='Relationship Management'))),'handoff',id)}if(action==='newPayment'){if(!canEdit(state,actor,'payments'))throw Error('Payment record creation is not available.');return dialog('Create payment register entry',`<div class="formgrid">${choose('Application','appId',state.applications.filter(a=>(!id||a.leadId===id)&&visibleLead(state,actor,leadOf(a))).map(a=>`<option value="${a.id}">${esc(leadOf(a).name)} · ${esc(a.school||leadOf(a).school)} · ${esc(a.course||leadOf(a).course)}</option>`).join(''))}${choose('Origin','origin',selectOptions(['application','visa']))}</div>`,'newPayment')}if(action==='payment'){sub='register';go('payments');return paymentDialog(id);}if(action==='goFinance'){go('payments');return;}if(action==='newVoucher'){return voucherDialog()}if(action==='approveVoucher'){approveVoucher(state,actor,id);persist();render();return toast('Approval stage updated. No money moved.');}if(action==='postVoucher'){postVoucher(state,actor,id);persist();render();return toast('Authorised disbursement recorded in the ledger.');}if(action==='newPayroll'){mustFinance();return payrollDialog()}if(action==='newInvoice'){mustFinance();if(isHR())throw Error('HR manages staff finance only.');return invoiceDialog()}if(action==='settleInvoice'){settleInvoice(state,actor,id);persist();render();return toast('Invoice receipt recorded without duplicate revenue.');}if(action==='newBudget'){mustFinance();return budgetDialog()}if(action==='menuLimits'){const target=who(state,id);if(!isLeadership()||!target)throw Error('Leadership required.');return dialog('Menu access · '+target.name,'<p>Select the menus this staff member may open. Record scope and approval permissions still apply.</p><div class="checkgroup">'+NAV.filter(([k])=>!['dashboard','profile','tasks'].includes(k)).map(([k,t])=>`<label><input type="checkbox" name="allowedMenus" value="${k}" ${pages(state,target.id).includes(k)?'checked':''}>${t}</label>`).join('')+'</div>','menuLimits',id)}if(action==='newStaff')return staffDialog();if(action==='staffProfile')return staffDialog(id);if(action==='freeze'||action==='session'){const u=who(state,id);if(!u||!mayControl(u))throw Error('This role cannot control that staff account.');return dialog(action==='freeze'?(u.frozen?'Restore work access?':'Freeze work access?'):(u.loggedOut?'Restore access?':'End session?'),`<p class="sectionnote">${esc(u.name)} · ${esc(u.accessRole)}. This changes the shared account. Frozen or ended sessions lose access on their next request.</p><div class="inline-actions">${button('Confirm','control-'+action,id,'primary')}</div>`)}if(action==='control-freeze'||action==='control-session'){const u=who(state,id);if(!u||!mayControl(u))throw Error('Not authorised for this profile.');if(action==='control-freeze')u.frozen=!u.frozen;else{u.loggedOut=!u.loggedOut;u.sessionVersion=(u.sessionVersion||0)+1;}audit(state,actor,action==='control-freeze'?(u.frozen?'Froze staff work':'Restored staff work'):(u.loggedOut?'Ended staff session':'Restored staff session'),id);persist();$('#dialog').close();render();return;}if(action==='newQuery'||action==='newAppraisal'){if(!['Owner','Operations','Management'].includes(me().accessRole))throw Error('Staff management role required.');return queryDialog(action==='newQuery'?'query':'appraisal')}if(action==='announcement')return announcementDialog();if(action==='ackNotice'){const n=state.notices.find(n=>n.id===id);if(n?.recipientIds.includes(actor)&&!n.acknowledgedBy.includes(actor))n.acknowledgedBy.push(actor);audit(state,actor,'Acknowledged mandatory message',id);persist();return render()}if(action==='readMessages'){state.messages.filter(m=>m.staffId===actor).forEach(m=>m.readAt=new Date().toISOString());persist();alerts();return toast('Messages marked read.');}if(action==='reportExport'){const r=buildReport(state,actor,reportCfg);if(id==='pdf')return exportChartPDF(r);return exportReport(id,r.title,r.headers,r.rows)}if(action==='financeExport'){return exportReport(id,isHR()?'Staff costs':'Financial report',['Period','Metric','Currency','Amount'],financeRows())}if(action==='reviewCase'){const a=appBy(id);if(!a||!visibleLead(state,actor,leadOf(a)))throw Error('Case unavailable');return dialog('Compliance decision · '+leadOf(a).name,button('Preview student documents','previewCaseDoc',id)+workflowPanel(state,actor,a));}if(action==='previewCaseDoc'){const a=appBy(id);if(!a||!visibleLead(state,actor,leadOf(a)))throw Error('Case unavailable');const docs=[...new Map([...(leadOf(a).caseDocuments||[]),...(a.documents||[])].map(d=>[d.id,d])).values()];dialog('Document review · '+leadOf(a).name,docs.map(d=>`<details data-case-preview><summary>${esc(d.category||'Document')} · ${esc(d.name)}</summary><div data-preview-body></div>${button('Download original','doc',d.id)}</details>`).join('')+button('Open compliance decision','reviewCase',id));document.querySelectorAll('[data-case-preview]').forEach((box,i)=>{box.ontoggle=async()=>{const host=box.querySelector('[data-preview-body]');if(!box.open||host.childNodes.length)return;host.textContent='Loading preview…';try{const d=docs[i],blob=await fileStore('get',d.id);if(!box.isConnected)return;const type=blob.type.split(';')[0];if(['image/jpeg','image/png','application/pdf'].includes(type)){const el=document.createElement(type==='application/pdf'?'iframe':'img');const url=URL.createObjectURL(blob);el.src=url;el.title=d.name;el.style.cssText='width:100%;height:min(60vh,600px);object-fit:contain';host.replaceChildren(el);const observer=new MutationObserver(()=>{if(!el.isConnected){URL.revokeObjectURL(url);observer.disconnect();}});observer.observe(document.body,{subtree:true,childList:true});}else host.textContent='Download the original to review this format.';}catch(e){host.textContent=e.message;}};if(i===0)box.open=true;});return;}if(action==='doc'){const allowed=[...state.applications,...state.visas,...state.payments,...state.vouchers,...state.leads.map(l=>({documents:l.caseDocuments||[]}))].flatMap(x=>x.documents||[]).find(d=>d.id===id);if(!allowed)throw Error('Document not accessible.');const blob=await fileStore('get',id);if(!blob)throw Error('File no longer available in this browser.');return downloadBlob(blob,allowed.name)}if(action==='voucherExport'){const v=state.vouchers.find(v=>v.id===id);if(!v||isHR()&&v.category!=='Staff')throw Error('Voucher not accessible.');return exportReport('pdf','Payment voucher',['Field','Value'],Object.entries({Reference:v.id,Payee:v.payee||staffName(v.staffId),Description:v.description,Currency:v.currency,Amount:(v.amountMinor/100).toFixed(2),Date:v.date,Status:v.status,HR:staffName(v.hrApprovedBy),Owner:staffName(v.ownerApprovedBy)}))}if(action==='payslipExport'){const p=state.payslips.find(p=>p.id===id);return exportReport('pdf','Staff payslip',['Field','Value'],Object.entries({Staff:staffName(p.staffId),Month:p.month,Currency:p.currency,Gross:(p.gross/100).toFixed(2),Deductions:(p.deductions/100).toFixed(2),Net:(p.net/100).toFixed(2),Status:state.vouchers.find(v=>v.id===p.voucherId)?.status}))}if(action==='invoiceExport'){if(isHR())throw Error('HR cannot access service invoices.');const i=state.invoices.find(i=>i.id===id);return exportReport('pdf','Service invoice',['Field','Value'],Object.entries({Number:i.id,Customer:i.customer,Description:i.description,Amount:(i.amountMinor/100).toFixed(2),Currency:i.currency,Date:i.date,Status:i.status,Staff:staffName(i.staffId)}))}if(action==='workToggle')throw Error('Time is controlled by sign-in and sign-out.');if(false){const w=workRecord();if(w.runningSince){w.elapsed+=Date.now()-w.runningSince;w.runningSince=null;}else w.runningSince=Date.now();persist();return render()}if(action==='backup'){if(!isLeadership())throw Error('Only leadership can export the full backup.');return downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),'gryn-crm-backup.json')}if(action==='resolveIssue'){const issue=state.issues.find(i=>i.id===id);if(!issue||!isLeadership()&&issue.staffId!==actor&&who(state,issue.staffId)?.managerId!==actor)throw Error('Issue not assigned to this role.');issue.resolvedAt=new Date().toISOString();audit(state,actor,'Resolved issue',id);persist();render();return;}if(action==='newIssue'){return dialog('Log unresolved case',`<div class="formgrid">${field('Issue title','title','','text',true)}${area('Details','notes')}</div>`,'issue')}}
-async function submit(form,submitter){if(form.dataset.form==='submissionLink'){await flush();if(syncFailed)throw Error('Resolve pending changes first.');const result=await requestJSON('/api/gryn/action',{...Object.fromEntries(new FormData(form)),id:form.dataset.id,action:'submissionDirectorySave'});state=result.state;baseline=structuredClone(state);revision=result.version;$('#dialog').close();render();return act('routeDirectory');}if(form.dataset.form==='createExternalAccount'){await flush();if(syncFailed)throw Error('Wait for pending changes to sync.');const data=Object.fromEntries(new FormData(form));const bytes=crypto.getRandomValues(new Uint8Array(32));const password='Gii#'+Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');await requestJSON('/api/gryn/register',{...data,password});$('#dialog').close();toast('Account created. Password setup email queued; Operations approval is required.');return;}if(['assignDailyTask','followDailyTask'].includes(form.dataset.form))return saveDailyTask({...Object.fromEntries(new FormData(form)),action:form.dataset.form,id:form.dataset.id});uploadFailures=[];uploadSaved=0;const d=Object.fromEntries(new FormData(form)),kind=form.dataset.form,id=form.dataset.id,before=structuredClone(state);if(kind==='visa'&&route!=='visa')throw Error('Submit visas from the Visa menu only.');if(submitter?.hasAttribute('data-submit-case')){if(kind==='app'&&appBy(id)?.visaId)throw Error('Use the linked Visa form to update this case.');d.status=kind==='visa'?'Visa Submitted':'Application submitted';}if(blocked())throw Error('Work access is restricted.');let keepDialog=false;try{if(kind==='chooseStudent'){extraApplicationDialog(d.leadId);return;}if(kind==='multiApplication'){await flush();if(syncFailed)throw Error('Resolve unsaved changes first.');const r=await fetch('/api/gryn/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...d,action:'addStudentApplication',leadId:id})}),result=await r.json();if(!r.ok)throw Error(result.error);const newApp=result.state.applications.find(a=>a.leadId===id&&!state.applications.some(old=>old.id===a.id));state=result.state;baseline=structuredClone(state);revision=result.version;$('#dialog').close();go('applications');appDialog(newApp.id);return;}if(kind==='directVisa'||kind==='directApplication'){await flush();if(syncFailed)throw Error('Resolve unsaved changes first.');const files=[];await storeDocs(Array.from(form.elements.files?.files||[]),files);
- if(uploadFailures.length)throw Error(uploadFailures.map(f=>f.name+': '+f.error).join(' · '));
- const result=await requestJSON('/api/gryn/action',{...d,files,action:'createCase',caseType:kind==='directVisa'?'visa':'application'});
- stagedFiles=[];formNav.saved(form);state=result.state;baseline=structuredClone(state);revision=result.version;const lead=state.leads.find(l=>!before.leads.some(old=>old.id===l.id));if(!lead)throw Error('Case created. Refresh the register to open it.');$('#dialog').close();go(kind==='directVisa'?'visa':'applications');return kind==='directVisa'?visaDialog(appBy(lead.applicationId).visaId):appDialog(lead.applicationId);}if(kind==='daily'){const tasks=d.tasks.split('\n').map(t=>t.trim()).filter(Boolean);if(!tasks.length)throw Error('Enter at least one task.');tasks.forEach(text=>state.tasks.push({id:makeId(),staffId:actor,day:taskDay(),text,done:false}));audit(state,actor,'Entered daily work plan');lastTaskReminder=Date.now();}else if(kind==='addTask'){if(!d.text.trim())throw Error('Enter a task');state.tasks.push({id:makeId(),staffId:actor,day:taskDay(),text:d.text.trim(),done:false});}else if(kind==='credibility'){const a=appBy(id);requireEdit(state,actor,'applications',leadOf(a));a.credibilityChecks={deposit:!!d.deposit,interview:!!d.interview,bank:!!d.bank,refusal:!!d.refusal,summary:(d.summary||'').slice(0,4000),by:actor,at:new Date().toISOString()};audit(state,actor,'Updated credibility interview summary',id);}else if(kind==='lead'){let l;if(id)l=updateLead(state,actor,id,d);else{l=createLead(state,actor,d);l.relationshipId=d.relationshipId||l.relationshipId;}for(const key of ["dateOfBirth","passportNumber","refusalHistory","dependentStatus","program"])if(d[key]!==undefined)l[key]=d[key];l.caseDocuments??=[];if(form.elements.files?.files.length)await storeDocs([...form.elements.files.files],l.caseDocuments);if(d.staffNotes!==undefined)l.staffNotes=d.staffNotes;if(!id&&!isLeadership()&&d.notes)l.notes=d.notes;}else if(kind==='app'){const a=appBy(id),l=leadOf(a);requireEdit(state,actor,'applications',l);if(d.status==='Application submitted'&&a.status!==d.status){if(matchingSubmission(state.applications,a,d)&&!window.confirm('Another active submission already exists for this student, course, school and intake. Confirm a separate application is intended.'))throw Error('Submission paused. Review the existing application.');
-if(!d.submissionRoute)throw Error('Choose the school or partner you submitted through.');
-const external=form.openedSubmissionRoute!==d.submissionRoute;
-if(external&&!window.confirm('Confirm that the school or partner has already received this application outside the CRM.'))return;
-a.submissionPlatform={...selectedRoute(state,d.school||l.school,d.submissionRoute),method:external?'external':'portal'};}a.refusalHistory=d.refusalHistory||'';a.refusalDetails=d.refusalDetails||'';a.refusalDeclaration=!!d.refusalDeclaration;if(d.status==='Application submitted'&&(!a.refusalDeclaration||!['Yes','No'].includes(a.refusalHistory)))throw Error('Record visa refusal history and tick the declaration before submitting.');const files=[...form.querySelector('input[type="file"]').files];const removed=a.documents.filter(doc=>d['remove-'+doc.id]);a.documents=a.documents.filter(doc=>!d['remove-'+doc.id]);if(removed.length)audit(state,actor,'Removed '+removed.length+' application document(s)',id);const previousCount=a.documents.length;await storeDocs(files,a.documents);a.documents.slice(previousCount).forEach((doc,i)=>doc.category=form.querySelector(`[name="upload-${i}"]`)?.value||'Other');for(const doc of a.documents.slice(0,previousCount))doc.category=d['existing-'+doc.id]||doc.category;a.program=d.program||'';a.topUpQualification=d.topUpQualification||'';a.incompleteDocumentsNote=d.incompleteDocumentsNote||'';a.englishRequired=d.englishRequired||'Not confirmed';a.manualRank=d.manualRank||'';a.manualNotes=d.manualNotes||'';if(me().accessRole==='Marketing Team')d.status=a.status;if(!a.visaId&&d.status==='Application submitted')validateSubmission(a);if(!a.visaId)appStatus(state,actor,id,d.status);for(const key of ['school','course','country','intake','intakeYear','passportNumber','dependentStatus','applicationNotes'])a[key]=d[key]||'';a.lastWorkedAt=new Date().toISOString();l.attendedAt=a.lastWorkedAt;audit(state,actor,'Saved Application details',id);}else if(kind==='visa'){const v=state.visas.find(v=>v.id===id);requireEdit(state,actor,'visa',leadBy(v.leadId));if(d.status==='Visa Submitted'&&v.status!==d.status)assertVisaSubmission(state,actor,v);await storeDocs([...form.querySelector('input[type="file"]').files],v.documents);for(const [i,doc] of v.documents.entries())doc.category=d['existing-'+doc.id]||form.querySelector(`[name="upload-${i-(v.documents.length-form.querySelector('input[type=file]').files.length)}"]`)?.value||doc.category;visaStatus(state,actor,id,d.status);for(const key of ['type','passport','travelDate','appointmentDate','reference','notes'])v[key]=d[key]||'';if(d.assigneeId){if(!['Owner','Operations','Relationship Management'].includes(me().accessRole))throw Error('Only leadership or Relationship Management assigns Visa tasks.');if(me().accessRole==='Relationship Management'&&d.assigneeId!==actor&&who(state,d.assigneeId)?.managerId!==actor)throw Error('Assign to a member of your team.');v.assigneeId=d.assigneeId;}}else if(kind==='handoff'){const l=leadBy(id);requireEdit(state,actor,'leads',l);if(who(state,d.managerId)?.accessRole!=='Relationship Management')throw Error('Select a Relationship Manager.');l.relationshipId=d.managerId;l.staffId=d.managerId;audit(state,actor,'Handed lead to Relationship Manager',id);}else if(kind==='newPayment'){const a=appBy(d.appId),l=leadOf(a);requireEdit(state,actor,'payments',l);if(d.origin==='visa'&&!a.visaId)throw Error('This Application has not reached Visa yet.');const p={id:makeId(),appId:a.id,origin:d.origin,amount:0,currency:'NGN',type:'Service charges',staffId:l.staffId,status:'Awaiting details',createdAt:new Date().toISOString()};state.payments.unshift(p);persist();render();paymentDialog(p.id);return;}else if(kind==='payment'){const payment=savePayment(state,actor,id,d);payment.documents??=[];const priorCount=payment.documents.length;await storeDocs([...form.querySelector('input[type="file"]').files],payment.documents);for(const [i,doc] of payment.documents.entries())doc.category=d['existing-'+doc.id]||(i>=priorCount?form.querySelector(`[name="upload-${i-priorCount}"]`)?.value||'Payment receipt':doc.category);}else if(kind==='voucher'){if(isHR())d.category='Staff';const v=createVoucher(state,actor,d);v.documents=[];await storeDocs([...form.elements.files.files],v.documents);}else if(kind==='payroll'){mustFinance();const gross=minor(d.gross),deductions=minor(d.deductions);if(!gross||deductions>=gross)throw Error('Gross pay must exceed deductions.');const staff=who(state,d.staffId);if(!staff)throw Error('Choose staff.');const net=gross-deductions,v=createVoucher(state,actor,{description:'Payroll '+d.month,payee:staff.name,category:'Staff',staffId:staff.id,amount:(net/100).toFixed(2),currency:d.currency,date:d.date});state.payslips.unshift({id:makeId(),staffId:staff.id,month:d.month,gross,deductions,net,currency:d.currency,notes:d.notes,voucherId:v.id});audit(state,actor,'Created staff payslip',v.id);}else if(kind==='invoice'){mustFinance();if(isHR())throw Error('HR has staff-finance access only.');createInvoice(state,actor,d);}else if(kind==='budget'){mustFinance();state.budgets.push({id:makeId(),...d,category:isHR()?'Staff':d.category,amountMinor:minor(d.amount)});audit(state,actor,'Created monthly budget');}else if(kind==='menuLimits'){const allowed=new FormData(form).getAll('allowedMenus');setMenuRestrictions(state,actor,id,NAV.map(([k])=>k).filter(k=>!allowed.includes(k)));who(state,id).grantedMenus=allowed;}else if(kind==='role'){setRole(state,actor,id,d.role);}else if(kind==='staff'){if(!['Owner','Operations','Management'].includes(me().accessRole))throw Error('Staff management access required.');let u=who(state,id);if(u&&!mayControl(u)&&u.id!==actor&&me().accessRole!=='Owner')throw Error('Cannot edit this staff profile.');if(!d.name.trim())throw Error('Name is required.');if(!u){u={id:makeId(),accessRole:'Admission Team',sessionVersion:0};state.staff.push(u);}for(const key of ['name','email','role','managerId','duties'])u[key]=d[key]||'';u.leadTarget=Number(d.leadTarget||0);u.appTarget=Number(d.appTarget||0);audit(state,actor,'Updated staff profile',u.id);}else if(kind==='query'||kind==='appraisal'){const target=who(state,d.staffId);if(!target||!mayControl(target))throw Error('This role cannot query or appraise that staff profile.');state[kind==='query'?'queries':'appraisals'].unshift({id:makeId(),...d,createdBy:actor,createdAt:new Date().toISOString()});audit(state,actor,kind==='query'?'Issued staff query':'Created staff appraisal',d.staffId);}else if(kind==='respondQuery'){const query=state.queries.find(q=>q.id===id&&q.staffId===actor);if(!query)throw Error('Query not assigned to you.');query.response=d.response;audit(state,actor,'Responded to staff query',id);}else if(kind==='chat'){const target=isLeadership()?d.staffId:(state.staff.find(u=>u.id===me().managerId&&!u.frozen)?.id||state.staff.find(u=>['Operations','Owner'].includes(u.accessRole)&&!u.frozen)?.id);if(!target)throw Error('No manager is available. Please contact Operations.');if(isLeadership()){if(!who(state,target))throw Error('Select recipient');state.messages.push({id:makeId(),staffId:target,from:actor,body:d.body,createdAt:new Date().toISOString()});}else{state.chats.push({id:makeId(),staffId:actor,from:actor,to:target,direction:'out',body:d.body,createdAt:new Date().toISOString()});}audit(state,actor,'Sent team feedback');}else if(kind==='announcement'){if(!isLeadership())throw Error('Leadership required');if(!d.body.trim())throw Error('Enter the announcement');const recipients=state.staff.filter(u=>u.id!==actor).map(u=>u.id);state.notices.unshift({id:makeId(),...d,from:actor,recipientIds:recipients,acknowledgedBy:[],mandatory:me().accessRole==='Owner',createdAt:new Date().toISOString()});audit(state,actor,'Published team announcement');}else if(kind==='issue'){state.issues.push({id:makeId(),staffId:actor,...d,createdAt:new Date().toISOString()});audit(state,actor,'Logged unresolved issue');}persist();stagedFiles=[];await flush();if(syncFailed)return toast('Changes are not saved yet. Resolve the sync error shown above.');$('#dialog').close();render();toast('Changes saved.');showUploadResults(uploadFailures,uploadSaved);}catch(err){for(const fileId of stagedFiles)try{await fileStore('delete',fileId)}catch{}stagedFiles=[];state=before;throw err}}
+let platformFilter = '';
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'submissionPlatformFilter') {
+    platformFilter = e.target.value;
+    refreshResults();
+  }
+});
+
+function docsList(documents) {
+  return documents.length
+    ? documents
+        .map(
+          (d) =>
+            `<div class="docrow"><span><strong>${esc(d.name)}</strong><small>${esc(d.category || 'Unclassified')} · ${Math.ceil(d.size / 1024)} KB ${d.converted ? '· Converted to PDF' : ''}</small></span>${button('Download', 'doc', d.id)}</div>`,
+        )
+        .join('')
+    : '<p class="hint">No documents saved yet.</p>';
+}
+function appDialog(id) {
+  const a = appBy(id);
+  if (!a || !visibleLead(state, actor, leadOf(a))) throw Error('Application not available');
+  const baseLead = leadOf(a),
+    l = {
+      ...baseLead,
+      ...Object.fromEntries(
+        ['school', 'course', 'country', 'intake', 'intakeYear'].filter((k) => a[k]).map((k) => [k, a[k]]),
+      ),
+    },
+    edit = canEdit(state, actor, 'applications', l);
+  let body =
+    button('Student 360°', 'student360', l.id, 'secondary') +
+    button('Coridr document review', 'coridrReview', a.id, 'secondary') +
+    `<section class="info"><strong>GII Bot · statement & interview preparation</strong><a href="/charlin.html?app=${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Open GII Bot for this application ↗</a></section>` +
+    (a.documentsInheritedFrom
+      ? '<p class="info">Documents were reused from the first application. Review them for this course and use Supporting documents below to add more. Your rating is specific to this application.</p>'
+      : '') +
+    leadDetails(l) +
+    `<div class="detailtop"><span>${badge(a.status === 'In review' && approvalCurrent(state, a) ? 'Ready for submission' : a.status)}</span><small>${esc(id.slice(0, 10))}</small></div>`;
+  if (a.visaId)
+    body += `<div class="status-lock"><span>Visa processing has started. Update status only in Visa.</span>${button('Open Visa record', 'visa', a.visaId)}</div>`;
+  else if (edit)
+    body += choose(
+      'Application status',
+      'status',
+      selectOptions(APP_STATUSES, a.status),
+      me().accessRole === 'Marketing Team',
+    );
+  if (edit)
+    body += `<div class="formgrid">${choose('Staff application rating', 'manualRank', '<option value="">Choose rating</option>' + selectOptions(['Green', 'Amber', 'Red'], a.manualRank))}${area('Assessment notes / corrections needed', 'manualNotes', a.manualNotes || '')}${choose('Program', 'program', '<option value="">Choose program</option>' + selectOptions(PROGRAMS, a.program))}${choose('Top-Up qualification route', 'topUpQualification', '<option value="">Choose route</option>' + selectOptions(['HND', 'Third-class BSc'], a.topUpQualification))}${area('Additional admission notes (optional)', 'incompleteDocumentsNote', a.incompleteDocumentsNote || '')}${choose('IELTS required for this institution / destination?', 'englishRequired', selectOptions(['Not confirmed', 'Yes', 'No'], a.englishRequired || 'Not confirmed'))}${ops.schoolField(a.school || l.school)}${field('Course', 'course', a.course || l.course)}${ops.countryField(a.country || l.country)}${ops.intakeFields({ ...l, ...a })}${field('Passport number', 'passportNumber', a.passportNumber || l.passportNumber || '')}${choose('Travelling with dependants', 'dependentStatus', '<option value="">Choose</option>' + selectOptions(['Yes', 'No'], a.dependentStatus || l.dependentStatus))}${area('Application details / next action', 'applicationNotes', a.applicationNotes || '')}${choose('Any previous visa refusals?', 'refusalHistory', '<option value="">Select Yes or No</option>' + selectOptions(['Yes', 'No'], a.refusalHistory || l.refusalHistory))}${area('Refusal details: country, date and reason', 'refusalDetails', a.refusalDetails || '')}<label class="field full"><span><input type="checkbox" name="refusalDeclaration" ${a.refusalDeclaration ? 'checked' : ''}> I confirm the visa refusal history has been asked, recorded and checked.</span></label></div><p class="info">Payment receipts must be uploaded from the Payment register. Selecting Deposit paid creates its Tuition deposit entry automatically.</p><div class="docbox"><label for="files">Supporting documents</label><input id="files" name="files" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx" multiple><p class="hint">JPG and PNG images automatically become PDFs. Up to 10 MB per file. You can select files in several batches. Review each file category below; files count towards the checklist before saving.</p><div id="bulkCategories"></div></div>`;
+  if (edit && !a.visaId && me().accessRole !== 'Marketing Team') body += handoffMarkup(state, l.school);
+  body += workflowPanel(state, actor, a);
+  body += '<div id="applicationChecklist">' + applicationChecklist(a) + '</div>';
+  body +=
+    addon.qualityBadge(a.id) +
+    (edit
+      ? a.documents
+          .map(
+            (d) =>
+              `<div class="application-document"><strong>${esc(d.name)}</strong><label>Category<select name="existing-${d.id}">${selectOptions(DOC_CATEGORIES, d.category || 'Other')}</select></label><label><input type="checkbox" name="remove-${esc(d.id)}"> Delete this document when saving</label>${button('Download', 'doc', d.id)}</div>`,
+          )
+          .join('')
+      : docsList(a.documents));
+  body += `<div class="inline-actions">${button('Record follow-up today', 'followup', a.id)}${state.payments.find((p) => p.appId === a.id && p.origin === 'application' && p.type === 'Tuition deposit') ? button('Open tuition deposit payment', 'payment', state.payments.find((p) => p.appId === a.id && p.origin === 'application' && p.type === 'Tuition deposit').id) : ''}${canEdit(state, actor, 'leads', l) ? button('Edit lead / assignment', 'lead', l.id) : ''}</div>`;
+  dialog('Application · ' + l.name, body, edit ? 'app' : '', id);
+  const form = document.querySelector('#dialogbody form[data-form="app"]');
+  if (form && form.elements.submissionRoute)
+    bindHandoff(form, state, async (event, route, missingUrl) => {
+      if (workflowActive(state) && l.admissionId !== actor)
+        throw Error('Only the assigned Admission Officer can submit.');
+      assertSubmissionRelease(state, a);
+      await flush();
+      if (syncFailed) throw Error('Resolve pending changes before recording work.');
+      const snapshot = structuredClone(baseline);
+      const result = await requestJSON('/api/gryn/action', {
+        action: 'submissionWork',
+        event,
+        routeId: route.id,
+        missingUrl,
+        id: a.id,
+      });
+      state = applyChanges(result.state, changesBetween(snapshot, state));
+      baseline = structuredClone(result.state);
+      revision = result.version;
+      if (missingUrl)
+        return directory(result.state).find(
+          (r) =>
+            r.kind === route.kind &&
+            r.url === missingUrl &&
+            r.school.trim().toLowerCase() === route.school.trim().toLowerCase(),
+        );
+    });
+  document.querySelector('#dialogbody').insertAdjacentHTML('beforeend', casePanel(l.id, a.id));
+}
+
+async function saveDailyTask(data) {
+  await flush();
+  if (syncFailed) throw Error('Pending changes must sync before this task can be saved.');
+  const result = await requestJSON('/api/gryn/action', data);
+  state = result.state;
+  baseline = structuredClone(state);
+  revision = result.version;
+  $('#dialog').close();
+  render();
+  toast(
+    data.action === 'assignDailyTask'
+      ? 'Task assigned. The team member has been notified.'
+      : 'Task follow-up saved.',
+  );
+}
+
+let uploadFailures = [],
+  uploadSaved = 0;
+async function storeDocs(files, target) {
+  const result = await uploadBatch(files, async (file, index) => {
+    const prepared = await prepareDocument(file),
+      id = makeId();
+    await fileStore('put', id, prepared.blob);
+    stagedFiles.push(id);
+    return {
+      id,
+      name: prepared.name,
+      size: prepared.blob.size,
+      converted: prepared.converted,
+      originalName: file.name,
+      category: document.querySelector('[name="upload-' + index + '"]')?.value || 'Other',
+    };
+  });
+  uploadFailures.push(...result.rejected);
+  uploadSaved += result.accepted.length;
+  target.push(...result.accepted);
+  return result.accepted;
+}
+
+function mustFinance() {
+  if (!['Owner', 'Operations', 'Management'].includes(me().accessRole))
+    throw Error('Organisation accounting access is restricted to finance roles.');
+}
+async function act(action, id) {
+  if (action === 'printReport') {
+    window.print();
+    return;
+  }
+  if (action === 'routeDirectory' || action === 'editRoute') {
+    if (!['Owner', 'Operations'].includes(me().accessRole) || !pages(state, actor).includes('admin'))
+      throw Error('Admin Management access required.');
+    if (action === 'routeDirectory') return dialog('Submission links', adminList(state));
+    return dialog(
+      'Submission link',
+      adminFields(directory(state).find((r) => r.id === id)),
+      'submissionLink',
+      id || '',
+    );
+  }
+  if (action === 'coridrSetup') return (await feature('coridr')).openCoridrSetup();
+  if (action === 'coridrReview') {
+    await flush();
+    if (syncFailed) throw Error('Save your application changes before opening Coridr.');
+    return (await feature('coridr')).openCoridrReview(id);
+  }
+  if (action === 'credibility') {
+    const a = appBy(id);
+    requireEdit(state, actor, 'applications', leadOf(a));
+    const checks = a.credibilityChecks || {};
+    return dialog(
+      'Credibility interview summary',
+      Object.entries({
+        deposit: 'Deposit payment confirmed',
+        interview: 'Pre-CAS interview completed',
+        bank: 'Bank statement reviewed and confirmed',
+        refusal: 'Visa refusal history confirmed',
+      })
+        .map(
+          ([key, label]) =>
+            `<label><input type="checkbox" name="${key}" ${checks[key] ? 'checked' : ''}> ${label}</label>`,
+        )
+        .join('') + area('Interview summary', 'summary', checks.summary || ''),
+      'credibility',
+      id,
+    );
+  }
+  if (action === 'student360') {
+    const l = leadBy(id);
+    if (!l || !visibleLead(state, actor, l)) throw Error('Student unavailable.');
+    const a = appBy(l.applicationId);
+    return dialog(
+      'Student 360°',
+      studentProfile(state, id, pages(state, actor)) +
+        (a
+          ? `<div class="inline-actions">${me().accessRole === 'Marketing Team' ? (workflowActive(state) ? `<button type="button" class="primary smallbtn" data-ops="assignApplication" data-id="${esc(l.applicationId)}">Assign Admissions</button>` : button('Hand to manager', 'handoff', l.id)) : button(a?.visaId || leadActionLabel(a) === 'View application' ? 'View application' : 'Proceed to application', 'proceed', l.id, 'primary')}</div>`
+          : ''),
+    );
+  }
+  if (action === 'createExternalAccount')
+    return dialog(
+      'Create agent / student account',
+      `<form data-form="createExternalAccount" data-sensitive="true" autocomplete="off"><label>Account type<select name="accountType"><option value="agent">Agent / referral</option><option value="student">Student</option></select></label><label>Name<input name="name" required maxlength="150"></label><label>Email<input type="email" name="email" required></label><label>Phone / WhatsApp<input name="phone" maxlength="40"></label>${
+        isLeadership()
+          ? ['Marketing Team', 'Admission Team']
+              .map((role, i) =>
+                choose(
+                  i ? 'Admission officer' : 'Application manager',
+                  ['marketingId', 'admissionId'][i],
+                  '<option value="">Assign later</option>' +
+                    staffOptions(
+                      '',
+                      state.staff.filter((u) => u.accessRole === role && !u.frozen && !u.loggedOut),
+                    ),
+                ),
+              )
+              .join('')
+          : ''
+      }<p>The account stays pending until Operations or the Owner approves portal access.</p><button class="primary">Create account</button></form>`,
+    );
+  if (action === 'taskFollowup') {
+    const t = state.tasks.find((t) => t.id === id);
+    if (!t) throw Error('This task is no longer available.');
+    return dialog(
+      'Task follow-up',
+      `<p><strong>${esc(t.text)}</strong></p><p>${esc(staffName(t.staffId))} · ${esc(t.day)} · ${t.done ? 'Completed' : 'Pending'}</p>${(t.followups || []).map((n) => `<article><strong>${esc(staffName(n.actorId))}</strong> <small>${esc(new Date(n.at).toLocaleString())}</small><p style="white-space:pre-wrap">${esc(n.note)}</p></article>`).join('') || '<p>No follow-up notes yet.</p>'}<form data-form="followDailyTask" data-id="${t.id}"><label>Progress update or follow-up request<textarea name="note" required maxlength="2000"></textarea></label><button class="primary">Save follow-up</button></form>`,
+    );
+  }
+  if (action === 'quarterlyCommission') return (await feature('quarterly')).openQuarterlyCommission();
+  if (action === 'socialSetup') return (await feature('socialSetup')).openSocialSetup();
+  if (action === 'emailSetup') return (await feature('emailSetup')).openEmailSetup();
+  if (action === 'smtpStatus') {
+    const r = await fetch('/api/gryn/smtp-status'),
+      d = await r.json();
+    if (!r.ok) throw Error(d.error);
+    return dialog(
+      'Email notifications & delivery',
+      `<p><strong>Automation: ${d.automationEnabled ? 'Enabled' : 'Disabled'}</strong></p><p>Last background check: ${d.backgroundCheck?.last_reminder_check ? esc(new Date(d.backgroundCheck.last_reminder_check).toLocaleString()) : 'Waiting for first check'}</p><p>${d.configured ? 'Mailbox credentials are configured.' : 'Mailbox password is missing.'} ${esc(d.host)} · port ${esc(d.port)} · ${esc(d.from)}</p>${table(
+        ['Recipient', 'Status', 'Result'],
+        d.recent.map((m) => [
+          esc(m.recipient),
+          esc(m.status),
+          esc(m.error || (m.sent_at && new Date(m.sent_at).toLocaleString()) || 'Waiting'),
+        ]),
+      )}${button('Queue test to business mailbox', 'smtpTest', '', 'primary')}${button('Refresh results', 'smtpStatus')}`,
+    );
+  }
+  if (action === 'smtpTest') {
+    const r = await fetch('/api/gryn/smtp-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      }),
+      d = await r.json();
+    if (!r.ok) throw Error(d.error);
+    toast('SMTP test queued. Refresh results after the send attempt.');
+    return act('smtpStatus');
+  }
+  if (action === 'securityStatus') {
+    const r = await fetch('/api/gryn/security'),
+      d = await r.json();
+    if (!r.ok) throw Error(d.error);
+    return dialog(
+      'Security & backups',
+      `${table(
+        ['Backup time', 'Status'],
+        d.backups.map((b) => [esc(new Date(b.created).toLocaleString()), esc(b.status)]),
+      )}${button('Create and verify backup now', 'securityBackup', '', 'primary')}<h3>Recent security events</h3>${table(
+        ['Time', 'Event', 'Account'],
+        d.events
+          .slice(0, 30)
+          .map((e) => [esc(new Date(e.at).toLocaleString()), esc(e.event), esc(staffName(e.actor))]),
+      )}`,
+    );
+  }
+  if (action === 'securityBackup') {
+    toast('Creating and verifying a private backup…');
+    const r = await fetch('/api/gryn/security-backup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      }),
+      d = await r.json();
+    if (!r.ok) throw Error(d.error);
+    toast(
+      'Local backup verified, including ' +
+        d.verification.files +
+        ' document(s). Remote delivery: ' +
+        (d.backup.remote?.status || 'not-connected') +
+        '.',
+    );
+    return act('securityStatus');
+  }
+  if (action === 'passwordReset') {
+    await flush();
+    if (syncFailed) throw Error('Resolve unsaved changes first.');
+    const r = await fetch('/api/gryn/password-reset'),
+      d = await r.json();
+    if (!r.ok) throw Error(d.error);
+    return dialog(
+      'Reset account password',
+      `<form id="resetAccountPassword"><label>Account<select name="email" required><option value="">Choose account by email</option>${d.accounts.map((a) => `<option value="${esc(a.email)}">${esc(a.email)} · ${esc(a.name)} · ${esc(a.role)} · ${esc(a.portal)}</option>`).join('')}</select></label><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>Confirm new password<input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><p>This signs the account out of its existing sessions. Share the new password privately. Suspended accounts remain suspended until restored separately.</p><p id="resetPasswordError" role="alert"></p><button class="primary">Reset password & sign out sessions</button>${button('Cancel', 'close')}</form>`,
+    );
+  }
+  if (['requestVisaApproval', 'approveVisaSubmission', 'declineVisaSubmission', 'visaFollowup'].includes(action)) {
+    if (route !== 'visa') throw Error('Open the Visa menu first.');
+    if ($('#dialogbody form')?.dataset.unsaved)
+      throw Error('Save changes before requesting an update or deciding approval.');
+    await flush();
+    if (syncFailed) throw Error('Resolve unsaved changes first.');
+    const r = await fetch('/api/gryn/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          visaId: id,
+          ...(action === 'visaFollowup' ? { note: prompt('What visa update do you need?') || '' } : {}),
+        }),
+      }),
+      data = await r.json();
+    if (!r.ok) throw Error(data.error);
+    state = data.state;
+    baseline = structuredClone(state);
+    revision = data.version;
+    formNav.reset();
+    render();
+    visaDialog(id);
+    return toast(action === 'visaFollowup' ? 'Visa update requested.' : 'Visa approval updated.');
+  }
+  if (action === 'deleteStudent') {
+    if (!isLeadership()) throw Error('Admin access required.');
+    const l = leadBy(id);
+    return dialog(
+      'Delete complete student record',
+      `<p>Delete <strong>${esc(l.name)}</strong> and all linked applications, visa records, receipt records and case conversations from the active CRM? Admins can restore it from All users. Posted accounting entries remain in the ledger for audit.</p><label>Type the student’s full name to confirm<input id="deleteStudentName" autocomplete="off"></label>${button('Confirm delete student', 'confirmDeleteStudent', id, 'danger')}`,
+    );
+  }
+  if (action === 'confirmDeleteStudent' || action === 'restoreStudent') {
+    if (!isLeadership()) throw Error('Admin access required.');
+    if (action === 'restoreStudent' && !confirm('Restore this student and all archived case records?')) return;
+    await flush();
+    if (syncFailed) throw Error('Save pending changes first.');
+    const r = await fetch('/api/gryn/student-records', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: action === 'restoreStudent' ? 'restoreStudent' : 'deleteStudent',
+          leadId: id,
+          id,
+          confirmName: $('#deleteStudentName')?.value,
+          version: revision,
+        }),
+      }),
+      data = await r.json();
+    if (!r.ok) throw Error(data.error);
+    state = data.state;
+    baseline = structuredClone(state);
+    revision = data.version;
+    $('#dialog').close();
+    formNav.reset();
+    render();
+    return toast(action === 'restoreStudent' ? 'Student restored.' : 'Student moved to deleted records.');
+  }
+  if (action === 'marketingLink') return dialog('Share your lead enquiry form', marketingLinkPanel());
+  if (action === 'copyMarketingLink') {
+    const input = $('#marketingUrl');
+    try {
+      await navigator.clipboard.writeText(input.value);
+      toast('Marketing link copied.');
+    } catch {
+      input.focus();
+      input.select();
+      toast('Select and copy the link shown.');
+    }
+    return;
+  }
+  if (action === 'importLegacy') {
+    return (
+      dialog(
+        'Import existing records',
+        `<p>Choose a JSON export from either previous portal. Cases are merged without replacing shared records. Legacy details are retained; documents must be uploaded again. Finance and chat history remain in the original export and are not posted into the shared registers.</p><input type="file" id="legacyFile" accept="application/json"><button class="primary" id="doImport">Import cases</button>`,
+      ),
+      ($('#doImport').onclick = async () => {
+        try {
+          const file = $('#legacyFile').files[0];
+          const local = file ? JSON.parse(await file.text()) : null;
+          if (!local) throw Error('Choose an export first.');
+          await flush();
+          if (syncFailed) throw Error('Resolve unsaved changes first.');
+          const r = await fetch('/api/gryn/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ version: revision, source: local.apps ? 'staff' : 'admin', state: local }),
+          });
+          const result = await r.json();
+          if (!r.ok) throw Error(result.error);
+          location.reload();
+        } catch (err) {
+          toast(err.message);
+        }
+      })
+    );
+  }
+  if (action === 'close') return formNav.discardClose();
+  if (action === 'resumeSession' && !me().frozen && !me().loggedOut) {
+    sessionVersion = me().sessionVersion || 0;
+    return render();
+  }
+  if (blocked()) throw Error('Your session is restricted.');
+  if (action === 'manageStudentApplications') return manageStudentApplications(id);
+  if (action === 'studentApplications') return studentApplications(id);
+  if (action === 'addStudentApplication') return extraApplicationDialog(id);
+  if (action === 'newApplication')
+    return dialog(
+      'Add application',
+      `<form data-form="chooseStudent"><label>Existing student<select name="leadId" required><option value="">Choose student</option>${scoped(
+        state,
+        actor,
+      )
+        .map((l) => `<option value="${esc(l.id)}">${esc(l.name)} · ${esc(l.email)}</option>`)
+        .join(
+          '',
+        )}</select></label><button class="primary">Continue with this student</button></form><div class="inline-actions">${button('New student & application', 'newStudentApplication', '', 'secondary')}</div>`,
+    );
+  if (action === 'newStudentApplication' || action === 'newDirectVisa')
+    return dialog(
+      action === 'newDirectVisa' ? 'Apply for visa' : 'Add application',
+      leadFields() +
+        (action === 'newDirectVisa'
+          ? choose('Visa type', 'visaType', selectOptions(['Study visa', 'Visit visa', 'Tourism visa']))
+          : ''),
+      action === 'newDirectVisa' ? 'directVisa' : 'directApplication',
+    );
+  if (action === 'newLead') return leadDialog();
+  if (action === 'lead') return leadDialog(id);
+  if (action === 'proceed') {
+    const l = leadBy(id);
+    if (canEdit(state, actor, 'leads', l) && me().accessRole !== 'Marketing Team') {
+      const a = submitLead(state, actor, id);
+      persist();
+      go('applications');
+      return appDialog(a.id);
+    }
+    return appDialog(l.applicationId);
+  }
+  if (action === 'app') return appDialog(id);
+  if (action === 'visa') {
+    go('visa');
+    return visaDialog(id);
+  }
+  if (action === 'visaPayment') {
+    const p = visaPayment(state, actor, id);
+    persist();
+    $('#dialog').close();
+    go('payments');
+    return paymentDialog(p.id);
+  }
+  if (action === 'followup') {
+    const a = appBy(id);
+    requireEdit(state, actor, 'applications', leadOf(a));
+    a.lastFollowUpAt = new Date().toISOString();
+    a.lastWorkedAt = a.lastFollowUpAt;
+    leadOf(a).attendedAt = a.lastWorkedAt;
+    audit(state, actor, 'Recorded application follow-up', id);
+    persist();
+    render();
+    return toast('Follow-up recorded. Five-day reminder reset.');
+  }
+  if (action === 'handoff') {
+    const l = leadBy(id);
+    requireEdit(state, actor, 'leads', l);
+    return dialog(
+      'Hand lead to Relationship Manager',
+      choose(
+        'Relationship Manager',
+        'managerId',
+        staffOptions(
+          l.relationshipId,
+          state.staff.filter((u) => u.accessRole === 'Relationship Management'),
+        ),
+      ),
+      'handoff',
+      id,
+    );
+  }
+  if (action === 'newPayment') {
+    if (!canEdit(state, actor, 'payments')) throw Error('Payment record creation is not available.');
+    return dialog(
+      'Create payment register entry',
+      `<div class="formgrid">${choose(
+        'Application',
+        'appId',
+        state.applications
+          .filter((a) => (!id || a.leadId === id) && visibleLead(state, actor, leadOf(a)))
+          .map(
+            (a) =>
+              `<option value="${a.id}">${esc(leadOf(a).name)} · ${esc(a.school || leadOf(a).school)} · ${esc(a.course || leadOf(a).course)}</option>`,
+          )
+          .join(''),
+      )}${choose('Origin', 'origin', selectOptions(['application', 'visa']))}</div>`,
+      'newPayment',
+    );
+  }
+  if (action === 'payment') {
+    sub = 'register';
+    go('payments');
+    return paymentDialog(id);
+  }
+  if (action === 'goFinance') {
+    go('payments');
+    return;
+  }
+  if (action === 'newVoucher') {
+    return voucherDialog();
+  }
+  if (action === 'approveVoucher') {
+    approveVoucher(state, actor, id);
+    persist();
+    render();
+    return toast('Approval stage updated. No money moved.');
+  }
+  if (action === 'postVoucher') {
+    postVoucher(state, actor, id);
+    persist();
+    render();
+    return toast('Authorised disbursement recorded in the ledger.');
+  }
+  if (action === 'newPayroll') {
+    mustFinance();
+    return payrollDialog();
+  }
+  if (action === 'newInvoice') {
+    mustFinance();
+    if (isHR()) throw Error('HR manages staff finance only.');
+    return invoiceDialog();
+  }
+  if (action === 'settleInvoice') {
+    settleInvoice(state, actor, id);
+    persist();
+    render();
+    return toast('Invoice receipt recorded without duplicate revenue.');
+  }
+  if (action === 'newBudget') {
+    mustFinance();
+    return budgetDialog();
+  }
+  if (action === 'menuLimits') {
+    const target = who(state, id);
+    if (!isLeadership() || !target) throw Error('Leadership required.');
+    return dialog(
+      'Menu access · ' + target.name,
+      '<p>Select the menus this staff member may open. Record scope and approval permissions still apply.</p><div class="checkgroup">' +
+        NAV.filter(([k]) => !['dashboard', 'profile', 'tasks'].includes(k))
+          .map(
+            ([k, t]) =>
+              `<label><input type="checkbox" name="allowedMenus" value="${k}" ${pages(state, target.id).includes(k) ? 'checked' : ''}>${t}</label>`,
+          )
+          .join('') +
+        '</div>',
+      'menuLimits',
+      id,
+    );
+  }
+  if (action === 'newStaff') return staffDialog();
+  if (action === 'staffProfile') return staffDialog(id);
+  if (action === 'freeze' || action === 'session') {
+    const u = who(state, id);
+    if (!u || !mayControl(u)) throw Error('This role cannot control that staff account.');
+    return dialog(
+      action === 'freeze'
+        ? u.frozen
+          ? 'Restore work access?'
+          : 'Freeze work access?'
+        : u.loggedOut
+          ? 'Restore access?'
+          : 'End session?',
+      `<p class="sectionnote">${esc(u.name)} · ${esc(u.accessRole)}. This changes the shared account. Frozen or ended sessions lose access on their next request.</p><div class="inline-actions">${button('Confirm', 'control-' + action, id, 'primary')}</div>`,
+    );
+  }
+  if (action === 'control-freeze' || action === 'control-session') {
+    const u = who(state, id);
+    if (!u || !mayControl(u)) throw Error('Not authorised for this profile.');
+    if (action === 'control-freeze') u.frozen = !u.frozen;
+    else {
+      u.loggedOut = !u.loggedOut;
+      u.sessionVersion = (u.sessionVersion || 0) + 1;
+    }
+    audit(
+      state,
+      actor,
+      action === 'control-freeze'
+        ? u.frozen
+          ? 'Froze staff work'
+          : 'Restored staff work'
+        : u.loggedOut
+          ? 'Ended staff session'
+          : 'Restored staff session',
+      id,
+    );
+    persist();
+    $('#dialog').close();
+    render();
+    return;
+  }
+  if (action === 'newQuery' || action === 'newAppraisal') {
+    if (!['Owner', 'Operations', 'Management'].includes(me().accessRole))
+      throw Error('Staff management role required.');
+    return queryDialog(action === 'newQuery' ? 'query' : 'appraisal');
+  }
+  if (action === 'announcement') return announcementDialog();
+  if (action === 'ackNotice') {
+    const n = state.notices.find((n) => n.id === id);
+    if (n?.recipientIds.includes(actor) && !n.acknowledgedBy.includes(actor)) n.acknowledgedBy.push(actor);
+    audit(state, actor, 'Acknowledged mandatory message', id);
+    persist();
+    return render();
+  }
+  if (action === 'readMessages') {
+    state.messages.filter((m) => m.staffId === actor).forEach((m) => (m.readAt = new Date().toISOString()));
+    persist();
+    alerts();
+    return toast('Messages marked read.');
+  }
+  if (action === 'reportExport') {
+    const r = buildReport(state, actor, reportCfg);
+    if (id === 'pdf') return exportChartPDF(r);
+    return exportReport(id, r.title, r.headers, r.rows);
+  }
+  if (action === 'financeExport') {
+    return exportReport(
+      id,
+      isHR() ? 'Staff costs' : 'Financial report',
+      ['Period', 'Metric', 'Currency', 'Amount'],
+      financeRows(),
+    );
+  }
+  if (action === 'reviewCase') {
+    const a = appBy(id);
+    if (!a || !visibleLead(state, actor, leadOf(a))) throw Error('Case unavailable');
+    return dialog(
+      'Compliance decision · ' + leadOf(a).name,
+      button('Preview student documents', 'previewCaseDoc', id) + workflowPanel(state, actor, a),
+    );
+  }
+  if (action === 'previewCaseDoc') {
+    const a = appBy(id);
+    if (!a || !visibleLead(state, actor, leadOf(a))) throw Error('Case unavailable');
+    const docs = [
+      ...new Map([...(leadOf(a).caseDocuments || []), ...(a.documents || [])].map((d) => [d.id, d])).values(),
+    ];
+    dialog(
+      'Document review · ' + leadOf(a).name,
+      docs
+        .map(
+          (d) =>
+            `<details data-case-preview><summary>${esc(d.category || 'Document')} · ${esc(d.name)}</summary><div data-preview-body></div>${button('Download original', 'doc', d.id)}</details>`,
+        )
+        .join('') + button('Open compliance decision', 'reviewCase', id),
+    );
+    document.querySelectorAll('[data-case-preview]').forEach((box, i) => {
+      box.ontoggle = async () => {
+        const host = box.querySelector('[data-preview-body]');
+        if (!box.open || host.childNodes.length) return;
+        host.textContent = 'Loading preview…';
+        try {
+          const d = docs[i],
+            blob = await fileStore('get', d.id);
+          if (!box.isConnected) return;
+          const type = blob.type.split(';')[0];
+          if (['image/jpeg', 'image/png', 'application/pdf'].includes(type)) {
+            const el = document.createElement(type === 'application/pdf' ? 'iframe' : 'img');
+            const url = URL.createObjectURL(blob);
+            el.src = url;
+            el.title = d.name;
+            el.style.cssText = 'width:100%;height:min(60vh,600px);object-fit:contain';
+            host.replaceChildren(el);
+            const observer = new MutationObserver(() => {
+              if (!el.isConnected) {
+                URL.revokeObjectURL(url);
+                observer.disconnect();
+              }
+            });
+            observer.observe(document.body, { subtree: true, childList: true });
+          } else host.textContent = 'Download the original to review this format.';
+        } catch (e) {
+          host.textContent = e.message;
+        }
+      };
+      if (i === 0) box.open = true;
+    });
+    return;
+  }
+  if (action === 'doc') {
+    const allowed = [
+      ...state.applications,
+      ...state.visas,
+      ...state.payments,
+      ...state.vouchers,
+      ...state.leads.map((l) => ({ documents: l.caseDocuments || [] })),
+    ]
+      .flatMap((x) => x.documents || [])
+      .find((d) => d.id === id);
+    if (!allowed) throw Error('Document not accessible.');
+    const blob = await fileStore('get', id);
+    if (!blob) throw Error('File no longer available in this browser.');
+    return downloadBlob(blob, allowed.name);
+  }
+  if (action === 'voucherExport') {
+    const v = state.vouchers.find((v) => v.id === id);
+    if (!v || (isHR() && v.category !== 'Staff')) throw Error('Voucher not accessible.');
+    return exportReport(
+      'pdf',
+      'Payment voucher',
+      ['Field', 'Value'],
+      Object.entries({
+        Reference: v.id,
+        Payee: v.payee || staffName(v.staffId),
+        Description: v.description,
+        Currency: v.currency,
+        Amount: (v.amountMinor / 100).toFixed(2),
+        Date: v.date,
+        Status: v.status,
+        HR: staffName(v.hrApprovedBy),
+        Owner: staffName(v.ownerApprovedBy),
+      }),
+    );
+  }
+  if (action === 'payslipExport') {
+    const p = state.payslips.find((p) => p.id === id);
+    return exportReport(
+      'pdf',
+      'Staff payslip',
+      ['Field', 'Value'],
+      Object.entries({
+        Staff: staffName(p.staffId),
+        Month: p.month,
+        Currency: p.currency,
+        Gross: (p.gross / 100).toFixed(2),
+        Deductions: (p.deductions / 100).toFixed(2),
+        Net: (p.net / 100).toFixed(2),
+        Status: state.vouchers.find((v) => v.id === p.voucherId)?.status,
+      }),
+    );
+  }
+  if (action === 'invoiceExport') {
+    if (isHR()) throw Error('HR cannot access service invoices.');
+    const i = state.invoices.find((i) => i.id === id);
+    return exportReport(
+      'pdf',
+      'Service invoice',
+      ['Field', 'Value'],
+      Object.entries({
+        Number: i.id,
+        Customer: i.customer,
+        Description: i.description,
+        Amount: (i.amountMinor / 100).toFixed(2),
+        Currency: i.currency,
+        Date: i.date,
+        Status: i.status,
+        Staff: staffName(i.staffId),
+      }),
+    );
+  }
+  if (action === 'workToggle') throw Error('Time is controlled by sign-in and sign-out.');
+  if (false) {
+    const w = workRecord();
+    if (w.runningSince) {
+      w.elapsed += Date.now() - w.runningSince;
+      w.runningSince = null;
+    } else w.runningSince = Date.now();
+    persist();
+    return render();
+  }
+  if (action === 'backup') {
+    if (!isLeadership()) throw Error('Only leadership can export the full backup.');
+    return downloadBlob(
+      new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }),
+      'gryn-crm-backup.json',
+    );
+  }
+  if (action === 'resolveIssue') {
+    const issue = state.issues.find((i) => i.id === id);
+    if (!issue || (!isLeadership() && issue.staffId !== actor && who(state, issue.staffId)?.managerId !== actor))
+      throw Error('Issue not assigned to this role.');
+    issue.resolvedAt = new Date().toISOString();
+    audit(state, actor, 'Resolved issue', id);
+    persist();
+    render();
+    return;
+  }
+  if (action === 'newIssue') {
+    return dialog(
+      'Log unresolved case',
+      `<div class="formgrid">${field('Issue title', 'title', '', 'text', true)}${area('Details', 'notes')}</div>`,
+      'issue',
+    );
+  }
+}
+async function submit(form, submitter) {
+  if (form.dataset.form === 'submissionLink') {
+    await flush();
+    if (syncFailed) throw Error('Resolve pending changes first.');
+    const result = await requestJSON('/api/gryn/action', {
+      ...Object.fromEntries(new FormData(form)),
+      id: form.dataset.id,
+      action: 'submissionDirectorySave',
+    });
+    state = result.state;
+    baseline = structuredClone(state);
+    revision = result.version;
+    $('#dialog').close();
+    render();
+    return act('routeDirectory');
+  }
+  if (form.dataset.form === 'createExternalAccount') {
+    await flush();
+    if (syncFailed) throw Error('Wait for pending changes to sync.');
+    const data = Object.fromEntries(new FormData(form));
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    const password = 'Gii#' + Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('');
+    await requestJSON('/api/gryn/register', { ...data, password });
+    $('#dialog').close();
+    toast('Account created. Password setup email queued; Operations approval is required.');
+    return;
+  }
+  if (['assignDailyTask', 'followDailyTask'].includes(form.dataset.form))
+    return saveDailyTask({
+      ...Object.fromEntries(new FormData(form)),
+      action: form.dataset.form,
+      id: form.dataset.id,
+    });
+  uploadFailures = [];
+  uploadSaved = 0;
+  const d = Object.fromEntries(new FormData(form)),
+    kind = form.dataset.form,
+    id = form.dataset.id,
+    before = structuredClone(state);
+  if (kind === 'visa' && route !== 'visa') throw Error('Submit visas from the Visa menu only.');
+  if (submitter?.hasAttribute('data-submit-case')) {
+    if (kind === 'app' && appBy(id)?.visaId) throw Error('Use the linked Visa form to update this case.');
+    d.status = kind === 'visa' ? 'Visa Submitted' : 'Application submitted';
+  }
+  if (blocked()) throw Error('Work access is restricted.');
+  let keepDialog = false;
+  try {
+    if (kind === 'chooseStudent') {
+      extraApplicationDialog(d.leadId);
+      return;
+    }
+    if (kind === 'multiApplication') {
+      await flush();
+      if (syncFailed) throw Error('Resolve unsaved changes first.');
+      const r = await fetch('/api/gryn/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...d, action: 'addStudentApplication', leadId: id }),
+        }),
+        result = await r.json();
+      if (!r.ok) throw Error(result.error);
+      const newApp = result.state.applications.find(
+        (a) => a.leadId === id && !state.applications.some((old) => old.id === a.id),
+      );
+      state = result.state;
+      baseline = structuredClone(state);
+      revision = result.version;
+      $('#dialog').close();
+      go('applications');
+      appDialog(newApp.id);
+      return;
+    }
+    if (kind === 'directVisa' || kind === 'directApplication') {
+      await flush();
+      if (syncFailed) throw Error('Resolve unsaved changes first.');
+      const files = [];
+      await storeDocs(Array.from(form.elements.files?.files || []), files);
+      if (uploadFailures.length) throw Error(uploadFailures.map((f) => f.name + ': ' + f.error).join(' · '));
+      const result = await requestJSON('/api/gryn/action', {
+        ...d,
+        files,
+        action: 'createCase',
+        caseType: kind === 'directVisa' ? 'visa' : 'application',
+      });
+      stagedFiles = [];
+      formNav.saved(form);
+      state = result.state;
+      baseline = structuredClone(state);
+      revision = result.version;
+      const lead = state.leads.find((l) => !before.leads.some((old) => old.id === l.id));
+      if (!lead) throw Error('Case created. Refresh the register to open it.');
+      $('#dialog').close();
+      go(kind === 'directVisa' ? 'visa' : 'applications');
+      return kind === 'directVisa' ? visaDialog(appBy(lead.applicationId).visaId) : appDialog(lead.applicationId);
+    }
+    if (kind === 'daily') {
+      const tasks = d.tasks
+        .split('\n')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      if (!tasks.length) throw Error('Enter at least one task.');
+      tasks.forEach((text) =>
+        state.tasks.push({ id: makeId(), staffId: actor, day: taskDay(), text, done: false }),
+      );
+      audit(state, actor, 'Entered daily work plan');
+      lastTaskReminder = Date.now();
+    } else if (kind === 'addTask') {
+      if (!d.text.trim()) throw Error('Enter a task');
+      state.tasks.push({ id: makeId(), staffId: actor, day: taskDay(), text: d.text.trim(), done: false });
+    } else if (kind === 'credibility') {
+      const a = appBy(id);
+      requireEdit(state, actor, 'applications', leadOf(a));
+      a.credibilityChecks = {
+        deposit: !!d.deposit,
+        interview: !!d.interview,
+        bank: !!d.bank,
+        refusal: !!d.refusal,
+        summary: (d.summary || '').slice(0, 4000),
+        by: actor,
+        at: new Date().toISOString(),
+      };
+      audit(state, actor, 'Updated credibility interview summary', id);
+    } else if (kind === 'lead') {
+      let l;
+      if (id) l = updateLead(state, actor, id, d);
+      else {
+        l = createLead(state, actor, d);
+        l.relationshipId = d.relationshipId || l.relationshipId;
+      }
+      for (const key of ['dateOfBirth', 'passportNumber', 'refusalHistory', 'dependentStatus', 'program'])
+        if (d[key] !== undefined) l[key] = d[key];
+      l.caseDocuments ??= [];
+      if (form.elements.files?.files.length) await storeDocs([...form.elements.files.files], l.caseDocuments);
+      if (d.staffNotes !== undefined) l.staffNotes = d.staffNotes;
+      if (!id && !isLeadership() && d.notes) l.notes = d.notes;
+    } else if (kind === 'app') {
+      const a = appBy(id),
+        l = leadOf(a);
+      requireEdit(state, actor, 'applications', l);
+      if (d.status === 'Application submitted' && a.status !== d.status) {
+        if (
+          matchingSubmission(state.applications, a, d) &&
+          !window.confirm(
+            'Another active submission already exists for this student, course, school and intake. Confirm a separate application is intended.',
+          )
+        )
+          throw Error('Submission paused. Review the existing application.');
+        if (!d.submissionRoute) throw Error('Choose the school or partner you submitted through.');
+        const external = form.openedSubmissionRoute !== d.submissionRoute;
+        if (
+          external &&
+          !window.confirm(
+            'Confirm that the school or partner has already received this application outside the CRM.',
+          )
+        )
+          return;
+        a.submissionPlatform = {
+          ...selectedRoute(state, d.school || l.school, d.submissionRoute),
+          method: external ? 'external' : 'portal',
+        };
+      }
+      a.refusalHistory = d.refusalHistory || '';
+      a.refusalDetails = d.refusalDetails || '';
+      a.refusalDeclaration = !!d.refusalDeclaration;
+      if (
+        d.status === 'Application submitted' &&
+        (!a.refusalDeclaration || !['Yes', 'No'].includes(a.refusalHistory))
+      )
+        throw Error('Record visa refusal history and tick the declaration before submitting.');
+      const files = [...form.querySelector('input[type="file"]').files];
+      const removed = a.documents.filter((doc) => d['remove-' + doc.id]);
+      a.documents = a.documents.filter((doc) => !d['remove-' + doc.id]);
+      if (removed.length) audit(state, actor, 'Removed ' + removed.length + ' application document(s)', id);
+      const previousCount = a.documents.length;
+      await storeDocs(files, a.documents);
+      a.documents
+        .slice(previousCount)
+        .forEach((doc, i) => (doc.category = form.querySelector(`[name="upload-${i}"]`)?.value || 'Other'));
+      for (const doc of a.documents.slice(0, previousCount))
+        doc.category = d['existing-' + doc.id] || doc.category;
+      a.program = d.program || '';
+      a.topUpQualification = d.topUpQualification || '';
+      a.incompleteDocumentsNote = d.incompleteDocumentsNote || '';
+      a.englishRequired = d.englishRequired || 'Not confirmed';
+      a.manualRank = d.manualRank || '';
+      a.manualNotes = d.manualNotes || '';
+      if (me().accessRole === 'Marketing Team') d.status = a.status;
+      if (!a.visaId && d.status === 'Application submitted') validateSubmission(a);
+      if (!a.visaId) appStatus(state, actor, id, d.status);
+      for (const key of [
+        'school',
+        'course',
+        'country',
+        'intake',
+        'intakeYear',
+        'passportNumber',
+        'dependentStatus',
+        'applicationNotes',
+      ])
+        a[key] = d[key] || '';
+      a.lastWorkedAt = new Date().toISOString();
+      l.attendedAt = a.lastWorkedAt;
+      audit(state, actor, 'Saved Application details', id);
+    } else if (kind === 'visa') {
+      const v = state.visas.find((v) => v.id === id);
+      requireEdit(state, actor, 'visa', leadBy(v.leadId));
+      if (d.status === 'Visa Submitted' && v.status !== d.status) assertVisaSubmission(state, actor, v);
+      await storeDocs([...form.querySelector('input[type="file"]').files], v.documents);
+      for (const [i, doc] of v.documents.entries())
+        doc.category =
+          d['existing-' + doc.id] ||
+          form.querySelector(
+            `[name="upload-${i - (v.documents.length - form.querySelector('input[type=file]').files.length)}"]`,
+          )?.value ||
+          doc.category;
+      visaStatus(state, actor, id, d.status);
+      for (const key of ['type', 'passport', 'travelDate', 'appointmentDate', 'reference', 'notes'])
+        v[key] = d[key] || '';
+      if (d.assigneeId) {
+        if (!['Owner', 'Operations', 'Relationship Management'].includes(me().accessRole))
+          throw Error('Only leadership or Relationship Management assigns Visa tasks.');
+        if (
+          me().accessRole === 'Relationship Management' &&
+          d.assigneeId !== actor &&
+          who(state, d.assigneeId)?.managerId !== actor
+        )
+          throw Error('Assign to a member of your team.');
+        v.assigneeId = d.assigneeId;
+      }
+    } else if (kind === 'handoff') {
+      const l = leadBy(id);
+      requireEdit(state, actor, 'leads', l);
+      if (who(state, d.managerId)?.accessRole !== 'Relationship Management')
+        throw Error('Select a Relationship Manager.');
+      l.relationshipId = d.managerId;
+      l.staffId = d.managerId;
+      audit(state, actor, 'Handed lead to Relationship Manager', id);
+    } else if (kind === 'newPayment') {
+      const a = appBy(d.appId),
+        l = leadOf(a);
+      requireEdit(state, actor, 'payments', l);
+      if (d.origin === 'visa' && !a.visaId) throw Error('This Application has not reached Visa yet.');
+      const p = {
+        id: makeId(),
+        appId: a.id,
+        origin: d.origin,
+        amount: 0,
+        currency: 'NGN',
+        type: 'Service charges',
+        staffId: l.staffId,
+        status: 'Awaiting details',
+        createdAt: new Date().toISOString(),
+      };
+      state.payments.unshift(p);
+      persist();
+      render();
+      paymentDialog(p.id);
+      return;
+    } else if (kind === 'payment') {
+      const payment = savePayment(state, actor, id, d);
+      payment.documents ??= [];
+      const priorCount = payment.documents.length;
+      await storeDocs([...form.querySelector('input[type="file"]').files], payment.documents);
+      for (const [i, doc] of payment.documents.entries())
+        doc.category =
+          d['existing-' + doc.id] ||
+          (i >= priorCount
+            ? form.querySelector(`[name="upload-${i - priorCount}"]`)?.value || 'Payment receipt'
+            : doc.category);
+    } else if (kind === 'voucher') {
+      if (isHR()) d.category = 'Staff';
+      const v = createVoucher(state, actor, d);
+      v.documents = [];
+      await storeDocs([...form.elements.files.files], v.documents);
+    } else if (kind === 'payroll') {
+      mustFinance();
+      const gross = minor(d.gross),
+        deductions = minor(d.deductions);
+      if (!gross || deductions >= gross) throw Error('Gross pay must exceed deductions.');
+      const staff = who(state, d.staffId);
+      if (!staff) throw Error('Choose staff.');
+      const net = gross - deductions,
+        v = createVoucher(state, actor, {
+          description: 'Payroll ' + d.month,
+          payee: staff.name,
+          category: 'Staff',
+          staffId: staff.id,
+          amount: (net / 100).toFixed(2),
+          currency: d.currency,
+          date: d.date,
+        });
+      state.payslips.unshift({
+        id: makeId(),
+        staffId: staff.id,
+        month: d.month,
+        gross,
+        deductions,
+        net,
+        currency: d.currency,
+        notes: d.notes,
+        voucherId: v.id,
+      });
+      audit(state, actor, 'Created staff payslip', v.id);
+    } else if (kind === 'invoice') {
+      mustFinance();
+      if (isHR()) throw Error('HR has staff-finance access only.');
+      createInvoice(state, actor, d);
+    } else if (kind === 'budget') {
+      mustFinance();
+      state.budgets.push({
+        id: makeId(),
+        ...d,
+        category: isHR() ? 'Staff' : d.category,
+        amountMinor: minor(d.amount),
+      });
+      audit(state, actor, 'Created monthly budget');
+    } else if (kind === 'menuLimits') {
+      const allowed = new FormData(form).getAll('allowedMenus');
+      setMenuRestrictions(
+        state,
+        actor,
+        id,
+        NAV.map(([k]) => k).filter((k) => !allowed.includes(k)),
+      );
+      who(state, id).grantedMenus = allowed;
+    } else if (kind === 'role') {
+      setRole(state, actor, id, d.role);
+    } else if (kind === 'staff') {
+      if (!['Owner', 'Operations', 'Management'].includes(me().accessRole))
+        throw Error('Staff management access required.');
+      let u = who(state, id);
+      if (u && !mayControl(u) && u.id !== actor && me().accessRole !== 'Owner')
+        throw Error('Cannot edit this staff profile.');
+      if (!d.name.trim()) throw Error('Name is required.');
+      if (!u) {
+        u = { id: makeId(), accessRole: 'Admission Team', sessionVersion: 0 };
+        state.staff.push(u);
+      }
+      for (const key of ['name', 'email', 'role', 'managerId', 'duties']) u[key] = d[key] || '';
+      u.leadTarget = Number(d.leadTarget || 0);
+      u.appTarget = Number(d.appTarget || 0);
+      audit(state, actor, 'Updated staff profile', u.id);
+    } else if (kind === 'query' || kind === 'appraisal') {
+      const target = who(state, d.staffId);
+      if (!target || !mayControl(target)) throw Error('This role cannot query or appraise that staff profile.');
+      state[kind === 'query' ? 'queries' : 'appraisals'].unshift({
+        id: makeId(),
+        ...d,
+        createdBy: actor,
+        createdAt: new Date().toISOString(),
+      });
+      audit(state, actor, kind === 'query' ? 'Issued staff query' : 'Created staff appraisal', d.staffId);
+    } else if (kind === 'respondQuery') {
+      const query = state.queries.find((q) => q.id === id && q.staffId === actor);
+      if (!query) throw Error('Query not assigned to you.');
+      query.response = d.response;
+      audit(state, actor, 'Responded to staff query', id);
+    } else if (kind === 'chat') {
+      const target = isLeadership()
+        ? d.staffId
+        : state.staff.find((u) => u.id === me().managerId && !u.frozen)?.id ||
+          state.staff.find((u) => ['Operations', 'Owner'].includes(u.accessRole) && !u.frozen)?.id;
+      if (!target) throw Error('No manager is available. Please contact Operations.');
+      if (isLeadership()) {
+        if (!who(state, target)) throw Error('Select recipient');
+        state.messages.push({
+          id: makeId(),
+          staffId: target,
+          from: actor,
+          body: d.body,
+          createdAt: new Date().toISOString(),
+        });
+      } else {
+        state.chats.push({
+          id: makeId(),
+          staffId: actor,
+          from: actor,
+          to: target,
+          direction: 'out',
+          body: d.body,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      audit(state, actor, 'Sent team feedback');
+    } else if (kind === 'announcement') {
+      if (!isLeadership()) throw Error('Leadership required');
+      if (!d.body.trim()) throw Error('Enter the announcement');
+      const recipients = state.staff.filter((u) => u.id !== actor).map((u) => u.id);
+      state.notices.unshift({
+        id: makeId(),
+        ...d,
+        from: actor,
+        recipientIds: recipients,
+        acknowledgedBy: [],
+        mandatory: me().accessRole === 'Owner',
+        createdAt: new Date().toISOString(),
+      });
+      audit(state, actor, 'Published team announcement');
+    } else if (kind === 'issue') {
+      state.issues.push({ id: makeId(), staffId: actor, ...d, createdAt: new Date().toISOString() });
+      audit(state, actor, 'Logged unresolved issue');
+    }
+    persist();
+    stagedFiles = [];
+    await flush();
+    if (syncFailed) return toast('Changes are not saved yet. Resolve the sync error shown above.');
+    $('#dialog').close();
+    render();
+    toast('Changes saved.');
+    showUploadResults(uploadFailures, uploadSaved);
+  } catch (err) {
+    for (const fileId of stagedFiles)
+      try {
+        await fileStore('delete', fileId);
+      } catch {}
+    stagedFiles = [];
+    state = before;
+    throw err;
+  }
+}
 // Delegation keeps every interaction attached after rendering.
-document.addEventListener('click',async e=>{const stageButton=e.target.closest('[data-stage-register]');if(stageButton){go('applications');statusFilter=stageButton.dataset.stageRegister;render();return;}const b=e.target.closest('[data-act],[data-route],[data-sub],[data-monitor]');if(!b)return;try{if(b.dataset.route)return go(b.dataset.route);if(b.dataset.sub){sub=b.dataset.sub;return render()}if(b.dataset.monitor){monitorMode=b.dataset.monitor;return render()}await act(b.dataset.act,b.dataset.id)}catch(err){formError(err)}});
-document.addEventListener('submit',async e=>{const form=e.target;if(!form.dataset.form)return;e.preventDefault();if(form.dataset.submitting==='true')return;if(navigator.onLine===false){formError(Error('Offline. Keep this tab open and submit when reconnected.'));return;}form.dataset.submitting='true';const submitButtons=[...form.querySelectorAll('button[type="submit"]:not(:disabled),button:not([type]):not(:disabled)')];submitButtons.forEach(b=>b.disabled=true);try{await submit(form,e.submitter);if(!syncFailed)formNav.saved(form)}catch(err){formError(err)}finally{delete form.dataset.submitting;submitButtons.forEach(b=>b.disabled=false)}});
-document.addEventListener('input',e=>{if(e.target.id==='search'){q=e.target.value;refreshResults()}});
-function refreshResults(){if(!$('#results'))return;if(route==='leads')$('#results').innerHTML=leadTable(filterLeads(scoped(state,actor)).filter(l=>!statusFilter||leadStatus(state,l)===statusFilter));if(route==='applications')$('#results').innerHTML=appTable(state.applications.filter(a=>isApplication(a)&&visibleLead(state,actor,leadOf(a))&&filterLeads([{...leadOf(a),school:a.school||leadOf(a).school,course:a.course||leadOf(a).course,country:a.country||leadOf(a).country}]).length&&(!statusFilter||a.status===statusFilter)));if(route==='visa')$('#results').innerHTML=visaTable(state.visas.filter(v=>visibleLead(state,actor,leadBy(v.leadId))&&filterLeads([leadBy(v.leadId)]).length&&(!statusFilter||v.status===statusFilter)&&(['Owner','Operations','Relationship Management'].includes(me().accessRole)||v.assigneeId===actor)));}
-document.addEventListener('change',e=>{try{if(e.target.id==='actor'){const next=e.target.value;e.target.disabled=true;flush().then(async()=>{if(syncFailed)throw Error('Save pending changes before switching platforms.');const response=await fetch('/api/gryn/switch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({actor:next})});if(!response.ok)throw Error((await response.json()).error);location.reload();}).catch(err=>toast(err.message));return;}if(e.target.id==='statusFilter'){statusFilter=e.target.value;return refreshResults()}if(e.target.id==='ownerFilter'){ownerFilter=e.target.value;return refreshResults()}if(e.target.dataset.report){if(e.target.dataset.report==='type')Object.assign(reportCfg,{school:'',country:'',agent:''});reportCfg[e.target.dataset.report]=e.target.value;return render()}if(e.target.id==='paymentChartCurrency'){financeCurrency=e.target.value;return render()}if(e.target.id==='paymentChartMonth'&&e.target.value){financeMonth=e.target.value;return render()}if(e.target.id==='visualPeriod'){dashboardPeriod=e.target.value;return render()}if(e.target.id==='visualDate'&&e.target.value){dashboardDate=e.target.value;return render()}if(e.target.id==='financeCurrency'){financeCurrency=e.target.value;return render()}if(e.target.id==='financeMonth'){financeMonth=e.target.value;return render()}if(e.target.dataset.task){const t=state.tasks.find(t=>t.id===e.target.dataset.task&&t.staffId===actor);if(t){t.done=e.target.checked;audit(state,actor,t.done?'Completed daily task':'Reopened daily task',t.id);persist();render();}}}catch(err){toast(err.message)}});
-$('#menu').onclick=()=>$('#sidebar').classList.toggle('open');$('#closedialog').onclick=()=>formNav.discardClose();$('#pausealerts').onclick=()=>{const b=$('#alertbar');b.classList.toggle('paused');$('#pausealerts').textContent=b.classList.contains('paused')?'▶':'Ⅱ'};
-window.addEventListener('hashchange',()=>{const next=location.hash.slice(1);if(next!==route)go(next)});
-const personal=installPersonalWorkspace({state:()=>state,actor:()=>actor,go,dialog,render,toast,flush,failed:()=>syncFailed,apply:d=>{state=d.state;baseline=structuredClone(state);revision=d.version;render();}});
-const formNav=installFormNavigation({actor:()=>actor,route:()=>route,go});
-let updates;const addon=createEnhancements({state:()=>state,actor:()=>actor,flush,failed:()=>syncFailed,apply:data=>{state=data.state;baseline=structuredClone(state);revision=data.version;fromStorage=true;render();fromStorage=false;},toast,go,dialog,notify:list=>updates?.notify(list)});const ops=createOperations({state:()=>state,actor:()=>actor,flush,failed:()=>syncFailed,apply:data=>{state=data.state;baseline=structuredClone(state);revision=data.version;fromStorage=true;render();fromStorage=false;},toast,go,dialog,render,timeFor});function chatView(){return panel('Organisation social accounts',`${button('Social media accounts','socialSetup')}`)+ops.chat()+addon.inbox();}
-updates=installWorkspaceUpdates({state:()=>state,actor:()=>actor,flush,failed:()=>syncFailed,apply:data=>{state=data.state;baseline=structuredClone(state);revision=data.version;render();},toast,go,dialog,open:act,thread:id=>addon.openThread(id)});
-design=installWorkspaceDesign({state:()=>state,actor:()=>actor,route:()=>route,allowed:()=>pages(state,actor),nav:()=>NAV,go,open:act,render});installStudentTabs();
-const ticker=setInterval(()=>{if($('#headerTime'))$('#headerTime').textContent=new Date().toLocaleString();document.querySelectorAll('[data-clock]').forEach(n=>n.textContent=timeFor(n.dataset.clockActor||actor));if(Date.now()-lastTaskReminder>=30*60000){const unfinished=state.tasks.filter(t=>t.staffId===actor&&t.day===taskDay()&&!t.done);if(unfinished.length){toast(unfinished.length+' daily tasks are still pending. Open Daily tasks to review.');alerts();}lastTaskReminder=Date.now();}},1000);ticker.unref?.();const heartbeat=setInterval(()=>{if(!signingOut&&!blocked()){recordPresence();alerts()}},60000);heartbeat.unref?.();persist();render();
-syncController=startSync({pull:pullState,status:()=>pendingConflict?'Review conflicting edits':syncFailed?'Unsaved changes in this tab':syncing?'Saving':'',route:()=>route,idle:()=>Date.now()-lastInteraction>120000});
-window.addEventListener('offline',()=>syncLabel('● Offline — keep this tab open'));
+document.addEventListener('click', async (e) => {
+  const stageButton = e.target.closest('[data-stage-register]');
+  if (stageButton) {
+    go('applications');
+    statusFilter = stageButton.dataset.stageRegister;
+    render();
+    return;
+  }
+  const b = e.target.closest('[data-act],[data-route],[data-sub]');
+  if (!b) return;
+  try {
+    if (b.dataset.route) return go(b.dataset.route);
+    if (b.dataset.sub) {
+      sub = b.dataset.sub;
+      return render();
+    }
+    await act(b.dataset.act, b.dataset.id);
+  } catch (err) {
+    formError(err);
+  }
+});
+document.addEventListener('submit', async (e) => {
+  const form = e.target;
+  if (!form.dataset.form) return;
+  e.preventDefault();
+  if (form.dataset.submitting === 'true') return;
+  if (navigator.onLine === false) {
+    formError(Error('Offline. Keep this tab open and submit when reconnected.'));
+    return;
+  }
+  form.dataset.submitting = 'true';
+  const submitButtons = [
+    ...form.querySelectorAll('button[type="submit"]:not(:disabled),button:not([type]):not(:disabled)'),
+  ];
+  submitButtons.forEach((b) => (b.disabled = true));
+  try {
+    await submit(form, e.submitter);
+    if (!syncFailed) formNav.saved(form);
+  } catch (err) {
+    formError(err);
+  } finally {
+    delete form.dataset.submitting;
+    submitButtons.forEach((b) => (b.disabled = false));
+  }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'search') {
+    q = e.target.value;
+    refreshResults();
+  }
+});
+function refreshResults() {
+  if (!$('#results')) return;
+  if (route === 'leads')
+    $('#results').innerHTML = leadTable(
+      filterLeads(scoped(state, actor)).filter((l) => !statusFilter || leadStatus(state, l) === statusFilter),
+    );
+  if (route === 'applications')
+    $('#results').innerHTML = appTable(
+      state.applications.filter(
+        (a) =>
+          isApplication(a) &&
+          visibleLead(state, actor, leadOf(a)) &&
+          filterLeads([
+            {
+              ...leadOf(a),
+              school: a.school || leadOf(a).school,
+              course: a.course || leadOf(a).course,
+              country: a.country || leadOf(a).country,
+            },
+          ]).length &&
+          (!statusFilter || a.status === statusFilter),
+      ),
+    );
+  if (route === 'visa')
+    $('#results').innerHTML = visaTable(
+      state.visas.filter(
+        (v) =>
+          visibleLead(state, actor, leadBy(v.leadId)) &&
+          filterLeads([leadBy(v.leadId)]).length &&
+          (!statusFilter || v.status === statusFilter) &&
+          (['Owner', 'Operations', 'Relationship Management'].includes(me().accessRole) || v.assigneeId === actor),
+      ),
+    );
+}
+document.addEventListener('change', (e) => {
+  try {
+    if (e.target.id === 'actor') {
+      const next = e.target.value;
+      e.target.disabled = true;
+      flush()
+        .then(async () => {
+          if (syncFailed) throw Error('Save pending changes before switching platforms.');
+          const response = await fetch('/api/gryn/switch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ actor: next }),
+          });
+          if (!response.ok) throw Error((await response.json()).error);
+          location.reload();
+        })
+        .catch((err) => toast(err.message));
+      return;
+    }
+    if (e.target.id === 'statusFilter') {
+      statusFilter = e.target.value;
+      return refreshResults();
+    }
+    if (e.target.id === 'ownerFilter') {
+      ownerFilter = e.target.value;
+      return refreshResults();
+    }
+    if (e.target.dataset.report) {
+      if (e.target.dataset.report === 'type') Object.assign(reportCfg, { school: '', country: '', agent: '' });
+      reportCfg[e.target.dataset.report] = e.target.value;
+      return render();
+    }
+    if (e.target.id === 'paymentChartCurrency') {
+      financeCurrency = e.target.value;
+      return render();
+    }
+    if (e.target.id === 'paymentChartMonth' && e.target.value) {
+      financeMonth = e.target.value;
+      return render();
+    }
+    if (e.target.id === 'visualPeriod') {
+      dashboardPeriod = e.target.value;
+      return render();
+    }
+    if (e.target.id === 'visualDate' && e.target.value) {
+      dashboardDate = e.target.value;
+      return render();
+    }
+    if (e.target.id === 'financeCurrency') {
+      financeCurrency = e.target.value;
+      return render();
+    }
+    if (e.target.id === 'financeMonth') {
+      financeMonth = e.target.value;
+      return render();
+    }
+    if (e.target.dataset.task) {
+      const t = state.tasks.find((t) => t.id === e.target.dataset.task && t.staffId === actor);
+      if (t) {
+        t.done = e.target.checked;
+        audit(state, actor, t.done ? 'Completed daily task' : 'Reopened daily task', t.id);
+        persist();
+        render();
+      }
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+});
+$('#menu').onclick = () => $('#sidebar').classList.toggle('open');
+$('#closedialog').onclick = () => formNav.discardClose();
+$('#pausealerts').onclick = () => {
+  const b = $('#alertbar');
+  b.classList.toggle('paused');
+  $('#pausealerts').textContent = b.classList.contains('paused') ? '▶' : 'Ⅱ';
+};
+window.addEventListener('hashchange', () => {
+  const next = location.hash.slice(1);
+  if (next !== route) go(next);
+});
+const personal = installPersonalWorkspace({
+  state: () => state,
+  actor: () => actor,
+  go,
+  dialog,
+  render,
+  toast,
+  flush,
+  failed: () => syncFailed,
+  apply: (d) => {
+    state = d.state;
+    baseline = structuredClone(state);
+    revision = d.version;
+    render();
+  },
+});
+const formNav = installFormNavigation({ actor: () => actor, route: () => route, go });
+let updates;
+const addon = createEnhancements({
+  state: () => state,
+  actor: () => actor,
+  flush,
+  failed: () => syncFailed,
+  apply: (data) => {
+    state = data.state;
+    baseline = structuredClone(state);
+    revision = data.version;
+    fromStorage = true;
+    render();
+    fromStorage = false;
+  },
+  toast,
+  go,
+  dialog,
+  notify: (list) => updates?.notify(list),
+});
+const ops = createOperations({
+  state: () => (capabilities.modules && route === 'monitor' ? { ...state, presence: recentPresence } : state),
+  actor: () => actor,
+  flush,
+  failed: () => syncFailed,
+  apply: (data) => {
+    state = data.state;
+    baseline = structuredClone(state);
+    revision = data.version;
+    fromStorage = true;
+    render();
+    fromStorage = false;
+  },
+  toast,
+  go,
+  dialog,
+  render,
+  timeFor,
+});
+function chatView() {
+  return (
+    panel('Organisation social accounts', `${button('Social media accounts', 'socialSetup')}`) +
+    ops.chat() +
+    addon.inbox()
+  );
+}
+updates = installWorkspaceUpdates({
+  state: () => state,
+  actor: () => actor,
+  flush,
+  failed: () => syncFailed,
+  apply: (data) => {
+    state = data.state;
+    baseline = structuredClone(state);
+    revision = data.version;
+    render();
+  },
+  toast,
+  go,
+  dialog,
+  open: act,
+  thread: (id) => addon.openThread(id),
+});
+design = installWorkspaceDesign({
+  state: () => state,
+  actor: () => actor,
+  route: () => route,
+  allowed: () => pages(state, actor),
+  nav: () => NAV,
+  go,
+  open: act,
+  render,
+});
+installStudentTabs();
+const ticker = setInterval(() => {
+  if ($('#headerTime')) $('#headerTime').textContent = new Date().toLocaleString();
+  document
+    .querySelectorAll('[data-clock]')
+    .forEach((n) => (n.textContent = timeFor(n.dataset.clockActor || actor)));
+  if (Date.now() - lastTaskReminder >= 30 * 60000) {
+    const unfinished = state.tasks.filter((t) => t.staffId === actor && t.day === taskDay() && !t.done);
+    if (unfinished.length) {
+      toast(unfinished.length + ' daily tasks are still pending. Open Daily tasks to review.');
+      alerts();
+    }
+    lastTaskReminder = Date.now();
+  }
+}, 1000);
+ticker.unref?.();
+const heartbeat = setInterval(() => {
+  if (!signingOut && !blocked()) {
+    recordPresence();
+    alerts();
+  }
+}, 60000);
+heartbeat.unref?.();
+persist();
+render();
+syncController = startSync({
+  pull: (force) => {
+    refreshActivity();
+    return pullState(force);
+  },
+  status: () =>
+    pendingConflict
+      ? 'Review conflicting edits'
+      : syncFailed
+        ? 'Unsaved changes in this tab'
+        : syncing
+          ? 'Saving'
+          : '',
+  route: () => route,
+  idle: () => Date.now() - lastInteraction > 120000,
+});
+window.addEventListener('offline', () => syncLabel('● Offline — keep this tab open'));
 
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'dashboardPeriod') {
+    dashboardPeriod = e.target.value;
+    render();
+  }
+  if (e.target.id === 'dashboardDate' && e.target.value) {
+    dashboardDate = e.target.value;
+    render();
+  }
+});
 
-function performancePanel(){const d=dashboardSummary(state,dashboardPeriod,dashboardDate);const groups=[['Countries most applied to',d.countries,false],['Universities most applied to',d.universities,false],['Top performing staff',d.staff,true],['Top performing agents',d.agents,true]];return panel('Application insights',`<div class="inline-actions"><label>Period <select id="dashboardPeriod">${[['day','Day'],['week','Week'],['month','Month'],['year','Year']].map(([v,l])=>`<option value="${v}" ${v===dashboardPeriod?'selected':''}>${l}</option>`).join('')}</select></label><label>Date in period <input id="dashboardDate" type="date" value="${dashboardDate}"></label></div><p class="hint">${esc(d.label)} · Lagos time · ${d.total} applications created in this period. Includes only records you can access. Each application counts separately, including multiple applications for one student.</p><div class="staff-performance">${groups.map(([title,rows,performance])=>{const max=Math.max(1,...rows.map(r=>r.count));return `<section><h3>${title}</h3>${rows.map((r,i)=>`<div><strong>${i+1}. ${esc(r.name)}</strong><small> · ${r.count} application${r.count===1?'':'s'}${performance?` · ${r.enrolled} enrolled · ${r.offers} offers · ${r.submitted} submitted`:''}</small><div class="performance-bar" title="${r.count} applications"><i style="width:${Math.round(r.count/max*100)}%"></i></div></div>`).join('')||empty('No applications in this period.')}</section>`;}).join('')}</div>`);}
-document.addEventListener('change',e=>{if(e.target.id==='dashboardPeriod'){dashboardPeriod=e.target.value;render();}if(e.target.id==='dashboardDate'&&e.target.value){dashboardDate=e.target.value;render();}});
+document.querySelector('#signout').onclick = async () => {
+  if (signingOut) return;
+  if (formNav.hasDrafts() && !confirm('You have unfinished forms. Sign out and discard these temporary drafts?'))
+    return;
+  const button = $('#signout');
+  signingOut = true;
+  button.disabled = true;
+  clearTimeout(syncTimer);
+  try {
+    await flush();
+    if (syncFailed) {
+      if (!confirm('Some changes could not be saved. Download a copy of your unsaved work and sign out now?'))
+        return;
+      downloadBlob(
+        new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }),
+        'gryn-unsaved-work.json',
+      );
+    }
+    await requestSignOut('/api/gryn/logout');
+    leaving = true;
+    clearTimeout(retryTimer);
+    clearTimeout(syncTimer);
+    clearInterval(ticker);
+    clearInterval(heartbeat);
+    formNav.reset();
+    location.replace('/index.html');
+  } catch (err) {
+    toast(err.name === 'TimeoutError' ? 'Sign out timed out. Check your connection and retry.' : err.message);
+  } finally {
+    if (!leaving) {
+      signingOut = false;
+      button.disabled = false;
+      if (!syncFailed && changesBetween(baseline, state).length) persist();
+    }
+  }
+};
 
+function marketingLinkPanel() {
+  return `<div class="formgrid"><label>Marketing channel<select id="marketingSource">${selectOptions(['Website', 'WhatsApp', 'Facebook', 'Instagram', 'TikTok', 'LinkedIn', 'X'], 'Website')}</select></label><label>Campaign name (optional)<input id="marketingCampaign" maxlength="120" placeholder="e.g. September intake"></label></div><label>Shareable link<input id="marketingUrl" readonly value="${esc(location.origin + '/enquire.html?utm_source=Website')}" style="width:100%"></label><div class="inline-actions">${button('Copy link', 'copyMarketingLink')}<a id="marketingPreview" href="/enquire.html?utm_source=Website" target="_blank" rel="noopener">Preview form ↗</a></div>`;
+}
+document.addEventListener('input', (e) => {
+  if (!['marketingSource', 'marketingCampaign'].includes(e.target.id)) return;
+  const url = new URL('/enquire.html', location.origin);
+  url.searchParams.set('utm_source', $('#marketingSource').value);
+  if ($('#marketingCampaign').value.trim())
+    url.searchParams.set('utm_campaign', $('#marketingCampaign').value.trim());
+  $('#marketingUrl').value = url.href;
+  $('#marketingPreview').href = url.href;
+});
 
-document.querySelector('#signout').onclick=async()=>{if(signingOut)return;if(formNav.hasDrafts()&&!confirm('You have unfinished forms. Sign out and discard these temporary drafts?'))return;const button=$('#signout');signingOut=true;button.disabled=true;clearTimeout(syncTimer);try{await flush();if(syncFailed){if(!confirm('Some changes could not be saved. Download a copy of your unsaved work and sign out now?'))return;downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),'gryn-unsaved-work.json');}await requestSignOut('/api/gryn/logout');leaving=true;clearTimeout(retryTimer);clearTimeout(syncTimer);clearInterval(ticker);clearInterval(heartbeat);formNav.reset();location.replace('/index.html');}catch(err){toast(err.name==='TimeoutError'?'Sign out timed out. Check your connection and retry.':err.message);}finally{if(!leaving){signingOut=false;button.disabled=false;if(!syncFailed&&changesBetween(baseline,state).length)persist();}}};
+function applicationChecklist(a) {
+  return `<section class="info"><strong>Supporting documents</strong>${(a.documents || []).map((d) => `<div>📎 ${esc(d.name)} — ${esc(d.category || 'Other')}</div>`).join('')}</section>`;
+}
+function refreshApplicationChecklist(f) {
+  if (!f?.matches('[data-form="app"]')) return;
+  syncTopUpRoute(f);
+  const a = appBy(f.dataset.id),
+    d = Object.fromEntries(new FormData(f));
+  const docs = a.documents
+    .filter((x) => !d['remove-' + x.id])
+    .map((x) => ({ ...x, category: d['existing-' + x.id] || x.category }));
+  [...f.elements.files.files].forEach((file, i) =>
+    docs.push({ id: 'pending-' + i, category: f.querySelector(`[name="upload-${i}"]`)?.value || 'Other' }),
+  );
+  const next = {
+    ...a,
+    program: d.program,
+    topUpQualification: d.topUpQualification,
+    englishRequired: d.englishRequired,
+    documents: docs,
+  };
+  const el = $('#applicationChecklist');
+  if (el) el.innerHTML = applicationChecklist(next);
+}
+document.addEventListener('change', (e) => {
+  const f = e.target.closest('[data-form="app"]');
+  if (f) refreshApplicationChecklist(f);
+});
+installDocumentPicker({ categories: DOC_CATEGORIES, onChange: refreshApplicationChecklist });
 
-function marketingLinkPanel(){return `<div class="formgrid"><label>Marketing channel<select id="marketingSource">${selectOptions(['Website','WhatsApp','Facebook','Instagram','TikTok','LinkedIn','X'],'Website')}</select></label><label>Campaign name (optional)<input id="marketingCampaign" maxlength="120" placeholder="e.g. September intake"></label></div><label>Shareable link<input id="marketingUrl" readonly value="${esc(location.origin+'/enquire.html?utm_source=Website')}" style="width:100%"></label><div class="inline-actions">${button('Copy link','copyMarketingLink')}<a id="marketingPreview" href="/enquire.html?utm_source=Website" target="_blank" rel="noopener">Preview form ↗</a></div>`;}
-document.addEventListener('input',e=>{if(!['marketingSource','marketingCampaign'].includes(e.target.id))return;const url=new URL('/enquire.html',location.origin);url.searchParams.set('utm_source',$('#marketingSource').value);if($('#marketingCampaign').value.trim())url.searchParams.set('utm_campaign',$('#marketingCampaign').value.trim());$('#marketingUrl').value=url.href;$('#marketingPreview').href=url.href;});
+function syncTopUpRoute(root) {
+  const program = root?.querySelector('[name="program"]'),
+    routeField = root?.querySelector('[name="topUpQualification"]');
+  if (!program || !routeField) return;
+  const show = program.value === 'Top-Up';
+  routeField.closest('.field').style.display = show ? '' : 'none';
+  routeField.disabled = !show;
+}
 
-function applicationChecklist(a){return `<section class="info"><strong>Supporting documents</strong>${(a.documents||[]).map(d=>`<div>📎 ${esc(d.name)} — ${esc(d.category||'Other')}</div>`).join('')}</section>`;}
-function refreshApplicationChecklist(f){if(!f?.matches('[data-form="app"]'))return;syncTopUpRoute(f);const a=appBy(f.dataset.id),d=Object.fromEntries(new FormData(f));const docs=a.documents.filter(x=>!d['remove-'+x.id]).map(x=>({...x,category:d['existing-'+x.id]||x.category}));[...f.elements.files.files].forEach((file,i)=>docs.push({id:'pending-'+i,category:f.querySelector(`[name="upload-${i}"]`)?.value||'Other'}));const next={...a,program:d.program,topUpQualification:d.topUpQualification,englishRequired:d.englishRequired,documents:docs};const el=$('#applicationChecklist');if(el)el.innerHTML=applicationChecklist(next);}
-document.addEventListener('change',e=>{const f=e.target.closest('[data-form="app"]');if(f)refreshApplicationChecklist(f);});
-installDocumentPicker({categories:DOC_CATEGORIES,onChange:refreshApplicationChecklist});
+document.addEventListener('submit', async (e) => {
+  const f = e.target;
+  if (f.id !== 'resetAccountPassword') return;
+  e.preventDefault();
+  const b = e.submitter;
+  b.disabled = true;
+  try {
+    const payload = Object.fromEntries(new FormData(f));
+    if (payload.password !== payload.confirmPassword) throw Error('The new passwords do not match.');
+    const r = await fetch('/api/gryn/password-reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }),
+      d = await r.json();
+    if (!r.ok) throw Error(d.error);
+    f.reset();
+    $('#dialog').close();
+    if (d.signedOut) {
+      alert('Password changed. Sign in again using the new password.');
+      location.reload();
+      return;
+    }
+    toast('Password reset. The account must sign in with the new password.');
+  } catch (err) {
+    $('#resetPasswordError').textContent = err.message;
+  } finally {
+    b.disabled = false;
+  }
+});
 
-function syncTopUpRoute(root){const program=root?.querySelector('[name="program"]'),routeField=root?.querySelector('[name="topUpQualification"]');if(!program||!routeField)return;const show=program.value==='Top-Up';routeField.closest('.field').style.display=show?'':'none';routeField.disabled=!show;}
+document.addEventListener('gii-open-thread', (e) => {
+  if (state.conversations?.some((c) => c.id === e.detail?.id)) addon.openThread(e.detail.id);
+});
 
-
-
-document.addEventListener('submit',async e=>{const f=e.target;if(f.id!=='resetAccountPassword')return;e.preventDefault();const b=e.submitter;b.disabled=true;try{const payload=Object.fromEntries(new FormData(f));if(payload.password!==payload.confirmPassword)throw Error('The new passwords do not match.');const r=await fetch('/api/gryn/password-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),d=await r.json();if(!r.ok)throw Error(d.error);f.reset();$('#dialog').close();if(d.signedOut){alert('Password changed. Sign in again using the new password.');location.reload();return;}toast('Password reset. The account must sign in with the new password.');}catch(err){$('#resetPasswordError').textContent=err.message;}finally{b.disabled=false;}});
-
-
-document.addEventListener('gii-open-thread',e=>{if(state.conversations?.some(c=>c.id===e.detail?.id))addon.openThread(e.detail.id);});
-
-installCaseWorkspace({beforeAction:async()=>{await flush();if(syncFailed)throw Error('Wait for pending changes to sync first.');},afterAction:data=>{state=data.state;baseline=structuredClone(state);revision=data.version;fromStorage=true;render();fromStorage=false;}});
+installCaseWorkspace({
+  beforeAction: async () => {
+    await flush();
+    if (syncFailed) throw Error('Wait for pending changes to sync first.');
+  },
+  afterAction: (data) => {
+    state = data.state;
+    baseline = structuredClone(state);
+    revision = data.version;
+    fromStorage = true;
+    render();
+    fromStorage = false;
+  },
+});
 
 installChatExpressions();
 
-let callReadiness;new MutationObserver(()=>{const el=document.querySelector('[data-call-readiness]');if(!el||el.dataset.checked)return;el.dataset.checked='true';(callReadiness??=fetch('/api/gryn/call-status').then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error);return d;}).catch(e=>{callReadiness=undefined;return {message:e.message}})).then(d=>{el.textContent=d.message;for(const button of document.querySelectorAll('[data-ops="meetingCreate"]')){button.disabled=!d.configured;button.title=d.configured?'Start an invited voice or video meeting':d.message;}});}).observe(document.body,{subtree:true,childList:true});
+let callReadiness;
+new MutationObserver(() => {
+  const el = document.querySelector('[data-call-readiness]');
+  if (!el || el.dataset.checked) return;
+  el.dataset.checked = 'true';
+  (callReadiness ??= fetch('/api/gryn/call-status')
+    .then(async (r) => {
+      const d = await r.json();
+      if (!r.ok) throw Error(d.error);
+      return d;
+    })
+    .catch((e) => {
+      callReadiness = undefined;
+      return { message: e.message };
+    })).then((d) => {
+    el.textContent = d.message;
+    for (const button of document.querySelectorAll('[data-ops="meetingCreate"]')) {
+      button.disabled = !d.configured;
+      button.title = d.configured ? 'Start an invited voice or video meeting' : d.message;
+    }
+  });
+}).observe(document.body, { subtree: true, childList: true });
 
-installWorkflowReview({flush,hasDrafts:button=>!!button.closest("form[data-unsaved]"),failed:()=>syncFailed,apply:d=>{state=d.state;baseline=structuredClone(state);revision=d.version;render();},finish:(button,text)=>{if(route==='compliance'){const dlg=$('#dialog');if(dlg.open)dlg.close();const feedback=document.querySelector('[data-queue-feedback]');if(feedback)feedback.textContent=text;}else if(button.dataset.visa)visaDialog(button.dataset.visa);else appDialog(button.dataset.app);},toast});
+installWorkflowReview({
+  flush,
+  hasDrafts: (button) => !!button.closest('form[data-unsaved]'),
+  failed: () => syncFailed,
+  apply: (d) => {
+    state = d.state;
+    baseline = structuredClone(state);
+    revision = d.version;
+    render();
+  },
+  finish: (button, text) => {
+    if (route === 'compliance') {
+      const dlg = $('#dialog');
+      if (dlg.open) dlg.close();
+      const feedback = document.querySelector('[data-queue-feedback]');
+      if (feedback) feedback.textContent = text;
+    } else if (button.dataset.visa) visaDialog(button.dataset.visa);
+    else appDialog(button.dataset.app);
+  },
+  toast,
+});
 
 installMetaverseUI();
 
-document.addEventListener('click',e=>{if(!e.target.closest('[data-recheck-calling]'))return;callReadiness=undefined;const el=document.querySelector('[data-call-readiness]');if(el){delete el.dataset.checked;el.textContent='Rechecking calling setup…';el.append(document.createTextNode(''));}});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-recheck-calling]')) return;
+  callReadiness = undefined;
+  const el = document.querySelector('[data-call-readiness]');
+  if (el) {
+    delete el.dataset.checked;
+    el.textContent = 'Rechecking calling setup…';
+    el.append(document.createTextNode(''));
+  }
+});
 
-installAssistant({apiRoot:'/api/gryn',isSignedIn:()=>!!state?.staff?.some(u=>u.id===actor),page:()=>route,getApps:()=>state?.applications?.map(a=>({id:a.id,label:(state.leads.find(l=>l.id===a.leadId)?.name||'Student')+' · '+(a.school||a.course||'Application'),documents:a.documents||[]}))||[]});
+installAssistant({
+  apiRoot: '/api/gryn',
+  isSignedIn: () => !!state?.staff?.some((u) => u.id === actor),
+  page: () => route,
+  getApps: () =>
+    state?.applications?.map((a) => ({
+      id: a.id,
+      label:
+        (state.leads.find((l) => l.id === a.leadId)?.name || 'Student') +
+        ' · ' +
+        (a.school || a.course || 'Application'),
+      documents: a.documents || [],
+    })) || [],
+});
 
+function financeScreen() {
+  return financeViews({
+    formNav,
+    me,
+    isHR,
+    sub,
+    state,
+    financeCurrency,
+    financeMonth,
+    actor,
+    appBy,
+    money,
+    staffName,
+    dialog,
+    staffOptions,
+    documentCategories,
+    docsList,
+    isLeadership,
+    statCards,
+  });
+}
+function loadOfficeFinance(...args) {
+  return financeScreen().loadOfficeFinance(...args);
+}
+function paymentsView(...args) {
+  return financeScreen().paymentsView(...args);
+}
+function paymentDialog(...args) {
+  return financeScreen().paymentDialog(...args);
+}
+function voucherDialog(...args) {
+  return financeScreen().voucherDialog(...args);
+}
+function payrollDialog(...args) {
+  return financeScreen().payrollDialog(...args);
+}
+function invoiceDialog(...args) {
+  return financeScreen().invoiceDialog(...args);
+}
+function budgetDialog(...args) {
+  return financeScreen().budgetDialog(...args);
+}
+function financeRows(...args) {
+  return financeScreen().financeRows(...args);
+}
+
+function peopleScreen() {
+  return peopleViews({
+    state,
+    actor,
+    isLeadership,
+    staffName,
+    dialog,
+    addon,
+    sub,
+    personal,
+    me,
+    staffOptions,
+    timeFor,
+    route,
+  });
+}
+function tasksView(...args) {
+  return peopleScreen().tasksView(...args);
+}
+function announcementDialog(...args) {
+  return peopleScreen().announcementDialog(...args);
+}
+function staffView(...args) {
+  return peopleScreen().staffView(...args);
+}
+function mayControl(...args) {
+  return peopleScreen().mayControl(...args);
+}
+function staffDialog(...args) {
+  return peopleScreen().staffDialog(...args);
+}
+function queryDialog(...args) {
+  return peopleScreen().queryDialog(...args);
+}
+function usersView(...args) {
+  return peopleScreen().usersView(...args);
+}
+function adminView(...args) {
+  return peopleScreen().adminView(...args);
+}
+function profileView(...args) {
+  return peopleScreen().profileView(...args);
+}
+
+function admissionsScreen() {
+  return admissionsViews({
+    staffName,
+    q,
+    ownerFilter,
+    isLeadership,
+    filters,
+    state,
+    actor,
+    statusFilter,
+    route,
+    addon,
+    staffOptions,
+    me,
+    ops,
+    appBy,
+    platformFilter,
+    leadOf,
+    leadBy,
+    dialog,
+  });
+}
+function filterLeads(...args) {
+  return admissionsScreen().filterLeads(...args);
+}
+function leadsView(...args) {
+  return admissionsScreen().leadsView(...args);
+}
+function leadTable(...args) {
+  return admissionsScreen().leadTable(...args);
+}
+function leadFields(...args) {
+  return admissionsScreen().leadFields(...args);
+}
+function leadDetails(...args) {
+  return admissionsScreen().leadDetails(...args);
+}
+function applicationsView(...args) {
+  return admissionsScreen().applicationsView(...args);
+}
+function appTable(...args) {
+  return admissionsScreen().appTable(...args);
+}
+function chooseAttachmentStudent(...args) {
+  return admissionsScreen().chooseAttachmentStudent(...args);
+}
+function studentApplications(...args) {
+  return admissionsScreen().studentApplications(...args);
+}
+function manageStudentApplications(...args) {
+  return admissionsScreen().manageStudentApplications(...args);
+}
+function extraApplicationDialog(...args) {
+  return admissionsScreen().extraApplicationDialog(...args);
+}
+
+function visaScreen() {
+  return visaViews({
+    state,
+    leadBy,
+    actor,
+    me,
+    filters,
+    filterLeads,
+    statusFilter,
+    appBy,
+    staffName,
+    leadDetails,
+    staffOptions,
+    documentCategories,
+    docsList,
+    dialog,
+  });
+}
+function visaView(...args) {
+  return visaScreen().visaView(...args);
+}
+function visaTable(...args) {
+  return visaScreen().visaTable(...args);
+}
+function visaDialog(...args) {
+  return visaScreen().visaDialog(...args);
+}
+
+function reportsScreen() {
+  return reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, staffOptions });
+}
+function reportsView(...args) {
+  return reportsScreen().reportsView(...args);
+}

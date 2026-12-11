@@ -1,0 +1,90 @@
+import { goBtn, panel, table, button, empty, esc } from './view-controls.mjs';
+import { pages, metrics, who, taskDay } from './enterprise.mjs';
+import { dashboardSummary } from './dashboard-summary.mjs';
+import { visualDashboard } from './visual-dashboard.mjs';
+import { stageOverview } from './operational-summary.mjs';
+export function dashboardPage({
+  state,
+  actor,
+  dashboardPeriod,
+  dashboardDate,
+  addon,
+  ops,
+  me,
+  isLeadership,
+  isHR,
+  leadTable,
+  myNotices,
+  staffName,
+}) {
+  const role = me().accessRole,
+    m = metrics(state, actor);
+  const duties = {
+    Owner: 'Organisation-wide visibility. Clear decisions. Final authorisation.',
+    Operations: 'Keep the team moving, balance workloads and catch delays early.',
+    Management: 'Support your people with clear records, reviews and approvals.',
+    'Relationship Management': 'Guide your team from the first lead to successful enrolment.',
+    'Admission Team': 'Turn today’s priorities into progress for your students.',
+    'Marketing Team': 'Build meaningful leads and connect them to the right team.',
+  };
+  return `<div class="dashboard-home">${visualDashboard({ state, actor, period: dashboardPeriod, day: dashboardDate, metrics: m, allowed: pages(state, actor) })}<div class="columns dashboard-columns"><div class="dashboard-work">${addon.tasksPanel()}${role === 'Management' ? '' : panel('Recent leads', leadTable(m.leads.slice(0, 5)), goBtn('View register →', 'leads'))}${role === 'Management' ? '' : stageOverview(m.apps)}${panel('Latest activity', auditTable(state.audit.filter((a) => isLeadership() || a.actorId === actor || (isHR() && ['Staff', 'HR', 'appraisal', 'query', 'disbursement'].some((k) => a.action.toLowerCase().includes(k.toLowerCase())))).slice(0, 8)))}</div><div class="dashboard-sidebar">${ops.newsPanel()}${role === 'Owner' ? '' : panel('Attention desk', `<div class="step"><span class="stepnum">${m.overdue}</span><div><strong>Follow-ups overdue</strong><small>Submitted applications use their recorded follow-up deadlines. Other active stages use the five-day default.</small></div></div><div class="step"><span class="stepnum">${myNotices().length}</span><div><strong>Mandatory messages</strong><small>Owner messages require acknowledgement.</small></div></div><div class="inline-actions">${button('Log an issue', 'newIssue')}</div>`)}${panel(
+    'Overdue tasks',
+    state.tasks
+      .filter(
+        (t) =>
+          !t.done &&
+          t.day < taskDay() &&
+          (isLeadership() || t.staffId === actor || who(state, t.staffId)?.managerId === actor),
+      )
+      .map(
+        (t) =>
+          `<div class="issueitem"><strong>${esc(t.text)}</strong><small>${esc(staffName(t.staffId))} · ${esc(t.day)}</small>${goBtn('Open tasks', 'tasks')}</div>`,
+      )
+      .join('') || empty('No overdue tasks.'),
+  )}${panel(
+    'Unresolved issues',
+    state.issues
+      .filter(
+        (i) =>
+          !i.resolvedAt && (isLeadership() || i.staffId === actor || who(state, i.staffId)?.managerId === actor),
+      )
+      .map(
+        (i) =>
+          `<div class="issueitem"><strong>${esc(i.title)}</strong><p>${esc(i.notes)}</p>${button('Resolve issue', 'resolveIssue', i.id)}</div>`,
+      )
+      .join('') || empty('No unresolved issues in this view.'),
+  )}${panel('Your role focus', `<p class="section-source">${duties[role]}<br>Reports and records are scoped to your role. Your account opens only its assigned platform.</p>`)}</div></div><div class="dashboard-outcomes">${performancePanel()}</div></div>`;
+  function auditTable(rows) {
+    return table(
+      ['When', 'Staff', 'Activity'],
+      rows.map((a) => [new Date(a.at).toLocaleString(), esc(staffName(a.actorId)), esc(a.action)]),
+    );
+  }
+  function performancePanel() {
+    const d = dashboardSummary(state, dashboardPeriod, dashboardDate);
+    const groups = [
+      ['Countries most applied to', d.countries, false],
+      ['Universities most applied to', d.universities, false],
+      ['Top performing staff', d.staff, true],
+      ['Top performing agents', d.agents, true],
+    ];
+    return panel(
+      'Application insights',
+      `<div class="inline-actions"><label>Period <select id="dashboardPeriod">${[
+        ['day', 'Day'],
+        ['week', 'Week'],
+        ['month', 'Month'],
+        ['year', 'Year'],
+      ]
+        .map(([v, l]) => `<option value="${v}" ${v === dashboardPeriod ? 'selected' : ''}>${l}</option>`)
+        .join(
+          '',
+        )}</select></label><label>Date in period <input id="dashboardDate" type="date" value="${dashboardDate}"></label></div><p class="hint">${esc(d.label)} · Lagos time · ${d.total} applications created in this period. Includes only records you can access. Each application counts separately, including multiple applications for one student.</p><div class="staff-performance">${groups
+        .map(([title, rows, performance]) => {
+          const max = Math.max(1, ...rows.map((r) => r.count));
+          return `<section><h3>${title}</h3>${rows.map((r, i) => `<div><strong>${i + 1}. ${esc(r.name)}</strong><small> · ${r.count} application${r.count === 1 ? '' : 's'}${performance ? ` · ${r.enrolled} enrolled · ${r.offers} offers · ${r.submitted} submitted` : ''}</small><div class="performance-bar" title="${r.count} applications"><i style="width:${Math.round((r.count / max) * 100)}%"></i></div></div>`).join('') || empty('No applications in this period.')}</section>`;
+        })
+        .join('')}</div>`,
+    );
+  }
+}

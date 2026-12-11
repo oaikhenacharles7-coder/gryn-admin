@@ -1,0 +1,236 @@
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const backend = pathToFileURL(path.resolve(process.env.GRYN_BACKEND_DIR || '../gryn-crm-backend') + '/');
+const source = (file) => import(new URL(file, backend));
+const { fixture } = await source('tests/phase-one-db.mjs');
+const { migrate, taskDay } = await source('lib/gryn/enterprise.mjs');
+const { readWorkspace } = await source('lib/gryn/storage.mjs');
+const { securitySchema } = await source('lib/gryn/security.mjs');
+const { mfaSchema } = await source('lib/gryn/mfa.mjs');
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
+const randomKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+const env = {
+  CRM_ENABLED: 'true',
+  CRM_STAFF_MODULES: 'true',
+  CRM_FAST_STAFF_POLL: 'true',
+  CRM_SECURITY_V2: 'true',
+  CRM_BACKUP_SIGNING_KEY: randomKey(),
+  MFA_ENCRYPTION_KEY: randomKey(),
+};
+globalThis.__phaseOneEnv = env;
+// No live bindings, documents or mail connections in this route test.
+const virtual = {
+  'cloudflare:workers': 'export const env=globalThis.__phaseOneEnv',
+  'cloudflare:sockets': 'export function connect(){throw Error("Unexpected socket")}',
+  'pdf-lib':
+    'export class PDFDocument{};export class PDFDict{};export class PDFArray{};export class PDFName{};export class PDFRef{};export class PDFString{};export class PDFHexString{};export class PDFNumber{}',
+  'postal-mime': 'export default class PostalMime{}',
+};
+const hooks = registerHooks({
+  resolve(id, ctx, next) {
+    if (Object.hasOwn(virtual, id))
+      return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(virtual[id]) };
+    return next(id, ctx);
+  },
+});
+const { default: worker } = await source('worker.mjs');
+hooks.deregister();
+async function setup(s = migrate()) {
+  const { sql, db } = await fixture(s);
+  env.DB = db;
+  env.CRM_PRIVILEGED_MFA = 'false';
+  sql.exec(
+    'DROP TABLE mfa_accounts;' +
+      mfaSchema +
+      securitySchema +
+      readFileSync(new URL('migrations/phase-two.sql', backend), 'utf8') +
+      'CREATE TABLE uploads(id TEXT PRIMARY KEY, actor TEXT, type TEXT);',
+  );
+  const blobs = new Map();
+  env.BUCKET = {
+    put: (k, v) => blobs.set(k, Buffer.from(v)),
+    delete: (k) => blobs.delete(k),
+    list: ({ prefix }) => ({
+      objects: [...blobs.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })),
+    }),
+    get(k) {
+      const v = blobs.get(k);
+      if (v)
+        return {
+          body: v,
+          text: () => v.toString(),
+          json: () => JSON.parse(v),
+          arrayBuffer: () => new Uint8Array(v).buffer,
+        };
+    },
+  };
+  return { sql, db, blobs };
+}
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const legacy = process.env.GRYN_TEST_LEGACY === 'true';
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+const root = process.cwd() + '/.vercel/output/static';
+try {
+  for (const [file, actor, width] of [
+    ['dashboard', 'demo-owner', 1400],
+    ['staff', 'staff-1', 390],
+  ]) {
+    const state = migrate();
+    state.tasks = [{ id: 't1', day: taskDay(), text: 'Check case', done: false, staffId: actor }];
+    const { sql, db } = await setup(state);
+    const p = await browser.newPage({ viewport: { width, height: 850 } });
+    p.setDefaultTimeout(4300);
+    const errors = [],
+      logs = [],
+      features = [];
+    let interruptMail = true;
+    if (width < 500) await p.addInitScript(() => localStorage.setItem('gryn-theme', 'dark'));
+    p.on('pageerror', (e) => {
+      errors.push(e.message);
+      console.log('ERR', e.stack?.slice(0, 275));
+    });
+    await p.addInitScript(() => {
+      window.structuredClone ??= (o) => JSON.parse(JSON.stringify(o));
+      AbortSignal.timeout ??= () => new AbortController().signal;
+      crypto.randomUUID ??= () =>
+        Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
+      Array.prototype.at ??= function (i) {
+        return this[i < 0 ? this.length + i : i];
+      };
+      Object.hasOwn ??= (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    });
+    await p.route('**/*', async (route) => {
+      const req = route.request(),
+        u = new URL(req.url()),
+        path = u.pathname;
+      if (u.host !== 'localhost' || decodeURIComponent(path).includes('..')) return route.abort();
+      if (path.startsWith('/features/')) features.push(path);
+      if (interruptMail && path.startsWith('/features/staff-email-')) {
+        interruptMail = false;
+        return route.abort();
+      }
+      if (/^\/api\/gryn\/(state|modules\/|security\/)/.test(path)) {
+        const r = await worker.fetch(
+          new Request('https://example.test' + path + u.search, {
+            method: req.method(),
+            headers: { ...req.headers(), origin: 'https://example.test', Cookie: 'gryn_session=' + actor },
+            body: req.postData() || undefined,
+          }),
+          env,
+        );
+        const data = await r.json();
+        logs.push([path, r.status, !!data.patch, req.method()]);
+        if (!r.ok) console.log('HTTP', r.status, data.error);
+        return route.fulfill({ status: r.status, json: data });
+      }
+      if (path.startsWith('/api/'))
+        return route.fulfill({
+          json: {
+            connected: true,
+            networkEnabled: true,
+            email: 'test@example.org',
+            messages: [],
+            folder: 'inbox',
+            cases: [],
+            accounts: [],
+            items: [],
+          },
+        });
+      return route.fulfill({
+        path: root + path,
+        ...(path.endsWith('.mjs') ? { contentType: 'application/javascript' } : {}),
+      });
+    });
+    try {
+      await p.goto('http://localhost/' + file + '.html', { waitUntil: 'domcontentloaded' });
+      await p.waitForSelector('.dashboard-home');
+      if (width < 500) assert.ok(await p.locator('[data-theme=dark]').count());
+      assert.equal(features.length, 0);
+      assert.equal(await p.locator('style[data-source="mailbox.css"]').count(), 0);
+      const go = async (key) => {
+        await p.evaluate((k) => (location.hash = k), key);
+        await p.waitForSelector('body[data-page="' + key + '"]', { state: 'attached' });
+      };
+      await go('tasks');
+      await p.locator('input[data-task="t1"]').check();
+      await p.waitForTimeout(1300);
+      assert.ok(
+        logs.some(([k, s, patch, m]) => k.endsWith('/state') && s === 200 && patch !== legacy && m === 'POST'),
+      );
+      assert.equal((await readWorkspace(db)).state.tasks.find((t) => t.id === 't1').done, true);
+      if (!legacy)
+        for (const key of ['leads', 'applications', 'tasks', 'notifications']) {
+          await go(key);
+          await p.getByText('Quick list', { exact: true }).first().click();
+          await p.waitForSelector('[data-list-root] [data-reload]:enabled');
+          assert.ok(logs.some(([k, s]) => k.endsWith('modules/' + key) && s === 200));
+          await p.getByText('Full register', { exact: true }).first().click();
+        }
+      for (const key of [
+        'visa',
+        'payments',
+        'reports',
+        'profile',
+        ...(file === 'dashboard' ? ['monitor', 'staff', 'users', 'admin'] : []),
+      ]) {
+        await go(key);
+        if (key === 'payments') {
+          for (const tab of [
+            'register',
+            'vouchers',
+            'payroll',
+            'invoices',
+            'budgets',
+            'ledger',
+            'financial',
+            'overview',
+          ]) {
+            const choice = p.locator('[data-sub="' + tab + '"]').first();
+            if (await choice.count()) await choice.evaluate((node) => node.click());
+          }
+        }
+      }
+      await go('settings');
+      if (!legacy && file === 'dashboard') {
+        await p.locator('[data-owner-controls] summary').click();
+        await p.locator('[data-sessions]').click();
+        await p
+          .getByText(/This account/)
+          .first()
+          .waitFor();
+        await p.locator('[data-collection]').selectOption('tasks');
+        await p.locator('[data-record]').fill('t1');
+        await p.locator('[data-history]').click();
+        await p.waitForSelector('[data-results] summary');
+      } else assert.equal(await p.locator('[data-owner-controls]').count(), 0);
+      await go('social');
+      await p.waitForSelector('#socialMediaWorkspace');
+      await go('enquiries');
+      await p.waitForSelector('#schoolEnquiriesWorkspace');
+      await go('email');
+      await p.locator('[data-feature=email] button').click();
+      await p.waitForSelector('#staffEmailWorkspace');
+      assert.equal(features.filter((f) => f.includes('staff-email-')).length, 2);
+      assert.equal(await p.locator('style[data-source="mailbox.css"]').count(), 1);
+      await go('dashboard');
+      await p.waitForSelector('.dashboard-home');
+      assert.equal(
+        logs.some(([k, s]) => k.endsWith('activity') && s === 200),
+        !legacy,
+      );
+      assert.deepEqual(errors, []);
+      console.log(file, 'passed', features.length, logs.length);
+    } catch (e) {
+      console.log(file, logs, features, (await p.locator('body').innerText()).slice(-320));
+      throw e;
+    }
+    await p.close();
+    sql.close();
+  }
+} finally {
+  await browser.close();
+}

@@ -1,34 +1,149 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {build} from 'esbuild';
+import { build, transform } from 'esbuild';
 
-// Keep the two entry points usable when secondary asset requests stall.
-// The HTML contains public client code only. Staff data still requires the authenticated API.
-export async function packageDashboards(output) {
- const bundle=await build({
-  entryPoints:['public/portal.mjs'], bundle:true, platform:'browser',format:'esm',
-  target:'es2022',minify:true,write:false,metafile:true,external:['/vendor/*']
- });
- const module=Object.values(bundle.metafile.outputs)[0];
- if(module.exports.length||module.imports.some(i=>i.kind!=='dynamic-import'))throw Error('Unexpected dashboard startup import or export');
- const code=bundle.outputFiles[0].text;
- if(/<\/script/i.test(code))throw Error('Unsafe inline dashboard script');
- for(const name of ['dashboard.html','staff.html']){
-  const out=path.join(output,name);
-  let html=fs.readFileSync(out,'utf8');
-  const links=/<link rel="stylesheet" href="\/?([\w.-]+\.css)(?:\?[^"]*)?">/g;
-  html=html.replace(links,(_,file)=>{
-   const css=fs.readFileSync(path.join(output,file),'utf8');
-   if(/<\/style|@import\b/i.test(css))throw Error('Unexpected external dependency in '+file);
-   return '<style data-source="'+file+'">'+css+'</style>';
+const screens = {
+  email: 'staff-email',
+  enquiries: 'school-enquiries',
+  social: 'social-workspace',
+  security: 'security-panel',
+  summaries: 'module-lists',
+  emailSetup: 'email-setup',
+  socialSetup: 'social-setup',
+  coridr: 'coridr',
+  quarterly: 'quarterly-commission',
+  tools: 'workspace-tool-dialog',
+};
+const features = Object.values(screens);
+async function stylesheet(file) {
+  const source = await fs.promises.readFile(path.join('public', file), 'utf8');
+  if (/<\/style|@import\b/i.test(source)) throw Error('Unexpected external dependency in ' + file);
+  const { code } = await transform(source, {
+    loader: 'css',
+    minify: true,
+    target: 'es2022',
+    legalComments: 'none',
   });
-  const entry=/import\('\.\/portal\.mjs[^']*'\)\.catch/;
-  if(!entry.test(html))throw Error('Missing dashboard entry point in '+name);
-  html=html.replace(/<link rel="modulepreload"[^>]*>/g,'')
-   .replace('<script type="module" src="/document-sharing.mjs"></script>','')
-   .replace(entry,()=>'(async()=>{\n'+code+'\n})().catch');
-  if(!html.includes('data-source="workspace.css"')||!html.includes('data-source="portal.css"'))throw Error('Missing core styles');
-  fs.writeFileSync(out,html);
-  console.log(name, Object.keys(bundle.metafile.inputs).length,'modules bundled,',Buffer.byteLength(html),'bytes');
- }
+  if (/<\/style/i.test(code)) throw Error('Unsafe CSS');
+  return code;
+}
+export function frontendOptions(env = process.env) {
+  return {
+    modules: env.GRYN_STAFF_MODULES === 'true',
+    security: env.GRYN_SECURITY_V2 === 'true',
+    saves: env.GRYN_COMPACT_SAVES === 'true',
+  };
+}
+
+// Leave dashboard startup independent of feature downloads. Each optional
+// screen is a self-contained, content-addressed module with no dependency chain.
+export async function packageDashboards(output) {
+  const common = {
+    bundle: true,
+    platform: 'browser',
+    format: 'esm',
+    target: 'es2022',
+    minify: true,
+    metafile: true,
+    external: ['/vendor/*'],
+    legalComments: 'none',
+  };
+  const chunks = await build({
+    ...common,
+    entryPoints: features.map((f) => 'public/' + f + '.mjs'),
+    plugins: [
+      {
+        name: 'mail-styles',
+        setup(ctx) {
+          ctx.onLoad({ filter: /staff-email\.mjs$/ }, async (args) => {
+            const css = await stylesheet('mailbox.css');
+            const script = await fs.promises.readFile(args.path, 'utf8');
+            return {
+              loader: 'js',
+              contents: `if(!document.querySelector('style[data-source="mailbox.css"]')){
+     const style=document.createElement('style');
+     style.dataset.source='mailbox.css';
+     style.textContent=${JSON.stringify(css)};
+     document.head.append(style);
+    }\n${script}`,
+            };
+          });
+        },
+      },
+    ],
+    outdir: path.join(output, 'features'),
+    entryNames: '[name]-[hash]',
+    outExtension: { '.js': '.mjs' },
+  });
+  const urls = new Map(
+    Object.entries(chunks.metafile.outputs).map(([file, info]) => [
+      path.basename(info.entryPoint),
+      '/features/' + path.basename(file),
+    ]),
+  );
+  const featureURLs = Object.fromEntries(
+    Object.entries(screens).map(([key, file]) => [key, urls.get(file + '.mjs')]),
+  );
+  const bundle = await build({
+    ...common,
+    entryPoints: ['public/portal.mjs'],
+    write: false,
+    define: { __GRYN_FEATURES__: JSON.stringify(frontendOptions()), __GRYN_CHUNKS__: JSON.stringify(featureURLs) },
+    plugins: [
+      {
+        name: 'optional-screens',
+        setup(ctx) {
+          ctx.onResolve({ filter: /\.mjs$/ }, (args) => {
+            if (args.kind !== 'dynamic-import') return;
+            const url = urls.get(path.basename(args.path));
+            if (url) return { path: url, external: true };
+          });
+        },
+      },
+    ],
+  });
+  const module = Object.values(bundle.metafile.outputs)[0];
+  if (module.exports.length || module.imports.some((i) => i.kind !== 'dynamic-import'))
+    throw Error('Unexpected dashboard startup import or export');
+  const code = bundle.outputFiles[0].text;
+  if (/<\/script/i.test(code)) throw Error('Unsafe inline dashboard script');
+  const styles = new Map();
+  for (const name of ['dashboard.html', 'staff.html']) {
+    const out = path.join(output, name);
+    let html = fs.readFileSync(out, 'utf8');
+    const links = /<link rel="stylesheet" href="\/?([\w.-]+\.css)(?:\?[^"]*)?">/g;
+    const files = [...new Set([...html.matchAll(links)].map((m) => m[1]))];
+    await Promise.all(
+      files
+        .filter((f) => f !== 'mailbox.css' && !styles.has(f))
+        .map(async (file) => {
+          styles.set(file, await stylesheet(file));
+        }),
+    );
+    // Keep cascade order, including night mode and media rules, across both portals.
+    const seen = new Set();
+    html = html.replace(links, (_, file) => {
+      if (file === 'mailbox.css' || seen.has(file)) return '';
+      seen.add(file);
+      return '<style data-source="' + file + '">' + styles.get(file) + '</style>';
+    });
+    const entry = /import\('\.\/portal\.mjs[^']*'\)\.catch/;
+    if (!entry.test(html)) throw Error('Missing dashboard entry point in ' + name);
+    html = html
+      .replace(/<link rel="modulepreload"[^>]*>/g, '')
+      .replace('<script type="module" src="/document-sharing.mjs"></script>', '')
+      .replace(entry, () => '(async()=>{\n' + code + '\n})().catch');
+    if (!html.includes('data-source="workspace.css"') || !html.includes('data-source="portal.css"'))
+      throw Error('Missing core styles');
+    fs.writeFileSync(out, html);
+    console.log(
+      name,
+      Object.keys(bundle.metafile.inputs).length,
+      'core modules,',
+      urls.size,
+      'optional bundles,',
+      Buffer.byteLength(html),
+      'bytes',
+    );
+  }
 }
