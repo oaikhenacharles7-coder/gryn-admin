@@ -3,15 +3,15 @@
 const startupTimer=setTimeout(()=>{
  const msg=document.querySelector('#content > p[role=status]');
  if(!msg)return;
- msg.textContent='Still connecting. You can wait or ';
+ msg.textContent='Waiting for your staff profile. You can wait or ';
  const retry=document.createElement('button');retry.textContent='Retry loading';retry.onclick=()=>location.reload();msg.append(retry);
-},12000);
+},15000);
 import('./portal.mjs?v=start2').catch(error=>{
  if(error.status===401)return;
  const status=document.querySelector('.savestate'),content=document.querySelector('#content');
  status.textContent=error.status===403?'Access unavailable':'Unable to load CRM';
  const message=document.createElement('p');message.setAttribute('role','alert');
- message.textContent=error.status===403?'This account does not have access to this page.':navigator.onLine===false?'You are offline. Reconnect, then try again.':'The CRM could not finish loading. Try again or sign in again.';
+ message.textContent=error.status===403?'This account does not have access to this page.':navigator.onLine===false?'You are offline. Reconnect, then try again.':error.name==='AbortError'?'The staff profile request timed out. Check your connection and try again.':error.status?'CRM request failed (HTTP '+error.status+'). Please try again.':'The dashboard could not start. Please retry or sign in again.';
  const retry=document.createElement('button');retry.textContent='Try again';retry.onclick=()=>location.reload();
  const login=document.createElement('a');login.href='/index.html?portal='+ (location.pathname.includes('staff')?'staff':'admin');login.textContent='Sign in again';
  content.replaceChildren(message,retry,document.createTextNode(' · '),login);

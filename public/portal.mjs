@@ -46,7 +46,10 @@ let dashboardPeriod='month',dashboardDate=lagosDay();
 const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let signingOut=false,leaving=false;let stagedFiles=[];async function connectWorkspace(){
  const status=document.querySelector('.savestate');
  try{
-  const data=await requestJSON('/api/gryn/state',undefined,{attempts:3,onRetry:()=>{status.textContent='Connection interrupted. Retrying…';}});
+  const loading=document.querySelector('#content > p[role=status]');
+  const update=message=>{status.textContent=message;if(loading)loading.textContent=message;};
+  update('Loading your staff profile…');
+  const data=await requestJSON('/api/gryn/state',undefined,{attempts:2,timeoutMs:12000,onRetry:()=>update('The server did not respond in time. Retrying once…')});
   if(!data.state?.staff?.some(u=>u.id===data.actor)||!Array.isArray(data.actors))throw Error('Could not load your staff profile.');
   status.textContent='Connected';return data;
  }catch(error){
