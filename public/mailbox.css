@@ -68,7 +68,7 @@
 
 
   #staffEmailWorkspace.gm.compact .gm-grid{display:block}
-  #staffEmailWorkspace.gm.compact :is(.gm-top strong,[data-account],.gm-side button:not([data-email-page=compose])){display:none}
+  #staffEmailWorkspace.gm.compact :is([data-account],.gm-side button:not([data-email-page=compose])){display:none}
   #staffEmailWorkspace.gm.compact.show-folders .gm-side button{display:flex}
   #staffEmailWorkspace.gm.compact .gm-side [data-email-page=compose]{position:fixed;bottom:20px;right:22px;z-index:8;box-shadow:0 2px 10px #19274038}
   #staffEmailWorkspace.gm.compact [role=search]{min-width:0;padding:3px}
@@ -86,3 +86,21 @@
 #staffEmailWorkspace.gm .gm-row.selected{background:var(--active)}
 #staffEmailWorkspace.gm [data-dock] [data-send-status]{padding:8px}
 #staffEmailWorkspace.gm [data-dock] textarea{resize:vertical}
+
+/* Keep the Mail toolbar directly under Live Desk in both portals. */
+body[data-page="email"] .shell main {padding-top:4px!important}
+body[data-page="email"] .shell main > .page-heading {display:none!important}
+#staffEmailWorkspace.gm {padding-top:4px;scroll-margin-top:112px}
+#staffEmailWorkspace.gm .gm-top {padding-bottom:6px}
+#staffEmailWorkspace.gm [data-mail-notices] > :is(#loginLocationBanner,#storagewarning) {margin:4px 0 8px;padding:8px 12px}
+#staffEmailWorkspace.gm [data-mail-notices] button {border:1px solid currentColor;padding:5px 10px}
+#staffEmailWorkspace.gm [data-email-reader] {scroll-margin-top:112px}
+#staffEmailWorkspace.gm .gm-footer {display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;padding:16px 0 4px;margin-top:20px;border-top:1px solid var(--line-mail)}
+#staffEmailWorkspace.gm .gm-footer [data-read-next]:enabled {background:#0b57d0;color:white}
+#staffEmailWorkspace.gm.compact .gm-footer {padding-bottom:12px}
+#staffEmailWorkspace.gm.compact .gm-footer button {flex:1;padding:10px 6px}
+#staffEmailWorkspace.gm.compact .gm-top strong {display:block;width:auto;font-size:17px}
+@media(max-width:480px){
+ #staffEmailWorkspace.gm.compact [role=search] [data-tool=clear]{display:none}
+ #staffEmailWorkspace.gm.compact .gm-top button {padding:6px}
+}
