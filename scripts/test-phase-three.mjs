@@ -321,13 +321,42 @@ try {
       assert.equal(features.filter((f) => f.includes('staff-email-')).length, 2);
       assert.equal(await p.locator('style[data-source="mailbox.css"]').count(), 1);
       if (focus) {
+        p.on('dialog', dialog => dialog.accept());
         await p.locator('[data-mail-open="1"]').click();
         await p.getByRole('heading',{name:'Conditional offer for sample application'}).waitFor();
-        await p.getByRole('button',{name:'Read next email'}).click();
+        const reader = p.locator('[data-email-reader]');
+        for (const name of ['Reply','Reply all','Forward','Archive','Spam','Delete']) {
+          assert.ok(await reader.getByRole('button',{name,exact:true}).isVisible(),name);
+        }
+        await reader.getByText('More',{exact:true}).click();
+        assert.ok(await reader.getByRole('button',{name:'High contrast'}).isVisible());
+        await reader.getByText('More',{exact:true}).click();
+        await reader.getByRole('button',{name:'Open attachment Offer checklist.txt'}).click();
+        await reader.locator('.mail-file-preview pre').getByText('Offer checklist',{exact:false}).waitFor();
+        assert.equal(await reader.getByRole('link',{name:'Download',exact:true}).getAttribute('download'),'Offer checklist.txt');
+        if (process.env.GRYN_SCREENSHOTS === 'true') await p.screenshot({path:file+'-mail-actions.png',fullPage:true});
+        await reader.getByRole('button',{name:'Reply',exact:true}).click();
+        const dock = p.locator('[data-dock]');
+        assert.equal(await dock.locator('input[name=to]').inputValue(),'admissions@example.test');
+        await dock.getByRole('button',{name:'Discard',exact:true}).click();
+        await reader.getByRole('button',{name:'Reply all',exact:true}).click();
+        assert.equal(await dock.locator('input[name=cc]').inputValue(),'case-team@example.test');
+        await dock.getByRole('button',{name:'Discard',exact:true}).click();
+        await reader.getByRole('button',{name:'Forward',exact:true}).click();
+        await dock.getByRole('button',{name:'Remove Offer checklist.txt'}).waitFor();
+        await dock.locator('input[name=to]').fill('recipient@example.test');
+        await dock.getByRole('button',{name:'Send test email'}).click();
+        await p.getByText('Test email saved to Sample Sent. No email was sent.').waitFor();
+        await reader.getByRole('button',{name:'Read next email'}).click();
         await p.getByRole('heading',{name:'Deposit deadline for January intake'}).waitFor();
-        if (process.env.GRYN_SCREENSHOTS === 'true') await p.screenshot({path:file+'-mail.png',fullPage:true});
-        await p.getByRole('button',{name:'Back to inbox'}).click();
-        await p.locator('[data-mail-open="1"]').waitFor();
+        await reader.getByRole('button',{name:'Delete',exact:true}).click();
+        await p.locator('[data-mail-open="2"]').waitFor({state:'detached'});
+        await p.locator('[data-mail-open="1"]').click();
+        await reader.getByRole('button',{name:'Archive',exact:true}).click();
+        await p.locator('[data-mail-open="1"]').waitFor({state:'detached'});
+        await p.locator('[data-mail-open="3"]').click();
+        await reader.getByRole('button',{name:'Back to inbox'}).click();
+        await p.locator('[data-mail-open="3"]').waitFor();
       }
       await go('dashboard');
       await p.waitForSelector(dashboardSelector);
