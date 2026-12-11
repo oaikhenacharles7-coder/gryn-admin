@@ -2,6 +2,19 @@ const E=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt
 export const NAV_GROUPS=[['Overview',['dashboard','tasks','chat','email','social','notifications']],['Recruitment management',['enquiries','leads','applications','payments','visa','referrals']],['Business intelligence',['reports','monitor']],['Administration',['users','staff','admin','settings','profile']]];
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}},write=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value))}catch{}};
 export function renderNavigation(nav,allowed,route,actor){const favourites=read('gii-ui-'+actor,{}).favourites||[],used=new Set();const item=([key,label,icon])=>{used.add(key);return `<button class="${route===key?'active':''}" data-route="${key}" aria-current="${route===key?'page':'false'}" title="${E(label)}"><span class="ico">${icon}</span><span class="nav-title">${E(label)}</span></button>`};const list=nav.filter(([key])=>allowed.includes(key)),fav=list.filter(([key])=>favourites.includes(key));let html=fav.length?`<details class="nav-group" open><summary>Favourites</summary>${fav.map(item).join('')}</details>`:'';for(const [label,keys] of NAV_GROUPS){const rows=list.filter(([key])=>keys.includes(key));if(rows.length)html+=`<details class="nav-group" open><summary>${label}</summary>${rows.map(item).join('')}</details>`;}const rest=list.filter(([key])=>!used.has(key));if(rest.length)html+=`<details class="nav-group" open><summary>More tools</summary>${rest.map(item).join('')}</details>`;return html;}
+export function renderFocusNavigation(nav, allowed, route, actor, expanded) {
+  const labels = { dashboard: 'Today', tasks: 'Daily tasks', email: 'Mail', applications: 'Applications' };
+  const visible = Object.keys(labels).filter(key => allowed.includes(key));
+  const pinned = visible.map(key => {
+    const active = route === key;
+    return '<button class="focus-nav-item ' + (active ? 'active' : '') + '" data-route="' + key +
+      '" aria-current="' + (active ? 'page' : 'false') + '"><span class="nav-title">' + labels[key] + '</span></button>';
+  }).join('');
+  const remaining = allowed.filter(key => !visible.includes(key));
+  return '<div class="focus-nav-main">' + pinned + '</div>' + (remaining.length ?
+    '<details class="focus-all-tools"' + (expanded || remaining.includes(route) ? ' open' : '') +
+    '><summary>All tools</summary>' + renderNavigation(nav, remaining, route, actor) + '</details>' : '');
+}
 export function authorizedSearch(s,actor,allowed,nav,query){const q=String(query||'').trim().toLowerCase();const rows=nav.filter(([key,label])=>allowed.includes(key)&&(!q||label.toLowerCase().includes(q))).map(([key,label])=>({kind:'page',id:key,title:label,detail:'Menu'}));if(q)for(const l of s.leads||[])if([l.name,l.email,l.school,l.country,l.course].join(' ').toLowerCase().includes(q))rows.push({kind:'student',id:l.id,title:l.name,detail:[l.school,l.country].filter(Boolean).join(' · ')||'Student profile'});return rows.slice(0,25);}
 export function priorityCounts(tasks,actor,day){const own=tasks.filter(t=>t.staffId===actor);return {overdue:own.filter(t=>!t.done&&t.day<day).length,today:own.filter(t=>!t.done&&t.day===day).length,upcoming:own.filter(t=>!t.done&&t.day>day).length,completed:own.filter(t=>t.done&&t.day===day).length};}
 export function installWorkspaceDesign(ctx){let recent=[];const prefKey='gii-ui-'+ctx.actor(),prefs=read(prefKey,{});document.body.classList.toggle('nav-collapsed',!!prefs.collapsed);document.body.classList.toggle('design-density-compact',prefs.density==='compact');

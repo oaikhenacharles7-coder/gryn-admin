@@ -28,7 +28,7 @@ import { reviewQueue } from './quality-queue.mjs';
 import { workflowPanel, installWorkflowReview } from './workflow-review.mjs';
 import { workflowActive } from './workflow-policy.mjs';
 import { mountOfficeOverview } from './payment-overview.mjs';
-import { renderNavigation, installWorkspaceDesign } from './workspace-design.mjs';
+import { renderNavigation, renderFocusNavigation, installWorkspaceDesign } from './workspace-design.mjs';
 import { studentProfile, installStudentTabs } from './student-360.mjs';
 import { uploadBatch, showUploadResults } from './upload-batch.mjs';
 import { installChatExpressions } from './chat-expressions.mjs';
@@ -585,7 +585,10 @@ function render() {
   $('#actor').disabled = allowedActors.length < 2;
   $('#rolecaption').innerHTML = esc(me().accessRole) + '<br><span class="fine">' + esc(me().name) + '</span>';
   const available = pages(state, actor);
-  $('#nav').innerHTML = renderNavigation(NAV, available, route, actor);
+  const navRoot = $('#nav');
+  navRoot.innerHTML = capabilities.focus
+    ? renderFocusNavigation(NAV, available, route, actor, !!navRoot.querySelector('.focus-all-tools[open]'))
+    : renderNavigation(NAV, available, route, actor);
   const nav = NAV.find((n) => n[0] === route);
   $('#crumb').textContent = nav?.[1] || 'Dashboard';
   $('#eyebrow').textContent = me().accessRole.toUpperCase();

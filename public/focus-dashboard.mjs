@@ -1,4 +1,4 @@
-import { archivedWork } from './enterprise.mjs';
+import { archivedWork, taskDay } from './enterprise.mjs';
 import { button, empty, esc, goBtn, panel } from './view-controls.mjs';
 
 const stages = [
@@ -11,16 +11,30 @@ const stages = [
 ];
 const rejected = new Set(['Cancelled', 'Rejected', 'Closed', 'Lost', 'Defer', 'Deferred']);
 
-export function focusDashboard({ metrics, name, queue, allowed }) {
+export function focusDashboard({ metrics, name, queue, allowed, tasks, actor }) {
   const date = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Africa/Lagos',
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   }).format(new Date());
+  const taskCount = tasks.filter(t => t.staffId === actor && !t.done && t.day === taskDay()).length;
+  const priorities = [
+    ['Due today', 'My open tasks', taskCount, 'tasks', 'today'],
+    ['Overdue', 'Application follow-ups', metrics.overdue, 'applications', 'overdue'],
+    ['Unattended', 'Enquiries to review', metrics.unattended, 'leads', 'unattended'],
+  ].filter(([, , , route]) => allowed.includes(route));
+  const queueButton = '<button class="focus-action" type="button" data-focus-open-queue>Open work queue →</button>';
   const heading = '<section class="focus-hero"><div><p class="focus-date">' + esc(date) + '</p>' +
-    '<h1>Welcome, ' + esc(name) + '.</h1><p>Track applications, deadlines and follow-ups.</p></div>' +
-    (queue ? '<button class="focus-action" type="button" data-focus-open-queue>Open work queue →</button>' :
-      allowed.includes('tasks') ? goBtn('Open tasks →', 'tasks') : '') + '</section>';
-  if (!allowed.includes('applications')) return '<div class="focus-dashboard">' + heading + '</div>';
+    '<h1>Today’s work</h1><p>' + esc(name) + '</p></div>' + (queue ? queueButton : '') + '</section>';
+  const agenda = priorities.length ? '<section class="focus-agenda" aria-label="Work priorities">' +
+    priorities.map(([label, description, count, route, kind]) =>
+      '<button class="focus-priority focus-' + kind + '" type="button" data-route="' + route + '">' +
+      '<span><b>' + label + '</b><small>' + description + '</small></span><strong>' + count +
+      '</strong><span class="focus-arrow" aria-hidden="true">→</span></button>',
+    ).join('') + '</section>' : '';
+  const workQueue = queue ? '<section class="focus-queue" data-focus-queue></section>' : '';
+  if (!allowed.includes('applications')) {
+    return '<div class="focus-dashboard">' + heading + agenda + workQueue + '</div>';
+  }
 
   const leads = new Map(metrics.leads.filter(l => !archivedWork(l)).map(l => [l.id, l]));
   const apps = metrics.apps.filter(a => leads.has(a.leadId) && !archivedWork(a) && !rejected.has(a.status));
@@ -49,11 +63,11 @@ export function focusDashboard({ metrics, name, queue, allowed }) {
   const register = panel('Recent applications',
     rows.length ? '<table class="focus-register"><thead><tr><th scope="col">Student</th><th scope="col">Institution</th><th scope="col">Stage</th></tr></thead><tbody>' +
       rows.join('') + '</tbody></table>' : empty('No current applications in your view.'),
-    goBtn('View register →', 'applications'));
-  return '<div class="focus-dashboard">' + heading + totals + '<div class="focus-overview">' +
+  );
+  return '<div class="focus-dashboard">' + heading + agenda + workQueue +
+    '<section class="focus-cases"><div class="focus-case-head"><h2>Admissions</h2>' +
+    goBtn('Open applications →', 'applications') + '</div>' + totals +
+    '<div class="focus-overview">' + register +
     panel('Admissions pipeline', '<p class="focus-caption">Current stage for applications in your view</p>' + bars) +
-    (queue ? '<div class="focus-queue">' + panel('Needs attention',
-      '<div class="focus-attention"><span>Overdue application follow-ups</span><strong>' + metrics.overdue + '</strong></div>' +
-      '<div class="focus-attention"><span>Unattended enquiries</span><strong>' + metrics.unattended + '</strong></div>' +
-      '<div data-focus-queue></div>') + '</div>' : '') + '</div>' + register + '</div>';
+    '</div></section></div>';
 }

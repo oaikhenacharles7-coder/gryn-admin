@@ -30,7 +30,7 @@ export function dashboardPage({
     'Admission Team': 'Turn today’s priorities into progress for your students.',
     'Marketing Team': 'Build meaningful leads and connect them to the right team.',
   };
-  const front = focus ? focusDashboard({ metrics:m, name:me().name, queue, allowed:pages(state,actor) }) : '';
+  const front = focus ? focusDashboard({ metrics:m, name:me().name, queue, allowed:pages(state,actor), tasks:state.tasks, actor }) : '';
   const original = `<div class="dashboard-home">${visualDashboard({ state, actor, period: dashboardPeriod, day: dashboardDate, metrics: m, allowed: pages(state, actor) })}<div class="columns dashboard-columns"><div class="dashboard-work">${addon.tasksPanel()}${role === 'Management' ? '' : panel('Recent leads', leadTable(m.leads.slice(0, 5)), goBtn('View register →', 'leads'))}${role === 'Management' ? '' : stageOverview(m.apps)}${panel('Latest activity', auditTable(state.audit.filter((a) => isLeadership() || a.actorId === actor || (isHR() && ['Staff', 'HR', 'appraisal', 'query', 'disbursement'].some((k) => a.action.toLowerCase().includes(k.toLowerCase())))).slice(0, 8)))}</div><div class="dashboard-sidebar">${ops.newsPanel()}${role === 'Owner' ? '' : panel('Attention desk', `<div class="step"><span class="stepnum">${m.overdue}</span><div><strong>Follow-ups overdue</strong><small>Submitted applications use their recorded follow-up deadlines. Other active stages use the five-day default.</small></div></div><div class="step"><span class="stepnum">${myNotices().length}</span><div><strong>Mandatory messages</strong><small>Owner messages require acknowledgement.</small></div></div><div class="inline-actions">${button('Log an issue', 'newIssue')}</div>`)}${panel(
     'Overdue tasks',
     state.tasks
