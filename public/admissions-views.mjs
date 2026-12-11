@@ -11,6 +11,7 @@ import { APP_STATUSES, pages, scoped, visibleLead, canEdit } from './enterprise.
 
 export function admissionsViews({
   staffName,
+  focus,
   q,
   ownerFilter,
   isLeadership,
@@ -112,39 +113,52 @@ export function admissionsViews({
   function applicationsView() {
     const leads = new Map(scoped(state, actor).map((l) => [l.id, l]));
     const apps = state.applications.filter((a) => isApplication(a) && leads.has(a.leadId));
-    return (
-      priorityPanel(apps, leads) +
-      panel(
-        'Application register',
-        `${filters()}<label>Submission platform<select id="submissionPlatformFilter"><option value="">All platforms</option>${[...new Map(apps.map((a) => [a.submissionPlatform?.id || 'unrecorded', a.submissionPlatform?.name || 'Not recorded'])).entries()].map(([id, name]) => `<option value="${esc(id)}" ${id === platformFilter ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label><div id="results">${appTable(apps.filter((a) => filterLeads([{ ...leadOf(a), school: a.school || leadOf(a).school, course: a.course || leadOf(a).course, country: a.country || leadOf(a).country }]).length && (!statusFilter || a.status === statusFilter)))}</div>`,
-      )
-    );
+    const filtered = apps.filter(a =>
+      filterLeads([{ ...leadOf(a), school: a.school || leadOf(a).school, course: a.course || leadOf(a).course, country: a.country || leadOf(a).country }]).length &&
+      (!statusFilter || a.status === statusFilter));
+    const platforms = [...new Map(apps.map(a => [a.submissionPlatform?.id || 'unrecorded', a.submissionPlatform?.name || 'Not recorded'])).entries()];
+    const platform = `<label class="register-platform">Submission platform<select id="submissionPlatformFilter">
+      <option value="">All platforms</option>${platforms.map(([id, name]) =>
+        `<option value="${esc(id)}" ${id === platformFilter ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`;
+    const priorities = priorityPanel(apps, leads);
+    const results = `<div id="results">${appTable(filtered)}</div>`;
+    if (!focus) return priorities + panel('Application register', filters() + platform + results);
+    return `<section class="panel register-surface" aria-label="Application register">
+      <div class="register-header"><div><h2>Application register</h2><p>${apps.length} applications · ${new Set(apps.map(a => a.leadId)).size} students in your view</p></div></div>
+      <div class="register-filters">${filters()}${platform}</div>${results}</section>
+      <details class="panel register-priorities"><summary>Application priorities</summary>${priorities}</details>`;
   }
   function appTable(apps) {
-    if (platformFilter) apps = apps.filter((a) => (a.submissionPlatform?.id || 'unrecorded') === platformFilter);
-    const grouped = [...new Set(apps.map((a) => a.leadId))];
+    const groups = new Map();
+    for (const app of apps) {
+      if (platformFilter && (app.submissionPlatform?.id || 'unrecorded') !== platformFilter) continue;
+      const group = groups.get(app.leadId) || [];
+      group.push(app);
+      groups.set(app.leadId, group);
+    }
     return table(
-      ['Student / created', 'Applications', 'Team', 'Action'],
-      grouped.map((id) => {
-        const l = leadBy(id),
-          all = state.applications.filter((a) => a.leadId === id && isApplication(a)),
-          matches = apps.filter((a) => a.leadId === id);
-        return [
-          `<button type="button" class="secondary smallbtn" data-act="student360" data-id="${esc(l.id)}">${esc(l.name)}</button>${button('Student 360°', 'student360', l.id)}<small>Student added ${entryDate(l.createdAt)}</small><small>${esc(l.email)}</small><small>${esc(referralLabel(l))}</small>`,
-          matches
-            .map(
-              (a) =>
-                `<div class="application-summary"><strong>${esc(a.school || l.school || 'School to confirm')}</strong><small>${esc(a.course || l.course)} · ${esc(a.country || l.country)}</small><small>${esc(a.intake || l.intake)} ${esc(a.intakeYear || l.intakeYear)} · Created ${entryDate(a.proceededAt || a.createdAt)}</small>${badge(a.status === 'In review' && approvalCurrent(state, a) ? 'Ready for submission' : a.status)}<small>Submission route: ${a.submissionPlatform ? esc(a.submissionPlatform.kind) + ' · ' + esc(a.submissionPlatform.name) : 'Not recorded'}</small></div>`,
-            )
-            .join(''),
-          esc(staffName(l.staffId)) + '<small>Admission: ' + esc(staffName(l.admissionId)) + '</small>',
-          button(
-            'Manage ' + all.length + ' application' + (all.length === 1 ? '' : 's'),
-            'studentApplications',
-            id,
-            'primary',
-          ),
-        ];
+      ['Student', 'Applications', 'Team', 'Action'],
+      [...groups].flatMap(([id, matches]) => {
+        const lead = leadBy(id);
+        if (!lead) return [];
+        const initials = (lead.name || '').trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+        const name = `<button type="button" class="register-name" data-act="student360" data-id="${esc(id)}">${esc(lead.name)}</button>`;
+        const student = `<div class="register-student"><span class="register-avatar" aria-hidden="true">${esc(initials)}</span>
+          <div>${name}<small>${esc(lead.email)}</small><small>${esc(referralLabel(lead))}</small>
+          <small>Added ${entryDate(lead.createdAt)}</small></div></div>`;
+        const applications = matches.map(app => {
+          const course = [app.course || lead.course, app.country || lead.country].filter(Boolean).join(' · ');
+          const intake = [app.intake || lead.intake, app.intakeYear || lead.intakeYear].filter(Boolean).join(' ');
+          const status = app.status === 'In review' && approvalCurrent(state, app) ? 'Ready for submission' : app.status;
+          return `<div class="application-summary"><div class="register-case-head"><strong>${esc(app.school || lead.school || 'School to confirm')}</strong>${badge(status)}</div>
+            ${course ? `<small>${esc(course)}</small>` : ''}
+            <small>${intake ? esc(intake) + ' · ' : ''}Created ${entryDate(app.proceededAt || app.createdAt)}</small>
+            <small>Submission route · ${app.submissionPlatform ? esc([app.submissionPlatform.kind, app.submissionPlatform.name].filter(Boolean).join(' · ')) : 'Unrecorded'}</small></div>`;
+        }).join('');
+        return [[student, applications,
+          `<div class="register-assignment">${esc(staffName(lead.staffId))}<small>Admission · ${esc(staffName(lead.admissionId))}</small></div>`,
+          button('Student 360° <span aria-hidden="true">↗</span>', 'studentApplications', id, 'secondary register-profile-button'),
+        ]];
       }),
     );
   }

@@ -77,7 +77,9 @@ async function setup(s = migrate()) {
   return { sql, db, blobs };
 }
 import { createRequire } from 'node:module';
-const { chromium } = createRequire(import.meta.url)('playwright');
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const sampleMail = require('../staging/api/sample-mail.cjs');
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
 const root = process.cwd() + '/.vercel/output/static';
@@ -158,6 +160,14 @@ try {
         logs.push([path, r.status, !!data.patch, req.method()]);
         if (!r.ok) console.log('HTTP', r.status, data.error);
         return route.fulfill({ status: r.status, json: data });
+      }
+      if (focus && path.startsWith('/api/gryn/staff-mail/')) {
+        let status = 200;
+        const response = {
+          status(code) { status = code; return this; },
+          json(data) { return route.fulfill({ status, json:data }); },
+        };
+        return sampleMail({method:req.method(),body:req.postData()?req.postDataJSON():undefined},response,path,u.searchParams);
       }
       if (path.startsWith('/api/'))
         return route.fulfill({
@@ -244,6 +254,26 @@ try {
           assert.ok(logs.some(([k, s]) => k.endsWith('modules/' + key) && s === 200));
           await p.getByText('Full register', { exact: true }).first().click();
         }
+      if (focus && workflow) {
+        await go('applications');
+        const register = p.locator('.register-surface');
+        await register.waitFor();
+        const row = register.locator('tbody tr').filter({ hasText: 'Queue example' });
+        assert.equal(await row.locator('[data-act=student360]').count(), 1);
+        assert.equal(await row.locator('[data-act=studentApplications]').count(), 1);
+        assert.equal(await row.getByText(/^Manage .*application/i).count(), 0);
+        await row.locator('[data-act=student360]').click();
+        await p.locator('#student-tab-overview[aria-selected=true]').waitFor();
+        await p.keyboard.press('Escape');
+        await row.locator('[data-act=studentApplications]').click();
+        await p.locator('#student-tab-applications[aria-selected=true]').waitFor();
+        assert.ok(await p.locator('#student-panel-applications [data-act=app]').count());
+        assert.ok(await p.locator('#student-panel-applications [data-act=manageStudentApplications]').count());
+        if (process.env.GRYN_SCREENSHOTS === 'true') await p.screenshot({path:file+'-profile.png'});
+        await p.keyboard.press('Escape');
+        assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), true);
+        if (process.env.GRYN_SCREENSHOTS === 'true') await p.screenshot({path:file+'-register.png',fullPage:true});
+      }
       for (const key of [
         'visa',
         'payments',
@@ -290,6 +320,15 @@ try {
       await p.waitForSelector('#staffEmailWorkspace');
       assert.equal(features.filter((f) => f.includes('staff-email-')).length, 2);
       assert.equal(await p.locator('style[data-source="mailbox.css"]').count(), 1);
+      if (focus) {
+        await p.locator('[data-mail-open="1"]').click();
+        await p.getByRole('heading',{name:'Conditional offer for sample application'}).waitFor();
+        await p.getByRole('button',{name:'Read next email'}).click();
+        await p.getByRole('heading',{name:'Deposit deadline for January intake'}).waitFor();
+        if (process.env.GRYN_SCREENSHOTS === 'true') await p.screenshot({path:file+'-mail.png',fullPage:true});
+        await p.getByRole('button',{name:'Back to inbox'}).click();
+        await p.locator('[data-mail-open="1"]').waitFor();
+      }
       await go('dashboard');
       await p.waitForSelector(dashboardSelector);
       assert.equal(

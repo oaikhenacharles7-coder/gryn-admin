@@ -1,3 +1,4 @@
+const sampleMail = require('./sample-mail.cjs');
 module.exports=async(req,res)=>{
  const u=new URL(req.url,'https://'+req.headers.host);
  const route=String(req.query.route||'');
@@ -11,6 +12,13 @@ module.exports=async(req,res)=>{
  const cookie=(req.headers.cookie||'').match(/(?:^|;\s*)(gryn_session=[a-zA-Z0-9-]+)/);
  if(cookie)h.Cookie=cookie[1];
  u.searchParams.delete('route');
+ if (route.startsWith('api/gryn/staff-mail/')) {
+  if (!cookie) return res.status(401).end();
+  const session=await fetch(host+'/api/gryn/state?sync=1',{headers:h,redirect:'manual',signal:AbortSignal.timeout(12000)});
+  if (!session.ok) return res.status(session.status).end();
+  await session.body?.cancel();
+  return sampleMail(req,res,route,u.searchParams);
+ }
  const r=await fetch(host+'/'+route+u.search,{method:req.method,headers:h,redirect:'manual',
  body:req.method==='POST'?JSON.stringify(req.body):undefined,signal:AbortSignal.timeout(25000)});
  for(const k of ['content-type','set-cookie','location'])if(r.headers.has(k))res.setHeader(k,r.headers.get(k));

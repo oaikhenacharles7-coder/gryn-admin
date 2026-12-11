@@ -570,6 +570,21 @@ function positionMailNotices(mail) {
     $('#content').before(warning);
   }
 }
+function updateMobileDock(allowed) {
+  if (!capabilities.focus) return;
+  let dock = $('[data-mobile-dock]');
+  if (!dock) {
+    dock = document.createElement('nav');
+    dock.dataset.mobileDock = '';
+    dock.setAttribute('aria-label', 'Daily navigation');
+    $('.shell').append(dock);
+  }
+  const shortcuts = [['dashboard','▦','Today'], ['tasks','✓','Tasks'], ['applications','▤','Cases'], ['email','✉','Mail']];
+  dock.innerHTML = shortcuts.filter(([key]) => allowed.includes(key)).map(([key, icon, label]) =>
+    `<button type="button" data-route="${key}" aria-current="${route === key ? 'page' : 'false'}"><span aria-hidden="true">${icon}</span>${label}</button>`).join('') +
+    '<button type="button" data-dock-tools><span aria-hidden="true">≡</span>Tools</button>';
+  dock.querySelector('[data-dock-tools]').onclick = () => $('#menu').click();
+}
 function render() {
   positionMailNotices(null);
   setAvatarDirectory(state.avatarDirectory || []);
@@ -590,9 +605,11 @@ function render() {
     ? renderFocusNavigation(NAV, available, route, actor, !!navRoot.querySelector('.focus-all-tools[open]'))
     : renderNavigation(NAV, available, route, actor);
   const nav = NAV.find((n) => n[0] === route);
-  $('#crumb').textContent = nav?.[1] || 'Dashboard';
+  const pageLabel = capabilities.focus ? ({ applications:'Applications', dashboard:'Today', email:'Mail' }[route] || nav?.[1]) : nav?.[1];
+  $('#crumb').textContent = pageLabel || 'Dashboard';
+  updateMobileDock(available);
   $('#eyebrow').textContent = me().accessRole.toUpperCase();
-  $('#title').textContent = route === 'dashboard' ? 'Welcome, ' + me().name + '.' : nav?.[1] || 'Dashboard';
+  $('#title').textContent = route === 'dashboard' ? 'Welcome, ' + me().name + '.' : pageLabel || 'Dashboard';
   $('#description').textContent = '';
   $('#description').hidden = true;
   $('#pageactions').innerHTML =
@@ -2737,6 +2754,7 @@ function profileView(...args) {
 
 function admissionsScreen() {
   return admissionsViews({
+    focus: capabilities.focus,
     staffName,
     q,
     ownerFilter,

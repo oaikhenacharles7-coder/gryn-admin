@@ -1,0 +1,204 @@
+/* Shared interface for the Focus workspace */
+body[data-focus] {
+  --crm-font: "DM Sans",system-ui,-apple-system,sans-serif;
+  --crm-bg: #f6f5f9;
+  --crm-paper: #fff;
+  --crm-ink: #231734;
+  --crm-muted: #645a73;
+  --crm-rule: #e5dfeb;
+  --crm-active: #eee6fa;
+  --crm-action: #582985;
+  --crm-accent: #b763a2;
+  font-family:var(--crm-font);
+}
+[data-theme=dark] body[data-focus] {
+  --crm-bg: #171320;
+  --crm-paper: #21192e;
+  --crm-ink: #f5edf9;
+  --crm-muted: #c4b6d1;
+  --crm-rule: #493b58;
+  --crm-active: #3a2850;
+  --crm-action: #8c5bc0;
+  --crm-accent: #d78ec5;
+}
+body[data-focus] .shell main { background:var(--crm-bg) !important; color:var(--crm-ink) !important; padding-inline:clamp(13px,2.3vw,34px) !important; }
+body[data-focus] .shell > header {
+  background:var(--crm-paper) !important; border-bottom:1px solid var(--crm-rule) !important;
+  box-shadow:none !important; color:var(--crm-ink) !important; gap:9px;
+}
+body[data-focus] .shell > header .breadcrumb { color:var(--crm-muted) !important; }
+body[data-focus] #crumb { color:var(--crm-ink) !important; }
+body[data-focus] .shell > header .global-find {
+  background:var(--crm-bg) !important; color:var(--crm-muted) !important;
+  border:1px solid var(--crm-rule) !important; border-radius:9px; box-shadow:none !important;
+}
+body[data-focus] .shell > #alertbar {
+  background:var(--crm-paper) !important; border-bottom:1px solid var(--crm-rule); box-shadow:none !important;
+}
+body[data-focus] .shell > #alertbar .alertlabel {
+  background:var(--crm-active) !important; color:var(--crm-ink) !important;
+  border:0 !important; font-weight:700; border-radius:5px; padding:4px 8px;
+}
+body[data-focus] #sidebar { background:#271739 !important; border-right:1px solid #3d2a51; box-shadow:none !important; }
+body[data-focus] #sidebar #nav .focus-nav-item {
+  background:transparent !important; color:#efe4f7 !important; border:0;
+  box-shadow:none !important; min-height:40px !important;
+}
+body[data-focus] #sidebar #nav .focus-nav-item:hover { background:#ffffff15 !important; }
+body[data-focus] #sidebar #nav .focus-nav-item.active {
+  background:#563a70 !important; color:#fff !important; box-shadow:inset 3px 0 #d6a1ef !important;
+}
+body[data-focus] #sidebar #nav .focus-nav-item .ico { background:#ffffff1a !important; color:#fff !important; }
+body[data-focus] :is(.shell main,.focus-dashboard) .panel,
+body[data-focus] #dialog {
+  background:var(--crm-paper) !important; color:var(--crm-ink) !important;
+  border:1px solid var(--crm-rule) !important; box-shadow:none !important; border-radius:12px !important;
+}
+body[data-focus] .shell main > .page-heading {
+  background:transparent !important; border:0 !important; box-shadow:none !important;
+  padding:12px 0 !important; margin-bottom:12px !important;
+}
+body[data-focus] .shell main > .page-heading h1 { color:var(--crm-ink) !important; font-size:clamp(28px,4vw,38px); font-weight:800; letter-spacing:-.04em; }
+body[data-focus] .shell main > .page-heading .eyebrow { color:var(--crm-muted); }
+body[data-focus] .shell main .primary:not(#staffEmailWorkspace button),
+body[data-focus] #dialog .primary {
+  color:#fff !important; background:var(--crm-action) !important;
+  border:1px solid var(--crm-action) !important; box-shadow:none !important;
+}
+body[data-focus] .shell main :is(button,input,textarea,select):focus-visible,
+body[data-focus] #dialog :is(button,input,textarea,select):focus-visible {
+  outline:2px solid var(--crm-accent) !important; outline-offset:2px;
+}
+body[data-focus] #dialog .modal-heading {
+  border-bottom:1px solid var(--crm-rule) !important;
+  background:var(--crm-paper) !important; color:var(--crm-ink) !important;
+}
+body[data-focus] #dialog form:not([data-sensitive]) :is(input:not([type=checkbox]):not([type=radio]),select,textarea) {
+  background:var(--crm-bg) !important; border:1px solid var(--crm-rule) !important; border-radius:8px;
+  color:var(--crm-ink) !important; box-shadow:none !important;
+}
+body[data-focus] #dialog form label { color:var(--crm-ink); font-weight:650; }
+body[data-focus] #dialog form .hint { color:var(--crm-muted) !important; }
+body[data-focus] .focus-hero { background:linear-gradient(110deg,#33214b,#492963) !important; }
+body[data-focus] .focus-hero::after {
+  transform:rotate(-22deg); opacity:.8;
+  background:repeating-radial-gradient(ellipse at 60% 50%,transparent 0 12px,#edc3f344 13px,transparent 14px 25px);
+}
+body[data-focus] .focus-priority.focus-overdue { background:var(--crm-active) !important; }
+body[data-focus] .register-surface { padding:0 !important; overflow:hidden; }
+.register-header { padding:17px 19px 10px; }
+.register-header h2 { margin:0 0 5px; letter-spacing:-.025em; }
+.register-header p { margin:0; color:var(--crm-muted); font-size:13px; }
+.register-filters {
+  display:flex; gap:12px; align-items:end; flex-wrap:wrap; padding:9px 18px 15px;
+  border-bottom:1px solid var(--crm-rule);
+}
+.register-filters .tools { flex:1; margin:0 !important; display:flex; gap:7px; flex-wrap:wrap; }
+.register-filters :is(input,select) { min-height:39px; border-radius:7px; min-width:0; max-width:100%; }
+.register-filters .register-platform { font-size:11px; font-weight:700; display:grid; gap:4px; margin:0; }
+.register-surface .tablewrap { margin:0 !important; border:0 !important; border-radius:0 !important; }
+.register-surface .tablewrap table { border-collapse:collapse; width:100%; }
+.register-surface :is(th,td) { vertical-align:top; padding:13px 15px !important; border-bottom:1px solid var(--crm-rule) !important; }
+.register-surface th { background:var(--crm-bg) !important; color:var(--crm-muted) !important; text-transform:none !important; }
+.register-surface td:nth-child(1) { min-width:163px; }
+.register-surface td:nth-child(2) { min-width:245px; width:47%; }
+.register-surface td:nth-child(4) { white-space:nowrap; }
+.register-surface .application-summary { padding:0 0 8px; color:var(--crm-ink) !important; }
+.register-case-head { display:flex; align-items:flex-start; gap:6px; flex-wrap:wrap; }
+.register-case-head .pill { margin:0; }
+.register-surface tbody tr:hover { background:var(--crm-bg) !important; }
+.register-student { display:flex; align-items:flex-start; gap:9px; }
+.register-avatar {
+  display:grid; place-items:center; width:33px; height:33px; flex:none; border-radius:50%;
+  background:var(--crm-active,#eee6fa); color:var(--crm-ink,#321d48); font-weight:700; font-size:11px;
+}
+button.register-name {
+  text-align:left; font-weight:750; color:var(--crm-ink,#392052); background:none !important; border:none !important;
+  border-radius:4px; box-shadow:none !important; padding:1px 0 !important; min-height:0 !important;
+}
+button.register-name:hover { text-decoration:underline; }
+.register-surface small { display:block; color:var(--crm-muted) !important; overflow-wrap:anywhere; }
+.register-profile-button { color:var(--crm-ink,#392052) !important; }
+.register-priorities { margin-top:13px !important; }
+.register-priorities > summary { font-weight:700; cursor:pointer; }
+body[data-focus] .student-360 .student-banner {
+  background:var(--crm-active) !important; border:1px solid var(--crm-rule);
+  color:var(--crm-ink) !important; border-radius:10px; padding:19px 20px; margin-bottom:10px;
+}
+body[data-focus] .student-banner :is(h3,p) { color:var(--crm-ink) !important; }
+body[data-focus] .student-banner .student-initials { background:var(--crm-action) !important; color:white !important; }
+body[data-focus] .student-tabs {
+  display:flex; flex-wrap:nowrap; overflow:auto; gap:2px;
+  padding:0 0 2px; border-bottom:1px solid var(--crm-rule);
+}
+body[data-focus] .student-tabs [role=tab] {
+  flex-shrink:0; padding:8px 11px; border-radius:6px 6px 0 0 !important;
+  min-height:38px; white-space:nowrap; border:0 !important;
+  box-shadow:none !important; background:transparent !important; color:var(--crm-muted) !important;
+}
+body[data-focus] .student-tabs [role=tab][aria-selected=true] {
+  background:var(--crm-active) !important; color:var(--crm-ink) !important;
+  box-shadow:inset 0 -3px var(--crm-accent) !important; font-weight:700;
+}
+body[data-focus] .student-360 [role=tabpanel] { padding:16px 0 0; }
+body[data-focus] .student-360 .detailgrid > div { background:var(--crm-bg) !important; border:1px solid var(--crm-rule) !important; border-radius:8px; }
+body[data-focus] #staffEmailWorkspace.gm {
+  --sheet:var(--crm-paper); --bg:var(--crm-bg); --ink:var(--crm-ink);
+  --sub:var(--crm-muted); --soft:var(--crm-bg); --blue:var(--crm-ink);
+  --active:var(--crm-active); --line-mail:var(--crm-rule);
+  background:var(--crm-bg) !important; font-family:var(--crm-font);
+}
+body[data-focus] #staffEmailWorkspace.gm .gm-top > strong { width:auto; font-weight:800; letter-spacing:-.03em; margin-right:9px; }
+body[data-focus] #staffEmailWorkspace.gm :is(.gm-paper,[role=search],.gm-side button) {
+  border-radius:8px;
+}
+body[data-focus] #staffEmailWorkspace.gm :is(.gm-paper,[role=search]) {
+  border:1px solid var(--crm-rule); background:var(--crm-paper);
+}
+body[data-focus] #staffEmailWorkspace.gm .gm-side [data-email-page=compose],
+body[data-focus] #staffEmailWorkspace.gm :is([data-reply],[data-read-next]:enabled,[data-dock] [type=submit]) {
+  background:var(--crm-action) !important; color:#fff !important; border-radius:8px;
+}
+body[data-focus] #staffEmailWorkspace.gm .gm-row[data-seen=false] { box-shadow:inset 3px 0 var(--crm-accent); }
+body[data-focus] #staffEmailWorkspace.gm .gm-row[data-seen=true] { background:var(--crm-bg); }
+[data-mobile-dock] { display:none; }
+@media(max-width:760px) {
+  body[data-focus] [data-mobile-dock] {
+    display:flex; position:fixed; inset:auto 0 0; z-index:9; padding:4px 6px max(4px,env(safe-area-inset-bottom));
+    align-items:stretch; background:var(--crm-paper); border-top:1px solid var(--crm-rule);
+  }
+  body[data-focus] [data-mobile-dock] button {
+    flex:1; min-width:0; padding:4px 1px; min-height:48px; font-size:10px; font-weight:700; color:var(--crm-muted) !important;
+    background:none !important; border:0 !important; box-shadow:none !important; border-radius:6px;
+  }
+  body[data-focus] [data-mobile-dock] button span { display:block; font-size:17px; }
+  body[data-focus] [data-mobile-dock] [aria-current="page"] { background:var(--crm-active) !important; color:var(--crm-ink) !important; }
+  body[data-focus] .shell main { padding-bottom:80px !important; }
+  body[data-focus] #staffEmailWorkspace.gm .gm-side [data-email-page=compose] { bottom:72px; }
+  body[data-focus] #staffEmailWorkspace.gm [data-dock] { bottom:60px; }
+  body[data-focus] .register-filters { padding:9px 11px; align-items:stretch; flex-direction:column; }
+  body[data-focus] .register-filters .tools { display:grid; grid-template-columns:1fr 1fr; }
+  body[data-focus] .register-filters .tools input { grid-column:1/-1; }
+  body[data-focus] .register-surface table { display:block; }
+  body[data-focus] .register-surface thead { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
+  body[data-focus] .register-surface tbody { display:grid; gap:10px; padding:8px 10px; }
+  body[data-focus] .register-surface tbody tr {
+    display:grid; gap:4px; min-width:0; background:var(--crm-paper);
+    border:1px solid var(--crm-rule); border-radius:10px;
+  }
+  body[data-focus] .register-surface tbody td {
+    display:block; width:auto; min-width:0; padding:6px 11px !important; white-space:normal; border:0 !important;
+  }
+  body[data-focus] .register-surface tbody td:first-child { padding-top:11px !important; }
+}
+body[data-focus] #staffEmailWorkspace[data-sample-mailbox] :is([data-email-page=compose],[data-email-page=activity],[data-reply],[data-reply-all],[data-forward],[data-handled],button[data-action],[data-bulk],[data-mark],[data-all],.gm-row > input) {
+  display:none !important;
+}
+body[data-focus] #staffEmailWorkspace[data-sample-mailbox] .gm-row { grid-template-columns:minmax(0,1fr); }
+.register-surface .table-controls { margin:0 !important; padding:9px 16px; border-bottom:1px solid var(--crm-rule); }
+.register-surface .table-controls > input[type=search] { display:none; }
+.register-surface :is(td,th,tr)[hidden] { display:none !important; }
+body[data-focus] .student-360 [role=tabpanel][hidden] { display:none !important; }
+@media(max-width:760px) {
+  body[data-focus] .gii-assistant-launcher { bottom:66px !important; }
+}
