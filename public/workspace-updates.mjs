@@ -55,6 +55,7 @@ export function installWorkspaceUpdates(ctx){
   async function openNotification(id){const n=cache.find(n=>n.id===id)||ctx.state().notifications.find(n=>n.id===id);if(!n)return;box.hidden=true;
     document.querySelector('[data-notification-toggle]')?.setAttribute('aria-expanded','false');
     popups.querySelectorAll('.notification-popup').forEach(p=>{if(p.querySelector('[data-open-notification]')?.dataset.openNotification===id)p.remove();});markRead([id]).catch(err=>ctx.toast('Opened notification, but could not mark it as read: '+err.message));const s=ctx.state();document.querySelector('#dialog').close();
+    if (n.kind === 'calendarReminder' || n.kind === 'calendarPublished') return ctx.calendar();
     if(s.issues?.some(i=>i.id===n.recordId&&!i.resolvedAt))return ctx.open('reviewIssue',n.recordId);
     const taskRecord=s.tasks?.find(t=>t.id===n.recordId);if(taskRecord){ctx.go('tasks');return ctx.open('taskFollowup',taskRecord.id);}
     const conversation=s.conversations?.find(c=>c.id===n.recordId||c.queryId===n.recordId||c.noticeId===n.recordId);

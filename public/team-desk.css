@@ -1,0 +1,18 @@
+.team-bar:not([hidden]),.team-sheet .team-top,.team-sheet .team-event{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.team-bar{font-size:13px;margin:0 0 14px}
+.team-status:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#15966a;margin-right:6px}
+.team-status[data-away=true]:before,[data-presence=Away]:before{background:#e5a328!important}
+.team-bar button,.team-sheet button:not(.primary){background:transparent;color:inherit;border:1px solid #927aa674;border-radius:8px;padding:7px 11px;font:inherit;cursor:pointer}
+dialog.team-sheet{width:min(580px,94vw);max-height:85dvh;overflow:auto;box-sizing:border-box;color:inherit;background:var(--surface,#fff);border:1px solid #927aa674;border-radius:18px;padding:22px;margin:auto}
+html[data-theme=dark] dialog.team-sheet{background:#261f31;color:#faf8ff}
+.team-sheet::backdrop{background:#17112788}
+.team-sheet .team-top,.team-sheet .team-event{justify-content:space-between}
+.team-sheet h2{margin:0;font-size:21px}
+.team-sheet .team-event,.team-sheet details{padding:14px 0;border-bottom:1px solid #9982b24d;overflow-wrap:anywhere}
+.team-sheet .team-event>div{flex:1 1 180px}
+.team-sheet summary{cursor:pointer;font-weight:600}
+.team-sheet label,.team-sheet :is(input,textarea,select){display:block;width:100%;box-sizing:border-box;margin:10px 0;font:inherit}
+.team-sheet :is(input,textarea,select){border:1px solid #9982b28a;padding:10px;border-radius:8px;background:transparent;color:inherit}
+.team-sheet [role=alert]{color:#c44658}
+.team-sheet ol{max-height:190px;overflow:auto}
+.team-sheet .primary{background:#6541a5;color:white;padding:10px 14px;border-radius:8px;cursor:pointer}

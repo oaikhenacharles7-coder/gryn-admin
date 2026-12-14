@@ -1,3 +1,4 @@
+import {installTeamDesk} from './team-desk.mjs';
 import {liveAttention, attentionList, reviewItem} from './live-attention.mjs';
 import { $, esc, button, badge, table, panel, selectOptions, field, choose, area } from './view-controls.mjs';
 import { reportsViews } from './reports-views.mjs';
@@ -593,6 +594,7 @@ function render() {
   document.body.toggleAttribute('data-focus', !!capabilities.focus);
   document.body.removeAttribute('data-focus-overview');
   personal.update();
+  teamDesk.paint();
   if (!pages(state, actor).includes(route)) route = 'dashboard';
   $('#actor').innerHTML = staffOptions(
     actor,
@@ -846,7 +848,7 @@ async function refreshActivity() {
   }
 }
 function recordPresence() {
-  if (fromStorage || document.hidden || signingOut || blocked() || lastInteraction <= lastPublished) return;
+  if (state.away?.[actor] || fromStorage || document.hidden || signingOut || blocked() || lastInteraction <= lastPublished) return;
   if (Date.now() - lastPublished < (route === lastMenu ? 30000 : 4000)) return;
   lastMenu = route;
   if (capabilities.modules) {
@@ -2378,6 +2380,31 @@ const personal = installPersonalWorkspace({
     render();
   },
 });
+const teamDesk = installTeamDesk({
+  state: () => state, actor: () => actor, toast,
+  async save(body) {
+    if (capabilities.readOnlyPreview) throw Error('The preview is read-only.');
+    await flush();
+    if (syncFailed) throw Error('Finish syncing your edits and retry.');
+    const result = await requestJSON('/api/gryn/action', body);
+    if (!result.state?.teamDesk) throw Error('The calendar service is unavailable.');
+    if (result.version >= revision) {
+      state = applyChanges(result.state, changesBetween(baseline, state));
+      baseline = structuredClone(result.state);
+      revision = result.version;
+    }
+    if (body.action === 'staffBack') {
+      lastInteraction = Date.now();
+      lastPublished = 0;
+    }
+    if (route === 'monitor') render();
+    else {
+      teamDesk.paint();
+      addon.update();
+      recordPresence();
+    }
+  },
+});
 const formNav = installFormNavigation({ actor: () => actor, route: () => route, go });
 let updates;
 const addon = createEnhancements({
@@ -2426,6 +2453,7 @@ function chatView() {
 }
 updates = installWorkspaceUpdates({
   chatAlert,
+  calendar: () => teamDesk.calendar(),
   openRecord: (kind, id) => {
     const queue = liveAttention(state, actor, metrics(state, actor));
     if (kind === 'lead' && queue.leads.some(l => l.id === id)) return act('reviewLead', id);

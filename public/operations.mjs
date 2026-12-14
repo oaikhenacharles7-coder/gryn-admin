@@ -30,8 +30,9 @@ function monitor(){
  const cards=people.map((u,i)=>{
    const r=summaries[i],p=s.presence?.[u.id];
    return `<article class="person-card"><div class="person-head">${monitoringAvatar(u)}<div><h3>${esc(u.name)}</h3><small>${esc(u.accessRole)}</small></div><strong class="pill" data-presence="${presenceLabel(s,u.id)}" data-presence-for="${esc(u.id)}">${presenceLabel(s,u.id)}</strong></div>
+   ${s.away?.[u.id] ? `<p><strong>Away since ${esc(new Date(s.away[u.id].since).toLocaleString('en-GB',{timeZone:'Africa/Lagos'}))} WAT</strong> · ${esc(s.away[u.id].reason)}</p>` : ''}
    <p>Last CRM interaction · ${p?.at?esc(new Date(p.at).toLocaleString('en-GB',{timeZone:'Africa/Lagos'}))+' WAT · '+esc(p.menu):'No activity recorded'}</p>
-   <div class="person-time"><span>Signed-in time</span><strong data-monitor-time="${esc(u.id)}" data-date="${esc(date)}" data-period="${monitorPeriod}">${r.time}</strong></div><div class="person-metrics"><span><b>${r.submitted}</b>Submitted</span><span><b>${r.done}</b>Tasks done</span><span><b>${r.open}</b>Tasks open</span><span><b>${r.events.length}</b>Events</span></div>
+   <div class="person-time"><span>Work time</span><strong data-monitor-time="${esc(u.id)}" data-date="${esc(date)}" data-period="${monitorPeriod}">${r.time}</strong></div><div class="person-metrics"><span><b>${r.submitted}</b>Submitted</span><span><b>${r.done}</b>Tasks done</span><span><b>${r.open}</b>Tasks open</span><span><b>${r.events.length}</b>Events</span></div>
    ${btn('View current assignments','person',u.id)}</article>`;
  }).join('');
  const log=summaries.flatMap(r=>r.events).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
