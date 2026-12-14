@@ -27,7 +27,8 @@ export async function openDocumentSharing(file=null){
  }catch(error){status.textContent=error.message;}
 }
 const launcher=document.querySelector('[data-document-sharing]');
-if(launcher){
+if(launcher&&!launcher.dataset.bound){
+ launcher.dataset.bound='yes';
  launcher.onclick=()=>openDocumentSharing();
  const logout=document.querySelector('#logout');
  if(logout){const sync=()=>launcher.hidden=logout.hidden;new MutationObserver(sync).observe(logout,{attributes:true,attributeFilter:['hidden']});sync();}

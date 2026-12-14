@@ -1,0 +1,36 @@
+name: School Search Playwright QA
+on:
+  push:
+    branches: [development/native-school-search, development/phase-6-focus]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install exact development dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Verify existing frontend unit tests
+        run: npm test
+      - name: Playwright synthetic browser regression (NOT authenticated production)
+        run: npm run test:e2e -- --grep-invert @live
+      - name: Upload failing test traces only
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: school-search-playwright-failure
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 2

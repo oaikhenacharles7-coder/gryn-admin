@@ -104,3 +104,66 @@ body[data-page="email"] .shell main > .page-heading {display:none!important}
  #staffEmailWorkspace.gm.compact [role=search] [data-tool=clear]{display:none}
  #staffEmailWorkspace.gm.compact .gm-top button {padding:6px}
 }
+/* Affordances for the selected message stay together above its contents. */
+#staffEmailWorkspace.gm .mail-command-bar {
+ display:flex;flex-wrap:wrap;align-items:center;gap:7px;
+ padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid var(--line-mail);
+}
+#staffEmailWorkspace.gm .mail-command-group {display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#staffEmailWorkspace.gm .mail-command-bar button,
+#staffEmailWorkspace.gm .mail-command-bar summary {
+ border:1px solid var(--line-mail);border-radius:7px;padding:7px 10px;
+ min-height:34px;font-size:12px;font-weight:650;line-height:1.2;
+}
+#staffEmailWorkspace.gm .mail-command-bar summary {cursor:pointer;list-style:none}
+#staffEmailWorkspace.gm .mail-command-bar summary::after {content:" ▾"}
+#staffEmailWorkspace.gm .mail-command-bar [data-reply] {
+ background:var(--crm-action,#5e3186)!important;color:white!important;margin:0;
+}
+#staffEmailWorkspace.gm .mail-command-bar [data-action=trash] {font-weight:750}
+#staffEmailWorkspace.gm .mail-command-bar .mail-more {position:relative;margin:0;padding:0}
+#staffEmailWorkspace.gm .mail-command-bar .mail-more-options {
+ display:flex;flex-wrap:wrap;gap:6px;position:absolute;z-index:5;inset-inline-end:0;
+ margin-top:6px;background:var(--sheet);color:var(--ink);min-width:230px;
+ max-width:min(330px,75vw);padding:11px;border:1px solid var(--line-mail);border-radius:9px;
+ box-shadow:0 6px 18px #271b3528;
+}
+#staffEmailWorkspace.gm .mail-more-options dl {width:100%;margin:6px 0 0}
+#staffEmailWorkspace.gm .mail-message-heading h3 {margin:0 0 8px}
+#staffEmailWorkspace.gm .mail-message-heading .mail-headers {margin:0 0 12px}
+#staffEmailWorkspace.gm [data-mail-files]:not(:empty) {
+ display:grid;gap:8px;margin:10px 0 15px;padding:12px;border:1px solid var(--line-mail);
+ border-radius:10px;background:var(--bg);
+}
+#staffEmailWorkspace.gm [data-mail-files] h4 {margin:0}
+#staffEmailWorkspace.gm .mail-file {
+ background:var(--sheet);border:1px solid var(--line-mail);border-radius:8px;
+ padding:10px;min-width:0;display:grid;gap:4px;overflow-wrap:anywhere;
+}
+#staffEmailWorkspace.gm .mail-file small {color:var(--sub)}
+#staffEmailWorkspace.gm .mail-file-actions {display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#staffEmailWorkspace.gm .mail-file-actions :is(button,a) {
+ padding:6px 9px;min-height:31px;border-radius:6px;border:1px solid var(--line-mail);font-size:12px;
+}
+#staffEmailWorkspace.gm .mail-file-actions a {text-decoration:underline;color:var(--ink)}
+#staffEmailWorkspace.gm .mail-file-preview :is(img,canvas) {display:block;max-width:100%;height:auto;margin:6px auto}
+#staffEmailWorkspace.gm .mail-file-preview pre {margin:7px 0;white-space:pre-wrap;font-size:13px}
+#staffEmailWorkspace.gm[data-mail-simulation] [data-account] {font-weight:700}
+@media(max-width:760px) {
+ #staffEmailWorkspace.gm .mail-command-bar {gap:5px}
+ #staffEmailWorkspace.gm .mail-command-bar :is(button,summary) {min-height:36px;padding:6px 7px}
+ #staffEmailWorkspace.gm .mail-command-bar .mail-more-options {inset-inline-end:auto;inset-inline-start:0}
+}
+@media(min-width:1260px) {
+ #staffEmailWorkspace.gm:not(.compact) .mail-split.mail-reading {
+  display:grid;grid-template-columns:minmax(173px,27%) minmax(0,1fr);
+ }
+ #staffEmailWorkspace.gm:not(.compact) .mail-reading .mail-index {
+  display:block;min-width:0;border-inline-end:1px solid var(--line-mail);
+ }
+ #staffEmailWorkspace.gm:not(.compact) .mail-reading [data-mail-open] {
+  grid-template-columns:minmax(0,1fr);gap:3px;
+ }
+ #staffEmailWorkspace.gm:not(.compact) .mail-reading [data-mail-open] small {font-size:10px}
+ #staffEmailWorkspace.gm:not(.compact) .mail-reading .gm-row {padding-inline:7px;grid-template-columns:16px 28px minmax(0,1fr)}
+}
