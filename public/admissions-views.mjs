@@ -33,7 +33,7 @@ export function admissionsViews({
   function filterLeads(ls) {
     return ls.filter(
       (l) =>
-        [l.name, l.email, l.course, l.country, l.school, l.intake, l.intakeYear, l.source, staffName(l.staffId)]
+        [l.name, l.email, l.course, l.country, l.school, l.intake, l.intakeYear, l.source, staffName(l.staffId), l.archiveSearch]
           .join(' ')
           .toLowerCase()
           .includes(q.toLowerCase()) &&
@@ -80,7 +80,7 @@ export function admissionsViews({
       '<option value="">Not assigned</option>' +
         staffOptions(
           l.relationshipId,
-          state.staff.filter((u) => u.accessRole === 'Relationship Management'),
+          state.staff.filter((u) => !u.frozen && !u.loggedOut),
         ),
     )}${isLeadership() ? choose('Lead came from staff (auto-assign new lead)', 'createdByStaffId', '<option value="">Admin / shared source</option>' + staffOptions(l.createdByStaffId)) : ''}${admin ? area('Admin notes', 'notes', l.notes) : area('My working notes', 'staffNotes', l.staffNotes)}${l.id ? choose('Lead status (independent of Application)', 'leadStatus', selectOptions([...new Set([...APP_STATUSES, leadStatus(state, l)])], leadStatus(state, l)), !!appBy(l.applicationId)?.visaId || me().accessRole === 'Marketing Team') : ''}</div><div class="docbox"><label>Student documents for applications<input name="files" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx" multiple></label><div id="bulkCategories"></div></div>`;
   }
@@ -114,7 +114,7 @@ export function admissionsViews({
     const leads = new Map(scoped(state, actor).map((l) => [l.id, l]));
     const apps = state.applications.filter((a) => isApplication(a) && leads.has(a.leadId));
     const filtered = apps.filter(a =>
-      filterLeads([{ ...leadOf(a), school: a.school || leadOf(a).school, course: a.course || leadOf(a).course, country: a.country || leadOf(a).country }]).length &&
+      filterLeads([{ ...leadOf(a), archiveSearch: Object.values(state.archiveCredits?.[a.id] || {}).flatMap(c=>[c.raw,c.name]).join(' '), school: a.school || leadOf(a).school, course: a.course || leadOf(a).course, country: a.country || leadOf(a).country }]).length &&
       (!statusFilter || a.status === statusFilter));
     const platforms = [...new Map(apps.map(a => [a.submissionPlatform?.id || 'unrecorded', a.submissionPlatform?.name || 'Not recorded'])).entries()];
     const platform = `<label class="register-platform">Submission platform<select id="submissionPlatformFilter">
@@ -147,13 +147,18 @@ export function admissionsViews({
           <div>${name}<small>${esc(lead.email)}</small><small>${esc(referralLabel(lead))}</small>
           <small>Added ${entryDate(lead.createdAt)}</small></div></div>`;
         const applications = matches.map(app => {
+          const credits = state.archiveCredits?.[app.id];
+          const attribution = credits ? ['staff','agent'].map(kind => {
+            const credit = credits[kind];
+            return `<small>${kind==='staff'?'Submitted by':'Agent'} · ${esc(credit.name || credit.raw || 'Unknown')} · ${esc(credit.status)}</small>`;
+          }).join('') + (isLeadership() ? button('Review attribution','archiveCredit',app.id) : '') : '';
           const course = [app.course || lead.course, app.country || lead.country].filter(Boolean).join(' · ');
           const intake = [app.intake || lead.intake, app.intakeYear || lead.intakeYear].filter(Boolean).join(' ');
           const status = app.status === 'In review' && approvalCurrent(state, app) ? 'Ready for submission' : app.status;
           return `<div class="application-summary"><div class="register-case-head"><strong>${esc(app.school || lead.school || 'School to confirm')}</strong>${badge(status)}</div>
             ${course ? `<small>${esc(course)}</small>` : ''}
             <small>${intake ? esc(intake) + ' · ' : ''}Created ${entryDate(app.proceededAt || app.createdAt)}</small>
-            <small>Submission route · ${app.submissionPlatform ? esc([app.submissionPlatform.kind, app.submissionPlatform.name].filter(Boolean).join(' · ')) : 'Unrecorded'}</small></div>`;
+            ${attribution}<small>Submission route · ${app.submissionPlatform ? esc([app.submissionPlatform.kind, app.submissionPlatform.name].filter(Boolean).join(' · ')) : 'Unrecorded'}</small></div>`;
         }).join('');
         return [[student, applications,
           `<div class="register-assignment">${esc(staffName(lead.staffId))}<small>Admission · ${esc(staffName(lead.admissionId))}</small></div>`,

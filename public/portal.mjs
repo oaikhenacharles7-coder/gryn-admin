@@ -1,3 +1,4 @@
+import {changeStudentRecord} from './student-delete.mjs';
 import {installTeamDesk} from './team-desk.mjs';
 import {liveAttention, attentionList, reviewItem} from './live-attention.mjs';
 import { $, esc, button, badge, table, panel, selectOptions, field, choose, area } from './view-controls.mjs';
@@ -1144,15 +1145,15 @@ async function act(action, id, operation) {
       'Create agent / student account',
       `<form data-form="createExternalAccount" data-sensitive="true" autocomplete="off"><label>Account type<select name="accountType"><option value="agent">Agent / referral</option><option value="student">Student</option></select></label><label>Name<input name="name" required maxlength="150"></label><label>Email<input type="email" name="email" required></label><label>Phone / WhatsApp<input name="phone" maxlength="40"></label>${
         isLeadership()
-          ? ['Marketing Team', 'Admission Team']
+          ? ['Marketing Team', 'Admission Team', 'Relationship Manager']
               .map((role, i) =>
                 choose(
-                  i ? 'Admission officer' : 'Application manager',
-                  ['marketingId', 'admissionId'][i],
+                  ['Application manager', 'Admission officer', 'Relationship Manager'][i],
+                  ['marketingId', 'admissionId', 'relationshipId'][i],
                   '<option value="">Assign later</option>' +
                     staffOptions(
                       '',
-                      state.staff.filter((u) => u.accessRole === role && !u.frozen && !u.loggedOut),
+                      state.staff.filter((u) => (i===2 || u.accessRole === role) && !u.frozen && !u.loggedOut),
                     ),
                 ),
               )
@@ -1281,6 +1282,37 @@ async function act(action, id, operation) {
     visaDialog(id);
     return toast(action === 'visaFollowup' ? 'Visa update requested.' : 'Visa approval updated.');
   }
+  if (action === 'archiveCredit') {
+    if (!isLeadership()) throw Error('Admin access required.');
+    const record = state.archiveCredits[id];
+    const fields = ['staff','agent'].map(kind => {
+      const people = kind === 'staff' ? state.staff : state.referrals.filter(r => r.accountType !== 'student' && !r.parentAgentId);
+      const match = record[kind];
+      return `<fieldset><legend>${kind==='staff'?'Submitting staff':'Agent'}</legend>
+        <p>Sheet entry · ${esc(match.raw || 'Missing')} · ${esc(match.status)} ${esc(match.name)}</p>
+        <label>Confirm person<select id="archive-${kind}"><option value="">Select</option>${people.map(person =>
+          `<option value="${esc(person.id)}" ${match.id===person.id?'selected':''}>${esc(person.name)} · ${esc(person.email)}</option>`).join('')}</select></label>
+        ${match.raw && !match.id ? `<label><input type="checkbox" id="bulk-${kind}"> Apply to all unresolved records with this exact sheet label</label>` : ''}
+        ${button('Confirm ' + kind, 'credit-' + kind, id)}</fieldset>`;
+    });
+    return dialog('Archive attribution', fields.join(''));
+  }
+  if (action === 'credit-agent' || action === 'credit-staff') {
+    const kind = action.slice(7);
+    const personId = $('#archive-' + kind).value;
+    if (!personId) throw Error('Choose a person first.');
+    await flush();
+    if (syncFailed) throw Error('Save pending changes first.');
+    const result = await requestJSON('/api/gryn/action', {
+      action:'confirmArchiveLink', appId:id, kind, personId, sameLabel:!!$('#bulk-' + kind)?.checked,
+    });
+    state=result.state;
+    baseline=structuredClone(state);
+    revision=result.version;
+    $('#dialog').close();
+    render();
+    return toast('Archive attribution saved.');
+  }
   if (action === 'deleteStudent') {
     if (!isLeadership()) throw Error('Admin access required.');
     const l = leadBy(id);
@@ -1294,19 +1326,10 @@ async function act(action, id, operation) {
     if (action === 'restoreStudent' && !confirm('Restore this student and all archived case records?')) return;
     await flush();
     if (syncFailed) throw Error('Save pending changes first.');
-    const r = await fetch('/api/gryn/student-records', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: action === 'restoreStudent' ? 'restoreStudent' : 'deleteStudent',
-          leadId: id,
-          id,
-          confirmName: $('#deleteStudentName')?.value,
-          version: revision,
-        }),
-      }),
-      data = await r.json();
-    if (!r.ok) throw Error(data.error);
+    const data = await changeStudentRecord({
+      action: action === 'restoreStudent' ? 'restoreStudent' : 'deleteStudent',
+      leadId: id, id, confirmName: $('#deleteStudentName')?.value.trim(), version: revision,
+    }, state, actor);
     state = data.state;
     baseline = structuredClone(state);
     revision = data.version;
@@ -1430,7 +1453,7 @@ async function act(action, id, operation) {
         'managerId',
         staffOptions(
           l.relationshipId,
-          state.staff.filter((u) => u.accessRole === 'Relationship Management'),
+          state.staff.filter((u) => !u.frozen && !u.loggedOut),
         ),
       ),
       'handoff',
@@ -2021,7 +2044,7 @@ async function submit(form, submitter) {
     } else if (kind === 'handoff') {
       const l = leadBy(id);
       requireEdit(state, actor, 'leads', l);
-      if (who(state, d.managerId)?.accessRole !== 'Relationship Management')
+      if (!state.staff.some(u => u.id === d.managerId && !u.frozen && !u.loggedOut))
         throw Error('Select a Relationship Manager.');
       l.relationshipId = d.managerId;
       l.staffId = d.managerId;

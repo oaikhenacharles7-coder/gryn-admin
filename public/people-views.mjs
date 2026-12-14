@@ -4,6 +4,12 @@ import { entryDate } from './personal-workspace.mjs';
 import { leadStatus } from './workflow.mjs';
 import { ROLES, who, scoped, taskDay } from './enterprise.mjs';
 
+function revenueText(amounts) {
+  return Object.entries(amounts || {}).map(([currency,minor]) =>
+    currency + ' ' + (minor/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})
+  ).join(' · ') || 'No posted service revenue';
+}
+
 export function peopleViews({
   state,
   actor,
@@ -113,11 +119,12 @@ export function peopleViews({
           ? panel(
               'Appraisal setup',
               table(
-                ['Staff', 'Review', 'Notes / rating', 'Date'],
+                ['Staff', 'Review', 'Notes / rating', 'Service revenue', 'Date'],
                 state.appraisals.map((a) => [
                   esc(staffName(a.staffId)),
                   esc(a.title),
                   esc(a.body) + '<small>' + esc(a.rating || '') + '</small>',
+                  a.revenueYear ? esc(a.revenueYear + ' · ' + revenueText(a.revenueMinor)) : 'Not recorded',
                   esc(a.createdAt.slice(0, 10)),
                 ]),
               ),
@@ -183,11 +190,24 @@ export function peopleViews({
     );
   }
   function queryDialog(kind) {
+    const current = new Date(Date.now()+3600000).getUTCFullYear();
+    const years = [...new Set([String(current),String(current-1),...Object.keys(state.appraisalRevenue || {}).map(k=>k.slice(-4))])].sort().reverse();
+    const revenue = choose('Revenue year','revenueYear',selectOptions(years,String(current))) +
+      '<div class="field"><strong>Net service revenue</strong><output aria-live="polite" id="reviewRevenue"></output></div>';
     dialog(
       kind === 'query' ? 'Issue a staff query' : 'Create an appraisal',
-      `<div class="formgrid">${choose('Staff member', 'staffId', staffOptions('', state.staff.filter(mayControl)))}${field(kind === 'query' ? 'Query title' : 'Review title', 'title', '', 'text', true)}${area('Details', 'body')}${kind === 'appraisal' ? field('Rating / review outcome', 'rating') : ''}</div>`,
+      `<div class="formgrid">${choose('Staff member', 'staffId', staffOptions('', state.staff.filter(mayControl)))}${field(kind === 'query' ? 'Query title' : 'Review title', 'title', '', 'text', true)}${area('Details', 'body')}${kind === 'appraisal' ? revenue + field('Rating / review outcome', 'rating') : ''}</div>`,
       kind,
     );
+    if(kind==='appraisal'){
+      const form=document.querySelector('#dialogbody form[data-form="appraisal"]');
+      const update=()=>{
+        const key=form.elements.staffId.value + ':' + form.elements.revenueYear.value;
+        form.querySelector('output').textContent=revenueText(state.appraisalRevenue?.[key]);
+      };
+      form.addEventListener('change',update);
+      update();
+    }
   }
   function usersView() {
     return (
