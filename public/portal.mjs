@@ -1,3 +1,4 @@
+import {liveAttention, attentionList, reviewItem} from './live-attention.mjs';
 import { $, esc, button, badge, table, panel, selectOptions, field, choose, area } from './view-controls.mjs';
 import { reportsViews } from './reports-views.mjs';
 import { visaViews } from './visa-views.mjs';
@@ -867,13 +868,27 @@ function workRecord() {
 function timeFor(id = actor) {
   return duration(workTotal(state, id));
 }
+function chatAlert(list) {
+  const target = $('#alerttrack [data-live-messages]');
+  if (!target) return;
+  const msgs = unreadChat(list);
+  const summary = `${myNotices().length} mandatory messages · ${msgs.length} unread messages`;
+  target.textContent = msgs.length ? summary + ' · ' + String(msgs[0].body || '').slice(0, 90) : summary;
+}
 function alerts() {
   const m = metrics(state, actor),
     tasks = state.tasks.filter((t) => t.staffId === actor && t.day === taskDay() && !t.done),
-    msgs = unreadChat(state.notifications),
-    notice = myNotices();
+    queue = liveAttention(state, actor, m);
   $('#alerttrack').innerHTML =
-    `<span>Time worked: <b data-clock>${timeFor()}</b></span><button data-route="applications">${m.pending} pending · ${m.unworked} unattended cases</button><button data-route="leads">${m.unattended} unattended leads</button><button data-route="reports">${m.overdue} overdue follow-ups</button><button data-route="tasks">${tasks.length} unfinished daily tasks</button><button data-route="chat">${notice.length} mandatory messages · ${msgs.length} unread messages${msgs[0] ? ' · ' + esc(String(msgs[0].body || '').slice(0, 90)) : ''}</button><span>${m.issues} unresolved issues</span>`;
+    `<span>Time worked: <b data-clock>${timeFor()}</b></span><button data-route="applications">${m.pending} pending cases</button>
+    <button data-act="attention" data-id="cases">${queue.cases.length} unattended cases</button>
+    <button data-act="attention" data-id="leads">${queue.leads.length} unattended leads</button>
+    <button data-route="reports">${m.overdue} overdue follow-ups</button>
+    <button data-route="tasks">${tasks.length} unfinished daily tasks</button>
+    <button data-route="chat"><span data-live-messages></span></button>
+    <button data-act="attention" data-id="unseen">${queue.unseen.length} unattended issues</button>
+    <button data-act="attention" data-id="issues">${queue.issues.length} unresolved issues</button>`;
+  chatAlert(updates?.current() || state.notifications);
 }
 function statCards(items) {
   return `<div class="stats">${items.map(([label, n, note, to, tone = '#9e69b7', light = '#f1e6f8']) => `<button class="stat" style="--tone:${tone};--light:${light}" data-route="${to}"><div class="stat-icon">▦</div><small>${label}</small><strong>${n}</strong><span>${note}</span></button>`).join('')}</div>`;
@@ -1715,11 +1730,39 @@ async function act(action, id, operation) {
       'gryn-crm-backup.json',
     );
   }
+  if (action === 'attention') {
+    const labels = {leads:'Unattended leads', cases:'Unattended cases', unseen:'Unattended issues', issues:'Unresolved issues'};
+    if (!Object.hasOwn(labels, id)) return;
+    const queue = liveAttention(state, actor, metrics(state, actor));
+    if (queue[id].length === 1) {
+      const action = id === 'cases' ? 'reviewCase' : id === 'leads' ? 'reviewLead' : 'reviewIssue';
+      return act(action, queue[id][0].id);
+    }
+    return dialog(labels[id], attentionList(queue, id, staffName));
+  }
+  if (['reviewIssue', 'reviewCase', 'reviewLead'].includes(action)) {
+    const queue = liveAttention(state, actor, metrics(state, actor));
+    const kind = {reviewIssue:'issues', reviewLead:'leads', reviewCase:'cases'}[action];
+    const changed = reviewItem(state, actor, queue, kind, id, record => {
+      if (kind === 'leads') return leadDialog(id);
+      if (kind === 'cases') return appDialog(id);
+      dialog(record.title, `<p>${esc(record.notes)}</p><p>${esc(staffName(record.staffId))}</p>
+        ${button('Resolve issue', 'resolveIssue', id)}`);
+    });
+    if (changed) {
+      alerts();
+      await flush();
+      if (syncFailed) toast('Review pending. Check the save status before leaving.');
+    }
+    return;
+  }
   if (action === 'resolveIssue') {
     const issue = state.issues.find((i) => i.id === id);
     if (!issue || (!isLeadership() && issue.staffId !== actor && who(state, issue.staffId)?.managerId !== actor))
       throw Error('Issue not assigned to this role.');
+    if (issue.resolvedAt) return;
     issue.resolvedAt = new Date().toISOString();
+    if ($('#dialog').open) $('#dialog').close();
     audit(state, actor, 'Resolved issue', id);
     persist();
     render();
@@ -2382,6 +2425,13 @@ function chatView() {
   );
 }
 updates = installWorkspaceUpdates({
+  chatAlert,
+  openRecord: (kind, id) => {
+    const queue = liveAttention(state, actor, metrics(state, actor));
+    if (kind === 'lead' && queue.leads.some(l => l.id === id)) return act('reviewLead', id);
+    if (kind === 'app' && queue.cases.some(a => a.id === id)) return act('reviewCase', id);
+    return act(kind, id);
+  },
   state: () => state,
   actor: () => actor,
   flush,

@@ -1,0 +1,54 @@
+import { archivedWork, audit, canEdit, TERMINAL, who } from './enterprise.mjs';
+import { button, esc, empty } from './view-controls.mjs';
+
+const reviewed = 'Reviewed live issue';
+export function liveAttention(state, actor, metrics) {
+  const leads = metrics.leads.filter(l => !archivedWork(l));
+  const byId = new Map(leads.map(l => [l.id, l]));
+  const cases = metrics.apps.filter(a => byId.has(a.leadId) && !archivedWork(a) &&
+    !TERMINAL.includes(a.status) && !a.lastWorkedAt);
+  const leadership = ['Owner', 'Operations'].includes(who(state, actor)?.accessRole);
+  const team = new Set(state.staff.filter(u => u.managerId === actor).map(u => u.id));
+  const issues = state.issues.filter(i => !i.resolvedAt &&
+    (leadership || i.staffId === actor || team.has(i.staffId)));
+  const viewed = new Map();
+  for (const entry of state.audit || []) {
+    if (entry.actorId === actor && entry.action === reviewed && entry.at > (viewed.get(entry.recordId) || ''))
+      viewed.set(entry.recordId, entry.at);
+  }
+  return {
+    leads: leads.filter(l => !l.attendedAt),
+    cases, byId, issues,
+    unseen: issues.filter(i => !viewed.has(i.id) || (i.updatedAt || i.createdAt) > viewed.get(i.id)),
+  };
+}
+
+export function attentionList(queue, kind, staffName) {
+  return queue[kind].map(record => {
+    const lead = kind === 'cases' ? queue.byId.get(record.leadId) : record;
+    const title = kind === 'cases' ? [lead.name, record.school || lead.school, record.course].filter(Boolean).join(' · ')
+      : kind === 'leads' ? record.name : record.title;
+    const action = kind === 'leads' ? 'reviewLead' : kind === 'cases' ? 'reviewCase' : 'reviewIssue';
+    return `<div class="issueitem">${button('Open', action, record.id)}
+      <strong>${esc(title)}</strong> <small>${esc(staffName(lead.staffId))}</small></div>`;
+  }).join('') || empty('No items awaiting review.');
+}
+
+export function reviewItem(state, actor, queue, kind, id, open) {
+  const record = queue[kind].find(item => item.id === id);
+  if (!record) throw Error('This item is no longer in your queue. Reopen the live feed.');
+  const lead = kind === 'cases' ? queue.byId.get(record.leadId) : record;
+  open(record);
+  if (kind === 'issues') {
+    if (!queue.unseen.includes(record)) return false;
+    audit(state, actor, reviewed, id);
+  } else {
+    const isCase = kind === 'cases';
+    if (!canEdit(state, actor, isCase ? 'applications' : 'leads', lead)) return false;
+    const now = new Date().toISOString();
+    if (isCase) record.lastWorkedAt = now;
+    lead.attendedAt ||= now;
+    audit(state, actor, isCase ? 'Reviewed unattended application' : 'Reviewed unattended lead', id);
+  }
+  return true;
+}
