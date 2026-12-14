@@ -1,7 +1,7 @@
 name: School Search Playwright QA
 on:
   push:
-    branches: [development/native-school-search]
+    branches: [development/native-school-search, development/phase-6-focus]
   pull_request:
   workflow_dispatch:
 permissions:
