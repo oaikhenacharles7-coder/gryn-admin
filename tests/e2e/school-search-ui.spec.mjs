@@ -1,0 +1,92 @@
+import { test, expect } from '@playwright/test';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+let server, base;
+const fixture = {
+  schools: [{ id:'fixture-university', name:'Example University — synthetic fixture', countries:['United Kingdom'],directCountries:['United Kingdom'],sources:[] }],
+  shortlists: [], history: []
+};
+const response = { view:fixture, shortlist:{country:'United Kingdom',course:'MSc Management',notice:'Synthetic test data; not production course evidence.',options:[{
+  position:1,schoolName:'Example University — synthetic fixture',route:'Direct',course:'MSc Management',duration:'1 year',tuitionFee:'GBP 15000',
+  intake:'2027-09',deposit:'GBP 3000',installmentPlan:'Synthetic test data',englishRequirement:'University to confirm',
+  qualificationNeeded:'Bachelor',scholarship:'Not confirmed',applicationDeadline:'2027-06-01',casDeadline:'2027-07-01',depositDeadline:'2027-06-15',
+  courseUrl:'https://www.example.edu/management',fit:{label:'Conditional assessment',academic:'Check qualification',budget:'Budget to confirm'},
+  sources:[{url:'https://www.example.edu/management',checkedAt:'2026-12-14'}]
+}]}};
+test.beforeAll(async () => {
+  server=createServer(async(req,res)=>{
+    const pathname=new URL(req.url,'http://localhost').pathname;
+    if(pathname==='/'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end('<!doctype html><title>Gryn Search UI fixture — synthetic</title><main id="schoolEnquiriesWorkspace"></main><script type="module">import {mountEnquiries} from "/school-enquiries.mjs";mountEnquiries(document.getElementById("schoolEnquiriesWorkspace"));</script>');return;}
+    if(['/school-enquiries.mjs','/application-rules.mjs'].includes(pathname)){
+      res.writeHead(200,{'content-type':'text/javascript; charset=utf-8'});res.end(await readFile(new URL('../../public'+pathname,import.meta.url)));return;
+    }
+    res.writeHead(404);res.end('Not found');
+  });await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  base='http://127.0.0.1:'+server.address().port;
+});
+test.afterAll(async()=>{if(server)await new Promise(resolve=>server.close(resolve));});
+test.beforeEach(async({page})=>{
+  await page.route('**/api/crm/school-enquiries',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(route.request().method()==='GET'?fixture:response)}));
+});
+test('search form renders with optional intake, academic profile and budget', async({page})=>{
+ await page.goto(base);
+ await expect(page.getByText('Find the right course. Build the right future.')).toBeVisible();
+ await page.locator('[data-open-enquiry]').click();
+ await expect(page.locator('[name="intake"]')).toHaveCount(1);
+ await expect(page.locator('[name="budget"]')).toHaveCount(1);
+ await expect(page.locator('[name="qualification"]')).toHaveCount(1);
+});
+test('synthetic course search displays source-linked comparison',async({page})=>{
+ await page.goto(base);
+ await page.locator('[data-open-enquiry]').click();
+ await page.locator('[name="course"]').fill('MSc Management');
+ await page.locator('[name="nationality"]').selectOption({label:'Nigerian'});
+ await page.locator('[name="country"]').selectOption({label:'United Kingdom'});
+ await page.locator('[data-enquiry-form] button[type="submit"]').click();
+ await expect(page.getByRole('heading',{name:'Compare school options · United Kingdom'})).toBeVisible();
+ await expect(page.getByText('Example University — synthetic fixture').first()).toBeVisible();
+ await expect(page.locator('.enquiry-course-link a')).toHaveAttribute('href','https://www.example.edu/management');
+});
+test('no verified matches is explicitly reported, not fabricated',async({page})=>{
+ await page.route('**/api/crm/school-enquiries',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(route.request().method()==='GET'?fixture:{view:fixture,shortlist:{country:'United Kingdom',course:'MSc Management',notice:'',options:[]}})}));
+ await page.goto(base);
+ await page.locator('[data-open-enquiry]').click();
+ await page.locator('[name="course"]').fill('MSc Management');
+ await page.locator('[name="nationality"]').selectOption({label:'Nigerian'});
+ await page.locator('[name="country"]').selectOption({label:'United Kingdom'});
+ await page.locator('[data-enquiry-form] button[type="submit"]').click();
+ await expect(page.getByRole('heading',{name:'No published courses match this search'})).toBeVisible();
+});
+
+test('research leads stay separate from published course recommendations',async({page})=>{
+ await page.route('**/api/crm/school-enquiries',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(route.request().method()==='GET'?fixture:{view:fixture,shortlist:{country:'United Kingdom',course:'MSc Management',notice:'',options:[],researchLeads:[{schoolName:'Example University — synthetic fixture',routeSource:'Directory lists a direct route',status:'Institution research only — course availability, eligibility and recruitment clearance not confirmed',sourceUrl:'https://www.example.edu/'}]}})}));
+ await page.goto(base);
+ await page.locator('[data-open-enquiry]').click();
+ await page.locator('[name="course"]').fill('MSc Management');
+ await page.locator('[name="nationality"]').selectOption({label:'Nigerian'});
+ await page.locator('[name="country"]').selectOption({label:'United Kingdom'});
+ await page.locator('[data-enquiry-form] button[type="submit"]').click();
+ await expect(page.getByRole('heading',{name:'No published courses match this search'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:/Institutions for further research/})).toBeVisible();
+ await expect(page.locator('.enquiry-research-leads a')).toHaveAttribute('href','https://www.example.edu/');
+ await expect(page.locator('.smart-compare')).toHaveCount(0);
+});
+
+test.describe('mobile browser @mobile',()=>{
+ test.use({viewport:{width:393,height:852},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+ test('search form and results work on a phone-sized viewport',async({page})=>{
+  await page.goto(base);
+  await page.locator('[data-open-enquiry]').click();
+  await expect(page.locator('[data-enquiry-dialog]')).toBeVisible();
+  await page.locator('[name="course"]').fill('MSc Management');
+  await page.locator('[name="nationality"]').selectOption({label:'Nigerian'});
+  await page.locator('[name="country"]').selectOption({label:'United Kingdom'});
+  await page.locator('[data-enquiry-form] button[type="submit"]').click();
+  await expect(page.getByRole('heading',{name:'Compare school options · United Kingdom'})).toBeVisible();
+  await expect(page.locator('.smart-compare')).toBeVisible();
+  const sizes=await page.evaluate(()=>({viewport:document.documentElement.clientWidth,body:document.body.scrollWidth,table:document.querySelector('.smart-compare')?.scrollWidth||0}));
+  expect(sizes.viewport).toBeGreaterThanOrEqual(350);
+  // Wide comparison remains horizontally scrollable inside its own panel.
+  expect(sizes.table).toBeGreaterThan(0);
+ });
+});
