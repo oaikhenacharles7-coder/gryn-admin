@@ -57,3 +57,17 @@ test('no verified matches is explicitly reported, not fabricated',async({page})=
  await page.locator('[data-enquiry-form] button[type="submit"]').click();
  await expect(page.getByRole('heading',{name:'No published courses match this search'})).toBeVisible();
 });
+
+test('research leads stay separate from published course recommendations',async({page})=>{
+ await page.route('**/api/crm/school-enquiries',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(route.request().method()==='GET'?fixture:{view:fixture,shortlist:{country:'United Kingdom',course:'MSc Management',notice:'',options:[],researchLeads:[{schoolName:'Example University — synthetic fixture',routeSource:'Directory lists a direct route',status:'Institution research only — course availability, eligibility and recruitment clearance not confirmed',sourceUrl:'https://www.example.edu/'}]}})}));
+ await page.goto(base);
+ await page.locator('[data-open-enquiry]').click();
+ await page.locator('[name="course"]').fill('MSc Management');
+ await page.locator('[name="nationality"]').selectOption({label:'Nigerian'});
+ await page.locator('[name="country"]').selectOption({label:'United Kingdom'});
+ await page.locator('[data-enquiry-form] button[type="submit"]').click();
+ await expect(page.getByRole('heading',{name:'No published courses match this search'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:/Institutions for further research/})).toBeVisible();
+ await expect(page.locator('.enquiry-research-leads a')).toHaveAttribute('href','https://www.example.edu/');
+ await expect(page.locator('.smart-compare')).toHaveCount(0);
+});
