@@ -7,7 +7,7 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
   function permittedReports() {
     if (isHR()) return ['payroll', 'queries', 'appraisals', 'vouchers', 'budgets', 'ledger'];
     if (me().accessRole === 'Marketing Team')
-      return ['leads', 'platform', 'staff', 'converted', 'closed', 'unattended', 'applications', 'visa'];
+      return ['leads', 'platform', 'staff', 'converted', 'closed', 'unattended', 'applications', 'intake', 'visa'];
     if (isLeadership()) return Object.keys(REPORTS);
     return [
       'leads',
@@ -16,6 +16,7 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
       'converted',
       'closed',
       'unattended',
+      'intake',
       'applications',
       'visa',
       'payments',
@@ -29,13 +30,42 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
         isHR() || isLeadership()
           ? state.staff
           : state.staff.filter((u) => scoped(state, actor).some((l) => l.staffId === u.id));
-    return panel(
-      isLeadership() ? 'Analysis centre' : 'My reports',
-      `<div class="report-tools"><label>Report type<select data-report="type">${permittedReports()
+    const typeControl = `<label>Report type<select data-report="type">${permittedReports()
         .map((k) => `<option value="${k}" ${k === reportCfg.type ? 'selected' : ''}>${REPORTS[k]}</option>`)
         .join(
           '',
-        )}</select></label><label>Assigned / revenue staff<select data-report="staffId"><option value="">All accessible staff</option>${staffOptions(reportCfg.staffId, staffs)}</select></label><label>Status<select data-report="status"><option value="">All statuses</option>${selectOptions([...new Set([...APP_STATUSES, ...VISA_STATUSES])], reportCfg.status)}</select></label><label>Source<select data-report="source"><option value="">All sources</option>${selectOptions([...new Set(state.leads.map((l) => l.source))], reportCfg.source)}</select></label>${
+        )}</select></label>`;
+    const exports = `<div class="exports">${button('Print', 'printReport')}${['pdf', 'docx', 'xlsx', 'csv'].map((f) => button(f.toUpperCase(), 'reportExport', f)).join('')}</div>`;
+    const heading = isLeadership() ? 'Analysis centre' : 'My reports';
+    if (r.type === 'intake') {
+      const drilldown = r.rows.map(([label], i) => {
+        const cases = r.details[i];
+        if (!cases.length) return '';
+        return `<details class="bi-records"><summary>${label} (${cases.length})</summary>${table(
+          ['Intake', 'Student', 'School', 'Course', 'Current status'],
+          cases.map(({ month, lead, app }) =>
+            [month, lead.name, app.school || lead.school, app.course || lead.course, app.status].map(esc)),
+        )}</details>`;
+      }).join('');
+      return panel(heading, `
+        <div class="report-tools">${typeControl}
+          <label>Intake year<select data-report="intakeYear">${selectOptions(r.years, r.year)}</select></label>
+          <label>Intake<select data-report="intake"><option value="">Full year</option>${selectOptions(r.choices, reportCfg.intake)}</select></label>
+          <label>Assigned staff<select data-report="staffId"><option value="">All accessible staff</option>${staffOptions(reportCfg.staffId, staffs)}</select></label>
+        </div>
+        <div class="panel-head"><h2>${esc(r.title)}</h2>${exports}</div>
+        <p>Each application counts once per milestone. Later outcomes count as submissions. Visas processed includes submitted and granted visas.</p>
+        ${table(r.headers.map(esc), r.rows.map(row => row.map((value, i) =>
+          i === row.length - 1 ? '<strong>' + value + '</strong>' : esc(value))))}
+        <p>Deposits count applications with a recorded deposit. Earlier stages may be missing from historical records.</p>
+        ${r.untyped ? `<p>${r.untyped} offers have no recorded type and are excluded from both offer totals.</p>` : ''}
+        ${r.missingYear ? `<p>${r.missingYear} applications across all intakes lack an intake year and are excluded.</p>` : ''}
+        ${drilldown ? '<h3>Applications by milestone</h3>' + drilldown : '<p>No recorded milestones for this selection.</p>'}
+      `);
+    }
+    return panel(
+      heading,
+      `<div class="report-tools">${typeControl}<label>Assigned / revenue staff<select data-report="staffId"><option value="">All accessible staff</option>${staffOptions(reportCfg.staffId, staffs)}</select></label><label>Status<select data-report="status"><option value="">All statuses</option>${selectOptions([...new Set([...APP_STATUSES, ...VISA_STATUSES])], reportCfg.status)}</select></label><label>Source<select data-report="source"><option value="">All sources</option>${selectOptions([...new Set(state.leads.map((l) => l.source))], reportCfg.source)}</select></label>${
         ['applications', 'leads', 'visa', 'converted', 'closed', 'unattended', 'platform', 'staff'].includes(
           reportCfg.type,
         )
@@ -59,7 +89,7 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
               })
               .join('')
           : ''
-      }<label>Year<input type="number" min="2000" max="2100" data-report="year" value="${esc(reportCfg.year || '')}"></label><label>From<input type="date" data-report="from"  value="${reportCfg.from}"></label><label>To<input type="date" data-report="to" value="${reportCfg.to}"></label></div><div class="panel-head"><h2>${esc(r.title)} · ${r.rows.length} records</h2><div class="exports">${button('Print', 'printReport')}${['pdf', 'docx', 'xlsx', 'csv'].map((f) => button(f.toUpperCase(), 'reportExport', f)).join('')}</div></div>${renderReportCharts(r)}<details class="bi-records"><summary>View detailed records (${r.rows.length})</summary>${table(
+      }<label>Year<input type="number" min="2000" max="2100" data-report="year" value="${esc(reportCfg.year || '')}"></label><label>From<input type="date" data-report="from"  value="${reportCfg.from}"></label><label>To<input type="date" data-report="to" value="${reportCfg.to}"></label></div><div class="panel-head"><h2>${esc(r.title)} · ${r.rows.length} records</h2>${exports}</div>${renderReportCharts(r)}<details class="bi-records"><summary>View detailed records (${r.rows.length})</summary>${table(
         r.headers,
         r.rows.map((row) => row.map(esc)),
       )}</details>`,

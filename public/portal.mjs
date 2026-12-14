@@ -1577,7 +1577,7 @@ async function act(action, id, operation) {
   }
   if (action === 'reportExport') {
     const r = buildReport(state, actor, reportCfg);
-    if (id === 'pdf') return exportChartPDF(r);
+    if (id === 'pdf' && r.type !== 'intake') return exportChartPDF(r);
     return exportReport(id, r.title, r.headers, r.rows);
   }
   if (action === 'financeExport') {
