@@ -1034,6 +1034,8 @@ async function saveDailyTask(data) {
   toast(
     data.action === 'assignDailyTask'
       ? 'Task assigned. The team member has been notified.'
+      : data.action === 'manageDailyTask'
+      ? (data.operation === 'complete' ? 'Task completed with an audit note.' : 'Task moved with an audit note.')
       : 'Task follow-up saved.',
   );
 }
@@ -1065,7 +1067,7 @@ function mustFinance() {
   if (!['Owner', 'Operations', 'Management'].includes(me().accessRole))
     throw Error('Organisation accounting access is restricted to finance roles.');
 }
-async function act(action, id) {
+async function act(action, id, operation) {
   if (action === 'printReport') {
     window.print();
     return;
@@ -1141,6 +1143,18 @@ async function act(action, id) {
           : ''
       }<p>The account stays pending until Operations or the Owner approves portal access.</p><button class="primary">Create account</button></form>`,
     );
+  if (action === 'taskManage') {
+    if (!['Owner', 'Operations'].includes(me().accessRole)) throw Error('Owner or Operations access required.');
+    const t = state.tasks.find((task) => task.id === id);
+    if (!t || t.done) throw Error('This task is already completed or unavailable.');
+    if (!['complete', 'rollover'].includes(operation)) throw Error('Choose the task action.');
+    const today = taskDay();
+    const tomorrow = new Date(Math.max(Date.parse(today + 'T00:00:00Z'), Date.parse(t.day + 'T00:00:00Z')) + 86400000).toISOString().slice(0, 10);
+    return dialog(
+      operation === 'complete' ? 'Confirm task completed' : 'Carry task to another day',
+      `<p><strong>${esc(t.text)}</strong></p><p>Assigned to ${esc(staffName(t.staffId))} · ${esc(t.day)}</p><form data-form="manageDailyTask" data-id="${esc(t.id)}"><input type="hidden" name="operation" value="${operation}">${operation === 'rollover' ? `<label>New task date<input type="date" name="day" min="${tomorrow}" value="${tomorrow}" required></label>` : ''}<label>Reason and work update<textarea name="note" required maxlength="2000"></textarea></label><button type="submit" class="primary">${operation === 'complete' ? 'Confirm completed' : 'Save new task date'}</button></form>`,
+    );
+  }
   if (action === 'taskFollowup') {
     const t = state.tasks.find((t) => t.id === id);
     if (!t) throw Error('This task is no longer available.');
@@ -1746,7 +1760,7 @@ async function submit(form, submitter) {
     toast('Account created. Password setup email queued; Operations approval is required.');
     return;
   }
-  if (['assignDailyTask', 'followDailyTask'].includes(form.dataset.form))
+  if (['assignDailyTask', 'followDailyTask', 'manageDailyTask'].includes(form.dataset.form))
     return saveDailyTask({
       ...Object.fromEntries(new FormData(form)),
       action: form.dataset.form,
@@ -2156,7 +2170,7 @@ document.addEventListener('click', async (e) => {
       sub = b.dataset.sub;
       return render();
     }
-    await act(b.dataset.act, b.dataset.id);
+    await act(b.dataset.act, b.dataset.id, b.dataset.taskOperation);
   } catch (err) {
     formError(err);
   }
