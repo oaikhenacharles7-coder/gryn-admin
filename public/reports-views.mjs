@@ -42,7 +42,7 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
         const cases = r.details[i];
         if (!cases.length) return '';
         return `<details class="bi-records"><summary>${label} (${cases.length})</summary>${table(
-          ['Intake', 'Student', 'School', 'Course', 'Current status'],
+          ['Start month', 'Student', 'School', 'Course', 'Current status'],
           cases.map(({ month, lead, app }) =>
             [month, lead.name, app.school || lead.school, app.course || lead.course, app.status].map(esc)),
         )}</details>`;
@@ -50,10 +50,15 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
       return panel(heading, `
         <div class="report-tools">${typeControl}
           <label>Intake year<select data-report="intakeYear">${selectOptions(r.years, r.year)}</select></label>
-          <label>Intake<select data-report="intake"><option value="">Full year</option>${selectOptions(r.choices, reportCfg.intake)}</select></label>
+          <label>Intake<select data-report="intake"><option value="">Full year</option>${selectOptions(r.choices, r.selected)}</select></label>
           <label>Assigned staff<select data-report="staffId"><option value="">All accessible staff</option>${staffOptions(reportCfg.staffId, staffs)}</select></label>
         </div>
         <div class="panel-head"><h2>${esc(r.title)}</h2>${exports}</div>
+        <p>January covers Jan–Mar · May covers Apr–Jun · September covers Aug–Dec</p>
+        ${r.ungrouped.length ? `<details><summary>Needs review (${r.ungrouped.length}) · July or missing month · annual totals only</summary>${table(
+          ['Start month', 'Student', 'School'],
+          r.ungrouped.map(({month, lead, app}) => [month, lead.name, app.school || lead.school].map(esc)),
+        )}</details>` : ''}
         <p>Each application counts once per milestone. Later outcomes count as submissions. Visas processed includes submitted and granted visas.</p>
         ${table(r.headers.map(esc), r.rows.map(row => row.map((value, i) =>
           i === row.length - 1 ? '<strong>' + value + '</strong>' : esc(value))))}

@@ -24,13 +24,23 @@ const totals = r => r.rows.map(row => row.at(-1));
 
 test('annual totals use intake year, report unclassified rows, and preserve role scope', () => {
   const r = report();
-  assert.deepEqual(r.rows[0].slice(1),[1,1,1,1,1,5]);
+  assert.deepEqual(r.rows[0].slice(1),[1,2,1,1,5]);
   assert.equal(r.missingYear,1);
   assert.equal(r.untyped,1);
   assert.deepEqual(totals(report('','s')),[3,1,2,1,1,2,1,1,1]);
 });
 test('milestones count each application once and do not invent offers, deposits or visa outcomes', () => {
   assert.deepEqual(totals(report('January')),Array(9).fill(1));
-  assert.deepEqual(totals(report('May')),[1,0,1,0,0,0,0,0,0]);
-  assert.deepEqual(totals(report('June')),[1,0,0,0,0,1,0,0,0]);
+  assert.deepEqual(totals(report('May')),[2,0,1,0,0,1,0,0,0]);
+  assert.deepEqual(totals(report('June')),totals(report('May')));
+});
+
+test('three intake groups cover eleven months and leave July for annual review', () => {
+  const apps = Array.from({length:12}, (_, i) => ({
+    id:String(i), leadId:'a', intake:String(i+1).padStart(2,'0'), status:'Offer received C',
+  }));
+  const r = buildReport({...state, applications:apps},'owner',{type:'intake', intakeYear:'2027'});
+  assert.deepEqual(r.choices, ['January','May','September']);
+  assert.deepEqual(r.rows[0].slice(1), [3,3,5,1,12]);
+  assert.deepEqual(r.ungrouped.map(record => record.month), ['July']);
 });

@@ -3,6 +3,14 @@ import { isApplication } from './application-rules.mjs';
 import { lagosDay } from './time-summary.mjs';
 
 const months = 'January February March April May June July August September October November December'.split(' ');
+const groups = {
+  January: ['January', 'February', 'March'],
+  May: ['April', 'May', 'June'],
+  September: ['August', 'September', 'October', 'November', 'December'],
+};
+const choices = Object.keys(groups);
+const intakeFor = month => choices.find(key => groups[key].includes(month));
+
 const stages = [
   ['Application submitted', 'Applications submitted'],
   ['Offer received C', 'Conditional offers'],
@@ -17,7 +25,7 @@ const stages = [
 
 function monthName(value) {
   const raw = String(value || '').trim().toLowerCase();
-  return months.find((month, i) => [month.toLowerCase(), month.slice(0, 3).toLowerCase(), String(i + 1)].includes(raw)) || 'Unspecified';
+  return months.find((month, i) => [month.toLowerCase(), month.slice(0, 3).toLowerCase(), String(i + 1), String(i + 1).padStart(2, '0')].includes(raw)) || 'Unspecified';
 }
 
 function evidence(state, records) {
@@ -51,7 +59,7 @@ export function buildIntakeReport(state, actor, cfg) {
   const current = lagosDay().slice(0, 4);
   const years = new Set([current]);
   const year = cfg.intakeYear || current;
-  const options = new Set(['January', 'May', 'June', 'September']);
+  const selected = intakeFor(monthName(cfg.intake));
   const records = [];
   let missingYear = 0;
   for (const app of state.applications) {
@@ -60,28 +68,29 @@ export function buildIntakeReport(state, actor, cfg) {
     const intakeYear = String(app.intakeYear || lead.intakeYear || '');
     const month = monthName(app.intake || lead.intake);
     if (/^\d{4}$/.test(intakeYear)) years.add(intakeYear);
-    options.add(month);
+    const intake = intakeFor(month);
     if (cfg.staffId && lead.staffId !== cfg.staffId) continue;
     if (!years.has(intakeYear)) {
       missingYear++;
       continue;
     }
-    if (year !== intakeYear || (cfg.intake && month !== cfg.intake)) continue;
+    if (year !== intakeYear || (selected && intake !== selected)) continue;
     const reached = new Set([app.status, app.visaStatus, app.handOverStatus, ...(app.reachedStatuses || [])]);
-    records.push({ app, lead, month, reached });
+    records.push({ app, lead, month, intake, reached });
   }
   evidence(state, records);
-  const choices = [...months, 'Unspecified'].filter(m => options.has(m));
-  const columns = cfg.intake ? [] : choices.filter(m => ['January', 'May', 'June', 'September'].includes(m) || records.some(r => r.month === m));
+  const columns = selected ? [] : choices;
+  const ungrouped = records.filter(r => !r.intake);
   const details = stages.map(([key]) => records.filter(r => r.reached.has(key)));
   const rows = stages.map(([, label], i) => [
-    label, ...columns.map(m => details[i].filter(r => r.month === m).length), details[i].length,
+    label, ...columns.map(m => details[i].filter(r => r.intake === m).length),
+    ...(ungrouped.length ? [details[i].filter(r => !r.intake).length] : []), details[i].length,
   ]);
   const staff = cfg.staffId ? ' · ' + (who(state, cfg.staffId)?.name || 'Assigned staff') : '';
   return {
-    type: 'intake', title: (cfg.intake || 'All intakes') + ' ' + year + staff,
-    headers: ['Milestone', ...columns, cfg.intake ? 'Total' : 'Year total'],
-    rows, details, year, years: [...years].sort().reverse(), choices, missingYear,
+    type: 'intake', title: (selected || 'All intakes') + ' ' + year + staff,
+    headers: ['Milestone', ...columns, ...(ungrouped.length ? ['Needs review'] : []), selected ? 'Total' : 'Year total'],
+    rows, details, year, years: [...years].sort().reverse(), choices, selected, missingYear, ungrouped,
     untyped: records.filter(({ app, reached }) => app.offerReceivedAt && !reached.has('Offer received C') && !reached.has('Offer received UC')).length,
   };
 }
