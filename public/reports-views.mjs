@@ -5,7 +5,7 @@ import { REPORTS, buildReport } from './reports.mjs';
 
 export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, staffOptions }) {
   function permittedReports() {
-    if (isHR()) return ['payroll', 'queries', 'appraisals', 'vouchers', 'budgets', 'ledger'];
+    if (isHR()) return ['intake', 'payroll', 'queries', 'appraisals', 'vouchers', 'budgets', 'ledger'];
     if (me().accessRole === 'Marketing Team')
       return ['leads', 'platform', 'staff', 'converted', 'closed', 'unattended', 'applications', 'intake', 'visa'];
     if (isLeadership()) return Object.keys(REPORTS);
@@ -35,6 +35,7 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
         .join(
           '',
         )}</select></label>`;
+    if (r.unavailable) return panel('Reports', typeControl + '<p>Intake data is unavailable. Please refresh or contact Operations.</p>');
     const exports = `<div class="exports">${button('Print', 'printReport')}${['pdf', 'docx', 'xlsx', 'csv'].map((f) => button(f.toUpperCase(), 'reportExport', f)).join('')}</div>`;
     const heading = isLeadership() ? 'Analysis centre' : 'My reports';
     if (r.type === 'intake') {
@@ -42,15 +43,16 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
         const cases = r.details[i];
         if (!cases.length) return '';
         return `<details class="bi-records"><summary>${label} (${cases.length})</summary>${table(
-          ['Start month', 'Student', 'School', 'Course', 'Current status'],
-          cases.map(({ month, lead, app }) =>
-            [month, lead.name, app.school || lead.school, app.course || lead.course, app.status].map(esc)),
+          ['Source', 'Start month', 'Student', 'School', 'Course', 'Current status'],
+          cases.map(({ origin, month, lead, app }) =>
+            [origin, month, lead.name, app.school || lead.school, app.course || lead.course, app.status].map(esc)),
         )}</details>`;
       }).join('');
       return panel(heading, `
         <div class="report-tools">${typeControl}
           <label>Intake year<select data-report="intakeYear">${selectOptions(r.years, r.year)}</select></label>
           <label>Intake<select data-report="intake"><option value="">Full year</option>${selectOptions(r.choices, r.selected)}</select></label>
+          <label>Application source<select data-report="channel"><option value="">Compare all</option>${selectOptions(r.channels, r.channel)}</select></label>
           <label>Assigned staff<select data-report="staffId"><option value="">All accessible staff</option>${staffOptions(reportCfg.staffId, staffs)}</select></label>
         </div>
         <div class="panel-head"><h2>${esc(r.title)}</h2>${exports}</div>
@@ -59,6 +61,7 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
           ['Start month', 'Student', 'School'],
           r.ungrouped.map(({month, lead, app}) => [month, lead.name, app.school || lead.school].map(esc)),
         )}</details>` : ''}
+        ${!r.channel ? '<p>Source and intake columns show two breakdowns of the same total. Unclassified records need source confirmation.</p>' : ''}
         <p>Each application counts once per milestone. Later outcomes count as submissions. Visas processed includes submitted and granted visas.</p>
         ${table(r.headers.map(esc), r.rows.map(row => row.map((value, i) =>
           i === row.length - 1 ? '<strong>' + value + '</strong>' : esc(value))))}
