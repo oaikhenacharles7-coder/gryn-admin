@@ -71,3 +71,22 @@ test('research leads stay separate from published course recommendations',async(
  await expect(page.locator('.enquiry-research-leads a')).toHaveAttribute('href','https://www.example.edu/');
  await expect(page.locator('.smart-compare')).toHaveCount(0);
 });
+
+test.describe('mobile browser @mobile',()=>{
+ test.use({viewport:{width:393,height:852},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+ test('search form and results work on a phone-sized viewport',async({page})=>{
+  await page.goto(base);
+  await page.locator('[data-open-enquiry]').click();
+  await expect(page.locator('[data-enquiry-dialog]')).toBeVisible();
+  await page.locator('[name="course"]').fill('MSc Management');
+  await page.locator('[name="nationality"]').selectOption({label:'Nigerian'});
+  await page.locator('[name="country"]').selectOption({label:'United Kingdom'});
+  await page.locator('[data-enquiry-form] button[type="submit"]').click();
+  await expect(page.getByRole('heading',{name:'Compare school options · United Kingdom'})).toBeVisible();
+  await expect(page.locator('.smart-compare')).toBeVisible();
+  const sizes=await page.evaluate(()=>({viewport:document.documentElement.clientWidth,body:document.body.scrollWidth,table:document.querySelector('.smart-compare')?.scrollWidth||0}));
+  expect(sizes.viewport).toBeGreaterThanOrEqual(350);
+  // Wide comparison remains horizontally scrollable inside its own panel.
+  expect(sizes.table).toBeGreaterThan(0);
+ });
+});
