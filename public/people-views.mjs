@@ -19,17 +19,59 @@ export function peopleViews({
   route,
 }) {
   function tasksView() {
+    const today = taskDay();
+    const leadership = isLeadership();
     const reports = state.staff.filter(
-        (u) => u.id !== actor && !u.frozen && (isLeadership() || u.managerId === actor),
-      ),
-      ts = state.tasks.filter(
-        (t) =>
-          (t.staffId === actor || isLeadership() || who(state, t.staffId)?.managerId === actor) &&
-          (t.day === taskDay() || (!t.done && t.day < taskDay())),
-      );
+      (u) => u.id !== actor && !u.frozen && (leadership || u.managerId === actor),
+    );
+    const team = new Set(state.staff.filter(u => u.managerId === actor).map(u => u.id));
+    const pending = [], completed = [];
+    for (const task of state.tasks) {
+      if (task.staffId !== actor && !leadership && !team.has(task.staffId)) continue;
+      if (task.done) completed.push(task);
+      else if (task.day <= today) pending.push(task);
+    }
+
+    // Checkbox completions are timestamped in the audit trail. Leadership actions also set completedAt.
+    const latest = new Map();
+    for (const event of state.audit || []) {
+      if (event.action === 'Completed daily task' && !latest.has(event.recordId)) {
+        latest.set(event.recordId, event.at);
+      }
+    }
+    const finished = task => Math.max(Date.parse(task.completedAt) || 0,
+      Date.parse(latest.get(task.id)) || 0, Date.parse(task.day) || 0);
+    completed.sort((a, b) => finished(b) - finished(a));
+
+    function row(t) {
+      const id = esc(t.id);
+      const controls = leadership && !t.done
+        ? `<div class="tableactions">
+            <button type="button" data-act="taskManage" data-id="${id}" data-task-operation="complete">Mark as complete</button>
+            <button type="button" data-act="taskManage" data-id="${id}" data-task-operation="rollover">Move to next day</button>
+          </div>`
+        : '';
+      return `<article class="taskitem ${t.done ? 'done' : ''}">
+        <input aria-label="${t.done ? 'Reopen task' : 'Mark task complete'}" type="checkbox" data-task="${id}"
+          ${t.staffId !== actor ? 'disabled' : ''} ${t.done ? 'checked' : ''}>
+        <div><strong>${esc(t.text)}</strong>
+          <small>${esc(staffName(t.staffId))} · Due ${esc(t.day)} · ${t.done ? 'Completed' : 'Pending'}${t.assignedBy ? ' · Assigned by ' + esc(staffName(t.assignedBy)) : ''}</small>
+          <button type="button" data-act="taskFollowup" data-id="${id}">Follow up / view updates (${(t.followups || []).length})</button>
+          ${controls}
+        </div>
+      </article>`;
+    }
+    const history = completed.length > 10
+      ? `<details><summary>Show ${completed.length - 10} older completed tasks</summary>${completed.slice(10).map(row).join('')}</details>`
+      : '';
     return panel(
       'Daily tasks',
-      `${ts.map((t) => `<article class="taskitem ${t.done ? 'done' : ''}"><input aria-label="Mark task complete" type="checkbox" data-task="${t.id}" ${t.staffId !== actor ? 'disabled' : ''} ${t.done ? 'checked' : ''}><div><strong>${esc(t.text)}</strong><small>${esc(staffName(t.staffId))} · ${esc(t.day)} · ${t.done ? 'Completed' : 'Pending'}${t.assignedBy ? ' · Assigned by ' + esc(staffName(t.assignedBy)) : ''}</small><button type="button" data-act="taskFollowup" data-id="${t.id}">Follow up / view updates (${(t.followups || []).length})</button>${['Owner', 'Operations'].includes(me().accessRole) && !t.done ? `<div class="tableactions"><button type="button" data-act="taskManage" data-id="${t.id}" data-task-operation="complete">Mark done (Owner)</button><button type="button" data-act="taskManage" data-id="${t.id}" data-task-operation="rollover">Move to next day</button></div>` : ''}</div></article>`).join('') || empty('No tasks entered for today.')}<form data-form="addTask" class="tools" style="margin-top:20px"><input name="text" placeholder="Add my own task…" aria-label="New daily task" required maxlength="500"><button class="primary">Add my task</button></form>${reports.length ? `<h3>Assign a task to your team</h3><form data-form="assignDailyTask"><label>Team member<select name="staffId" required><option value="">Choose team member</option>${reports.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label><label>Task date<input name="day" type="date" value="${taskDay()}" required></label><label>Task description<textarea name="text" required maxlength="500"></textarea></label><button class="primary">Assign task</button></form>` : ''}`,
+      `<section data-task-list="pending"><h3>Pending (${pending.length})</h3>
+        ${pending.map(row).join('') || empty('No pending tasks due today or earlier.')}</section>
+        <form data-form="addTask" class="tools" style="margin-top:20px"><input name="text" placeholder="Add my own task…" aria-label="New daily task" required maxlength="500"><button class="primary">Add my task</button></form>
+        <section data-task-list="completed"><h3>Completed (${completed.length})</h3>
+        ${completed.slice(0, 10).map(row).join('') || empty('No completed tasks yet.')}${history}</section>
+        ${reports.length ? `<h3>Assign a task to your team</h3><form data-form="assignDailyTask"><label>Team member<select name="staffId" required><option value="">Choose team member</option>${reports.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label><label>Task date<input name="day" type="date" value="${taskDay()}" required></label><label>Task description<textarea name="text" required maxlength="500"></textarea></label><button class="primary">Assign task</button></form>` : ''}`,
     );
   }
   function announcementDialog() {
