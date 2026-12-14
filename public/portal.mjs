@@ -1800,9 +1800,20 @@ async function submit(form, submitter) {
     const data = Object.fromEntries(new FormData(form));
     const bytes = crypto.getRandomValues(new Uint8Array(32));
     const password = 'Gii#' + Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('');
-    await requestJSON('/api/gryn/register', { ...data, password });
+    const saved = await requestJSON('/api/gryn/register', { ...data, password });
     $('#dialog').close();
-    toast('Account created. Password setup email queued; Operations approval is required.');
+    // The submit listener clears the dirty form before the forced refresh runs.
+    setTimeout(async () => {
+      try {
+        await pullState(true);
+      } catch {
+        // Registration has already committed. Never retry the creation here.
+      }
+      const visible = state.referrals?.some(r => r.id === saved.accountId);
+      toast(visible
+        ? 'Account saved. Pending approval by Operations or the Owner.'
+        : 'Account saved. Refresh the list or ask Operations to check the assignment.');
+    }, 0);
     return;
   }
   if (['assignDailyTask', 'followDailyTask', 'manageDailyTask'].includes(form.dataset.form))
