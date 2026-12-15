@@ -4,6 +4,14 @@ import {exportReport} from './report-export.mjs';
 export function presenceLabel(state,id,now=Date.now()){
   const member=state.staff.find(u=>u.id===id);
   if(!state.loginStarts?.[id]||member?.loggedOut||member?.frozen||state.timerEnds?.[id]<=now)return 'Offline';
+  const ping=state.presence?.[id];
+  if(ping?.seen && ping.seen>=state.loginStarts[id]){
+    const age=now-ping.seen;
+    if(age>180000)return 'Offline';
+    if(age>75000)return 'Reconnecting';
+    if(ping.mode==='Away')return 'Away';
+    return now-ping.interaction>=300000?'Idle':now-ping.interaction>60000?'Online':'Active';
+  }
   const last=Date.parse(state.presence?.[id]?.at);
   if(!Number.isFinite(last)||last<state.loginStarts[id])return 'Awaiting activity';
   return now-last<300000?'Active':'Idle';
@@ -11,17 +19,33 @@ export function presenceLabel(state,id,now=Date.now()){
 
 export function staffSummary(state,id,period,date,now=Date.now()){
   const [start,end]=periodRange(date,period);
-  const within=value=>{const at=Date.parse(value);return at>=start&&at<end;};
-  const events=(state.activityLog||[]).filter(x=>x.actorId===id&&within(x.at));
+  const within=value=>{const at=typeof value==="number"?value:Date.parse(value);return at>=start&&at<end;};
+  const report=state.workReport||{};
+  const loaded=report.key===period+date;
+  const mail=loaded?(report.mail||[]).filter(x=>x.actor===id&&within(x.at)).map(x=>({actorId:id,at:new Date(x.at).toISOString(),action:x.kind,kind:'mail'})):[];
+  const minutes=Object.fromEntries((loaded?report.minutes||[]:[]).filter(x=>x.actor===id).map(x=>[x.mode,x.n]));
+  const reviews=(state.audit||[]).filter(x=>x.actorId===id&&within(x.at)&&/^Reviewed (unattended application|unattended lead|live issue)$/.test(x.action));
+  const completed=new Map((report.completions||[]).map(x=>[x.task,x]));
+  const history=[...(state.audit||[])].filter(x=>['Completed daily task','Reopened daily task'].includes(x.action)).sort((a,b)=>a.at.localeCompare(b.at));
+  for(const e of history){
+    if(e.action==='Reopened daily task')completed.delete(e.recordId);
+    else completed.set(e.recordId,{actor:e.actorId,completed:e.at});
+  }
+  const finished=state.tasks.filter(t=>{
+    if(!t.done)return false;
+    const row=completed.get(t.id);
+    return (t.completedBy||t.doneBy||row?.actor)===id && within(t.completedAt||t.doneAt||row?.completed);
+  });
+  const events=(state.activityLog||[]).filter(x=>x.actorId===id&&within(x.at)).concat(mail,reviews);
   const submitted=state.applications.filter(a=>a.submittedBy===id&&within(a.submittedAt)).length;
   const tasks=state.tasks.filter(t=>t.staffId===id&&t.day>=lagosDay(start)&&t.day<lagosDay(end));
-  return {time:duration(workTotal(state,id,period,date,now)),events,submitted,open:tasks.filter(t=>!t.done).length,done:tasks.filter(t=>t.done).length};
+  return {time:duration(workTotal(state,id,period,date,now)),events,submitted,open:tasks.filter(t=>!t.done).length,done:tasks.filter(t=>t.done).length,completedInPeriod:finished.length,mail,minutes,loaded,reviews,dueDone:tasks.filter(t=>t.done).length};
 }
 
 export function downloadStaffReport(state,people,period,date){
   const rows=people.map(u=>{
     const r=staffSummary(state,u.id,period,date);
-    return [u.name,u.accessRole,period,date,r.time,r.submitted,r.done,r.open,r.events.length,presenceLabel(state,u.id)];
+    return [u.name,u.accessRole,period,date,r.time,r.submitted,r.completedInPeriod,r.open,r.events.length,presenceLabel(state,u.id),r.dueDone,r.reviews.length,...(r.loaded?[r.mail.filter(x=>x.action==="Email opened").length,r.mail.length,r.minutes.Active||0,r.minutes.Idle||0,r.minutes.Away||0]:["","","","",""])];
   });
-  return exportReport('csv','Staff activity '+period+' '+date,['Staff','Role','Period','Reference date (Lagos)','Signed-in time','Applications submitted','Completed tasks due','Open tasks due','Recorded events','Presence at export'],rows);
+  return exportReport('csv','Staff activity '+period+' '+date,['Staff','Role','Period','Reference date (Lagos)','Signed-in time','Applications submitted','Completed by staff in period','Open tasks due','Recorded events','Presence at export','Assigned tasks done by due period','Reviews','Emails opened','Mail events','Active sampled minutes','Idle sampled minutes','Away sampled minutes'],rows);
 }

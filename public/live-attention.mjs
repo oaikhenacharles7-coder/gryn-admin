@@ -28,7 +28,7 @@ export function attentionList(queue, kind, staffName) {
     const lead = kind === 'cases' ? queue.byId.get(record.leadId) : record;
     const title = kind === 'cases' ? [lead.name, record.school || lead.school, record.course].filter(Boolean).join(' · ')
       : kind === 'leads' ? record.name : record.title;
-    const action = kind === 'leads' ? 'reviewLead' : kind === 'cases' ? 'reviewCase' : 'reviewIssue';
+    const action = kind === 'leads' ? 'reviewLead' : kind === 'cases' ? 'attendCase' : 'reviewIssue';
     return `<div class="issueitem">${button('Open', action, record.id)}
       <strong>${esc(title)}</strong> <small>${esc(staffName(lead.staffId))}</small></div>`;
   }).join('') || empty('No items awaiting review.');

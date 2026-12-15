@@ -43,7 +43,10 @@ function previewPDF(details,file){
 }
 const imageTypes = new Set(['image/jpeg','image/png','image/gif','image/webp']);
 const previewTypes = new Set([...imageTypes,'application/pdf','text/plain']);
-function showAttachments(container,files,fileToProfile,sample){
+function logMailWork(mailEvent,ref){
+ fetch('/api/gryn/modules/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mailEvent,ref}),keepalive:true}).catch(()=>{});
+}
+function showAttachments(container,files,fileToProfile,sample,ref){
  if(!files?.length)return;
  const heading=document.createElement('h4');
  heading.textContent='Attachments ('+files.length+')';
@@ -72,6 +75,7 @@ function showAttachments(container,files,fileToProfile,sample){
   link.download=file.name||'Attachment';
   link.href='data:application/octet-stream;base64,'+file.data;
   controls.append(link);
+  if(!sample)link.addEventListener('click',()=>logMailWork('Attachment download requested',ref+':'+files.indexOf(file)));
   if(!sample){
    const share=document.createElement('button');
    share.type='button';share.textContent='Share in CRM';
@@ -99,6 +103,7 @@ function showAttachments(container,files,fileToProfile,sample){
     open.setAttribute('aria-expanded',String(!preview.hidden));
     open.textContent=preview.hidden?'Open attachment':'Close preview';
     if(preview.hidden||loaded)return;
+    if(!sample)logMailWork('Attachment preview opened',ref+':'+files.indexOf(file));
     loaded=true;
     if(imageTypes.has(file.preview)){
      const image=document.createElement('img');
@@ -316,7 +321,7 @@ async function list(before=null,trail=[],pending=null,advance=false,useRecent=fa
    <button type="button" data-return-inbox>← Back to inbox</button>
    <button type="button" data-read-next>Read next email →</button></div>`;
    showMailBody(reader.querySelector('.mail-body'),m);
-   showAttachments(reader.querySelector('[data-mail-files]'),m.attachments,fileToProfile,isSample);
+   showAttachments(reader.querySelector('[data-mail-files]'),m.attachments,fileToProfile,isSample,openedFolder+':'+m.uidValidity+':'+m.uid);
    reader.querySelector('[data-back]').onclick=()=>back(row);
    const next=reader.querySelector('[data-read-next]'),index=rows.indexOf(row)+1;
    if(index===rows.length&&!data.before){
@@ -450,7 +455,7 @@ function compose(reply,forward=false,copy=[]){
   b[name]=addresses.filter(v=>{const key=v.toLowerCase();if(unique.has(key))return false;unique.add(key);return true;}).join(', ');
  }
  if(unique.size>40){dock.querySelector('[data-send-status]').textContent='Choose up to 40 recipients across To, Cc and Bcc.';return;}
- dock.inert=true;try{if(draft.files.length>8||draft.files.reduce((n,file)=>n+file.size,0)>2097152)throw Error('This forward exceeds the CRM attachment limit. Remove individual files or use webmail to forward all of them.');const attachments=await encodeMailFiles(draft.files);summaries.clear();await requestMail('send',{...b,id,attachments,...(reply?{reply:{folder:reply.folder,uid:reply.uid,uidValidity:reply.uidValidity}}:{})});draft=null;dock.hidden=true;dock.replaceChildren();status.textContent=isSample?'Test email saved to Sample Sent. No email was sent.':'Email accepted and work recorded.';}finally{dock.inert=false;}});};}
+ dock.inert=true;try{if(draft.files.length>8||draft.files.reduce((n,file)=>n+file.size,0)>2097152)throw Error('This forward exceeds the CRM attachment limit. Remove individual files or use webmail to forward all of them.');const attachments=await encodeMailFiles(draft.files);summaries.clear();await requestMail('send',{...b,id,attachments,...(reply?{reply:{folder:reply.folder,uid:reply.uid,uidValidity:reply.uidValidity}}:{})});if(draft.forward&&!isSample)logMailWork('Email forwarded',id);draft=null;dock.hidden=true;dock.replaceChildren();status.textContent=isSample?'Test email saved to Sample Sent. No email was sent.':'Email accepted and work recorded.';}finally{dock.inert=false;}});};}
 async function activity(){epoch++;const d=await requestMail('activity');pane.innerHTML=`<h3>Email work activity</h3><h4>Accessible team summary · last ${E(d.periodDays)} days</h4><div class="tablewrap"><table><thead><tr><th>Staff</th><th>Activity</th><th>Count</th></tr></thead><tbody>${(d.summary||[]).map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.kind)}</td><td>${E(x.count)}</td></tr>`).join('')||'<tr><td colspan="3">No email work recorded.</td></tr>'}</tbody></table></div><h4>Your recent activity</h4>${d.activity.map(x=>`<p><strong>${E(x.kind)}</strong> · ${E(new Date(x.at).toLocaleString())}</p>`).join('')||'<p>No email work recorded yet.</p>'}`;status.textContent='Email activity loaded.';}
 
 function navigate(next,term=''){

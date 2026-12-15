@@ -50,7 +50,7 @@ import { installDocumentPicker } from './document-picker.mjs';
 import { unreadChat } from './chat-unread.mjs';
 import { lagosDay } from './dashboard-summary.mjs';
 import { installPersonalWorkspace } from './personal-workspace.mjs';
-import { workTotal, duration } from './time-summary.mjs';
+import { workTotal, duration, periodRange } from './time-summary.mjs';
 import { installFormNavigation } from './form-navigation.mjs';
 import { PROGRAMS, DOC_CATEGORIES, isApplication, validateSubmission } from './application-rules.mjs';
 import { installWorkspaceUpdates } from './workspace-updates.mjs';
@@ -833,13 +833,14 @@ function render() {
   design?.update();
   syncController?.show();
 }
+let monitorData = {}, monitorKey = '', readingWork = false, away = false;
 let lastInteraction = Date.now(),
   lastPublished = 0;
-for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart'])
+for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'touchmove', 'input'])
   document.addEventListener(
     event,
     (e) => {
-      if (e.isTrusted && !document.hidden) {
+      if (e.isTrusted && !document.hidden && !away) {
         lastInteraction = Date.now();
         recordPresence();
       }
@@ -847,31 +848,40 @@ for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart'])
     { passive: true, capture: true },
   );
 async function refreshActivity() {
-  if (
-    !activityAvailable ||
-    route !== 'monitor' ||
-    document.hidden ||
-    navigator.onLine === false ||
-    signingOut ||
-    Date.now() - lastActivityRead < 10000
-  )
-    return;
-  lastActivityRead = Date.now();
+  if (route !== 'monitor' || document.hidden || signingOut || readingWork || !activityAvailable) return;
+  const date = document.querySelector('#monitorDate')?.value || taskDay();
+  const period = document.querySelector('[data-monitor-period][aria-pressed="true"]')?.dataset.monitorPeriod || 'day';
+  const key = period + date;
+  if (key === monitorKey && Date.now()-lastActivityRead < 25000) return;
+  readingWork = true;
   try {
-    const result = await activity.read();
-    if (result && route === 'monitor' && !signingOut) recentPresence = result;
-  } catch {
+    const [from,to] = periodRange(date,period);
+    const res = await fetch('/api/gryn/modules/activity?from='+from+'&to='+to,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    if (!res.ok) throw Error();
+    const result = await res.json();
+    if (signingOut || route !== 'monitor') return;
+    recentPresence = result.presence || {};
+    monitorData = {...result, key};
+    monitorKey = key;
     lastActivityRead = Date.now();
-  }
+    if (!document.querySelector('dialog[open]')) {
+      const expanded=[...document.querySelectorAll('#content details')].map(x=>x.open);
+      render();
+      document.querySelectorAll('#content details').forEach((x,i)=>{if(expanded[i])x.open=true});
+    }
+  } catch {
+    const status=document.querySelector('[data-work-status]');
+    if(status) status.textContent='Live activity unavailable. Last saved records shown.';
+  } finally {readingWork=false;}
 }
-function recordPresence() {
-  if (fromStorage || document.hidden || signingOut || blocked() || lastInteraction <= lastPublished) return;
-  if (Date.now() - lastPublished < (route === lastMenu ? 30000 : 4000)) return;
+function recordPresence(force=false) {
+  if (fromStorage || document.hidden || signingOut || blocked() || (!force && lastInteraction <= lastPublished)) return;
+  if (!force && Date.now() - lastPublished < (route === lastMenu ? 30000 : 4000)) return;
   lastMenu = route;
   if (activityAvailable) {
     if (navigator.onLine === false) return;
     lastPublished = Date.now();
-    activity.publish({ menu: route, at: new Date(lastInteraction).toISOString() }).catch(() => {
+    activity.publish({ menu: route, away, device: matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'desktop', at: new Date(lastInteraction).toISOString() }).catch(() => {
       if (!activityAvailable) {
         lastPublished = 0;
         recordPresence();
@@ -902,7 +912,7 @@ function alerts() {
     tasks = state.tasks.filter((t) => t.staffId === actor && t.day === taskDay() && !t.done),
     queue = liveAttention(state, actor, m);
   $('#alerttrack').innerHTML =
-    `<span>Time worked: <b data-clock>${timeFor()}</b></span><button data-route="applications">${m.pending} pending cases</button>
+    `<span>Signed in: <b data-clock>${timeFor()}</b></span><button data-route="applications">${m.pending} pending cases</button>
     <button data-act="attention" data-id="cases">${queue.cases.length} unattended cases</button>
     <button data-act="attention" data-id="leads">${queue.leads.length} unattended leads</button>
     <button data-route="reports">${m.overdue} overdue follow-ups</button>
@@ -1406,18 +1416,24 @@ async function act(action, id, operation) {
       action === 'newDirectVisa' ? 'directVisa' : 'directApplication',
     );
   if (action === 'newLead') return leadDialog();
-  if (action === 'lead') return leadDialog(id);
+  if (action === 'lead') {
+    if(id && liveAttention(state,actor,metrics(state,actor)).leads.some(l=>l.id===id))return act('reviewLead',id);
+    return leadDialog(id);
+  }
   if (action === 'proceed') {
     const l = leadBy(id);
     if (canEdit(state, actor, 'leads', l) && me().accessRole !== 'Marketing Team') {
       const a = submitLead(state, actor, id);
       persist();
       go('applications');
-      return appDialog(a.id);
+      return act('app',a.id);
     }
-    return appDialog(l.applicationId);
+    return act('app',l.applicationId);
   }
-  if (action === 'app') return appDialog(id);
+  if (action === 'app') {
+    if(liveAttention(state,actor,metrics(state,actor)).cases.some(a=>a.id===id))return act('attendCase',id);
+    return appDialog(id);
+  }
   if (action === 'visa') {
     go('visa');
     return visaDialog(id);
@@ -1757,14 +1773,14 @@ async function act(action, id, operation) {
     if (!Object.hasOwn(labels, id)) return;
     const queue = liveAttention(state, actor, metrics(state, actor));
     if (queue[id].length === 1) {
-      const action = id === 'cases' ? 'reviewCase' : id === 'leads' ? 'reviewLead' : 'reviewIssue';
+      const action = id === 'cases' ? 'attendCase' : id === 'leads' ? 'reviewLead' : 'reviewIssue';
       return act(action, queue[id][0].id);
     }
     return dialog(labels[id], attentionList(queue, id, staffName));
   }
-  if (['reviewIssue', 'reviewCase', 'reviewLead'].includes(action)) {
+  if (['reviewIssue', 'attendCase', 'reviewLead'].includes(action)) {
     const queue = liveAttention(state, actor, metrics(state, actor));
-    const kind = {reviewIssue:'issues', reviewLead:'leads', reviewCase:'cases'}[action];
+    const kind = {reviewIssue:'issues', reviewLead:'leads', attendCase:'cases'}[action];
     const changed = reviewItem(state, actor, queue, kind, id, record => {
       if (kind === 'leads') return leadDialog(id);
       if (kind === 'cases') return appDialog(id);
@@ -2432,7 +2448,7 @@ const addon = createEnhancements({
   notify: (list) => updates?.notify(list),
 });
 const ops = createOperations({
-  state: () => (activityAvailable && route === 'monitor' ? { ...state, presence: recentPresence } : state),
+  state: () => (route === 'monitor' ? { ...state, workReport: monitorData, presence: {...state.presence,...recentPresence} } : state),
   actor: () => actor,
   flush,
   failed: () => syncFailed,
@@ -2462,7 +2478,7 @@ updates = installWorkspaceUpdates({
   openRecord: (kind, id) => {
     const queue = liveAttention(state, actor, metrics(state, actor));
     if (kind === 'lead' && queue.leads.some(l => l.id === id)) return act('reviewLead', id);
-    if (kind === 'app' && queue.cases.some(a => a.id === id)) return act('reviewCase', id);
+    if (kind === 'app' && queue.cases.some(a => a.id === id)) return act('attendCase', id);
     return act(kind, id);
   },
   state: () => state,
@@ -2507,12 +2523,32 @@ const ticker = setInterval(() => {
   }
 }, 1000);
 ticker.unref?.();
+const awayButton = document.createElement('button');
+awayButton.type='button';
+awayButton.className='secondary smallbtn';
+awayButton.textContent='Set away';
+awayButton.onclick=()=>{
+  away=!away;
+  awayButton.textContent=away?'Resume work':'Set away';
+  if (!away) lastInteraction=Date.now();
+  recordPresence(true);
+};
+$('#signout')?.before(awayButton);
+function resumePresence(){
+  if(document.hidden || signingOut || blocked())return;
+  recordPresence(true);
+  refreshActivity();
+}
+document.addEventListener('visibilitychange',resumePresence);
+window.addEventListener('pageshow',resumePresence);
+window.addEventListener('online',()=>{recordPresence(true);refreshActivity()});
 const heartbeat = setInterval(() => {
-  if (!signingOut && !blocked()) {
-    recordPresence();
+  if (!signingOut && !blocked() && !document.hidden) {
+    recordPresence(activityAvailable);
+    refreshActivity();
     alerts();
   }
-}, 60000);
+}, 30000);
 heartbeat.unref?.();
 watchInbox(
   () => !signingOut && !leaving && !blocked() && pages(state, actor).includes('email'),
@@ -2736,7 +2772,7 @@ installWorkflowReview({
       const feedback = document.querySelector('[data-queue-feedback]');
       if (feedback) feedback.textContent = text;
     } else if (button.dataset.visa) visaDialog(button.dataset.visa);
-    else appDialog(button.dataset.app);
+    else act('app',button.dataset.app).catch(err=>toast(err.message));
   },
   toast,
 });
