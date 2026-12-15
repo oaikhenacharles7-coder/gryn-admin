@@ -101,10 +101,22 @@ async function connectWorkspace() {
     const update = (message) => {
       status.textContent = message;
       if (loading) loading.textContent = message;
+      const note = document.querySelector('#grynBoot p');
+      if (note && message.startsWith('Reconnecting')) note.textContent = message;
     };
     update('Loading your staff profile…');
     // No previous block hashes on startup. Let the first background sync compute them.
+    let first = window.grynFirstRequest;
+    delete window.grynFirstRequest;
     const data = await requestJSON('/api/gryn/state', undefined, {
+      send: async (url, options) => {
+        const pending = first;
+        first = null;
+        if (!pending) return fetch(url, options);
+        const response = await pending;
+        if (!response) throw new DOMException('Initial connection interrupted', 'AbortError');
+        return response;
+      },
       attempts: 3,
       timeoutMs: 30000,
       onRetry: attempt => update('Reconnecting to the CRM… Attempt ' + (attempt + 1) + ' of 3'),
