@@ -718,7 +718,7 @@ function render() {
     staff: staffView,
     users: usersView,
     admin: adminView,
-    monitor: () => ops.monitor() + personal.report(),
+    monitor: () => ops.monitor() + '<details class="panel"><summary>Work-time report</summary>' + personal.report() + '</details>',
     tasks: tasksView,
     profile: profileView,
     settings: () => healthPanel(isLeadership()) + ops.settings() + addon.settings() + personal.report(),
@@ -864,7 +864,7 @@ async function refreshActivity() {
     monitorData = {...result, key};
     monitorKey = key;
     lastActivityRead = Date.now();
-    if (!document.querySelector('dialog[open]')) {
+    if (!document.querySelector('dialog[open]') && !document.activeElement?.closest('#gxDesk input,#gxDesk select')) {
       const expanded=[...document.querySelectorAll('#content details')].map(x=>x.open);
       render();
       document.querySelectorAll('#content details').forEach((x,i)=>{if(expanded[i])x.open=true});
@@ -1553,44 +1553,10 @@ async function act(action, id, operation) {
   }
   if (action === 'newStaff') return staffDialog();
   if (action === 'staffProfile') return staffDialog(id);
-  if (action === 'freeze' || action === 'session') {
-    const u = who(state, id);
-    if (!u || !mayControl(u)) throw Error('This role cannot control that staff account.');
-    return dialog(
-      action === 'freeze'
-        ? u.frozen
-          ? 'Restore work access?'
-          : 'Freeze work access?'
-        : u.loggedOut
-          ? 'Restore access?'
-          : 'End session?',
-      `<p class="sectionnote">${esc(u.name)} · ${esc(u.accessRole)}. This changes the shared account. Frozen or ended sessions lose access on their next request.</p><div class="inline-actions">${button('Confirm', 'control-' + action, id, 'primary')}</div>`,
-    );
-  }
-  if (action === 'control-freeze' || action === 'control-session') {
-    const u = who(state, id);
-    if (!u || !mayControl(u)) throw Error('Not authorised for this profile.');
-    if (action === 'control-freeze') u.frozen = !u.frozen;
-    else {
-      u.loggedOut = !u.loggedOut;
-      u.sessionVersion = (u.sessionVersion || 0) + 1;
-    }
-    audit(
-      state,
-      actor,
-      action === 'control-freeze'
-        ? u.frozen
-          ? 'Froze staff work'
-          : 'Restored staff work'
-        : u.loggedOut
-          ? 'Ended staff session'
-          : 'Restored staff session',
-      id,
-    );
-    persist();
-    $('#dialog').close();
-    render();
-    return;
+  if (['freeze','session','control-freeze','control-session'].includes(action)) {
+    const u=who(state,id);
+    if(!u||!mayControl(u)||u.accessRole==='Owner')throw Error('This account is outside your authority.');
+    return ops.manageAccount(u,u.monitorAccess||u.frozen||u.loggedOut?'restore':action.includes('freeze')?'freeze':'end');
   }
   if (action === 'newQuery' || action === 'newAppraisal') {
     if (!['Owner', 'Operations', 'Management'].includes(me().accessRole))
@@ -2448,6 +2414,7 @@ const addon = createEnhancements({
   notify: (list) => updates?.notify(list),
 });
 const ops = createOperations({
+  open: act, mayControl, readyCase: a=>a.status==='In review'&&approvalCurrent(state,a),
   state: () => (route === 'monitor' ? { ...state, workReport: monitorData, presence: {...state.presence,...recentPresence} } : state),
   actor: () => actor,
   flush,
