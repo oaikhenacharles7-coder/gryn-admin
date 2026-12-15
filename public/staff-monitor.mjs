@@ -42,10 +42,13 @@ export function staffSummary(state,id,period,date,now=Date.now()){
   return {time:duration(workTotal(state,id,period,date,now)),events,submitted,open:tasks.filter(t=>!t.done).length,done:tasks.filter(t=>t.done).length,completedInPeriod:finished.length,mail,minutes,loaded,reviews,dueDone:tasks.filter(t=>t.done).length};
 }
 
-export function downloadStaffReport(state,people,period,date){
+export function downloadStaffReport(state,people,period,date,format="csv"){
   const rows=people.map(u=>{
     const r=staffSummary(state,u.id,period,date);
-    return [u.name,u.accessRole,period,date,r.time,r.submitted,r.completedInPeriod,r.open,r.events.length,presenceLabel(state,u.id),r.dueDone,r.reviews.length,...(r.loaded?[r.mail.filter(x=>x.action==="Email opened").length,r.mail.length,r.minutes.Active||0,r.minutes.Idle||0,r.minutes.Away||0]:["","","","",""])];
+    return [u.name,u.accessRole,period,date,r.time,r.submitted,r.completedInPeriod,r.open,r.events.length,presenceLabel(state,u.id),r.dueDone,r.reviews.length,...(r.loaded?[r.mail.filter(x=>x.action==="Email opened").length,r.mail.length,r.minutes.Active||0,r.minutes.Idle||0,r.minutes.Away||0,...["Email sent","Email reply sent","Email forwarded","Email handled","Attachment preview opened","Attachment download requested"].map(k=>r.mail.filter(x=>x.action===k).length)]:Array(11).fill(""))];
   });
-  return exportReport('csv','Staff activity '+period+' '+date,['Staff','Role','Period','Reference date (Lagos)','Signed-in time','Applications submitted','Completed by staff in period','Open tasks due','Recorded events','Presence at export','Assigned tasks done by due period','Reviews','Emails opened','Mail events','Active sampled minutes','Idle sampled minutes','Away sampled minutes'],rows);
+  const headers=['Staff','Role','Period','Reference date (Lagos)','Signed-in time','Applications submitted','Completed by staff in period','Open tasks due','Recorded events','Presence at export','Assigned tasks done by due period','Reviews','Emails opened','Mail events','Active sampled minutes','Idle sampled minutes','Away sampled minutes','Emails sent incl. forwards','Replies','Forwards','Handled','Attachment previews','Download requests'];
+  const title='Staff activity '+period+' '+date;
+  if(format==='pdf')return exportReport(format,title,['Staff','Metric','Value'],rows.flatMap(row=>headers.slice(1).map((h,i)=>[row[0],h,row[i+1]])));
+  return exportReport(format,title,headers,rows);
 }
