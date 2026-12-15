@@ -718,7 +718,7 @@ function render() {
     staff: staffView,
     users: usersView,
     admin: adminView,
-    monitor: () => ops.monitor() + personal.report(),
+    monitor: () => ops.monitor() + '<details class="panel"><summary>Work-time report</summary>' + personal.report() + '</details>',
     tasks: tasksView,
     profile: profileView,
     settings: () => healthPanel(isLeadership()) + ops.settings() + addon.settings() + personal.report(),
@@ -864,7 +864,7 @@ async function refreshActivity() {
     monitorData = {...result, key};
     monitorKey = key;
     lastActivityRead = Date.now();
-    if (!document.querySelector('dialog[open]')) {
+    if (!document.querySelector('dialog[open]') && !document.activeElement?.closest('#gxDesk input,#gxDesk select')) {
       const expanded=[...document.querySelectorAll('#content details')].map(x=>x.open);
       render();
       document.querySelectorAll('#content details').forEach((x,i)=>{if(expanded[i])x.open=true});
@@ -2448,6 +2448,7 @@ const addon = createEnhancements({
   notify: (list) => updates?.notify(list),
 });
 const ops = createOperations({
+  open: act, mayControl,
   state: () => (route === 'monitor' ? { ...state, workReport: monitorData, presence: {...state.presence,...recentPresence} } : state),
   actor: () => actor,
   flush,
