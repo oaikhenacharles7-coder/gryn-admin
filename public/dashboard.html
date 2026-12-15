@@ -1,5 +1,45 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gryn Index | Admin Control Centre</title><link rel="stylesheet" href="workspace.css?v=start2"><link rel="stylesheet" href="portal.css"><link rel="stylesheet" href="operations.css"><meta name="description" content="Gryn Index admissions, visa and finance management system."><link rel="stylesheet" href="premium-workspace.css?v=start2"><link rel="stylesheet" href="dashboard-graphics.css"><link rel="stylesheet" href="communications.css"><link rel="stylesheet" href="/glossy-workspace.css"><link rel="stylesheet" href="/metaverse-workspace.css"><link rel="stylesheet" href="report-charts.css"><link rel="stylesheet" href="/immersive-workspace.css?v=20261201">
-<link rel="stylesheet" href="/mailbox.css?v=desk1"><link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap"><link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap"><link rel="modulepreload" href="/portal.mjs?v=start2"><link rel="stylesheet" href="/focus-dashboard.css"><link rel="stylesheet" href="/crm-interface.css"></head><body><aside id="sidebar"><a class="brand" href="/"><img src="/brand-logo.png" alt="Gryn Index"></a><div class="navlabel">CONTROL CENTRE</div><nav id="nav" aria-label="Main navigation"></nav><div class="sidebottom"><div class="savestate"><i></i> Connecting to Gryn Index…</div><p id="rolecaption"></p></div></aside><div class="shell"><header><button class="iconbutton" id="menu" aria-label="Toggle navigation">☰</button><span class="breadcrumb">CRM <span>/</span><strong id="crumb">Dashboard</strong></span><div class="header-right"><div class="header-clock"><small>Worked today</small><strong data-clock>00:00:00</strong><time id="headerTime"></time></div><label class="actorlabel">Platform <select id="actor" aria-label="Available platform"></select></label><button class="secondary smallbtn" data-notification-toggle aria-expanded="false" aria-controls="notificationDropdown">Notifications <b id="notificationCount">0</b></button><button class="secondary smallbtn" data-enhance="sound">Enable sound</button><button type="button" data-document-sharing  class="secondary smallbtn">Shared documents</button><button id="signout" class="secondary smallbtn">Sign out</button></div></header><div class="alertbar" id="alertbar"><span class="alertlabel">LIVE DESK</span><div class="alertviewport"><div class="alerttrack" id="alerttrack"></div></div><button class="alertpause" id="pausealerts" aria-label="Pause scrolling alerts">Ⅱ</button></div><main><div class="page-heading"><div><span class="eyebrow" id="eyebrow">GRYN INDEX</span><h1 id="title"></h1><p id="description"></p></div><div id="pageactions"></div></div><div id="storagewarning" hidden role="alert"></div><div id="content"><p role="status">Loading your CRM…</p></div><footer><span>© Gryn Index</span><span>Connected admissions · Clear oversight</span></footer></main></div><dialog id="dialog"><div class="modal-heading"><div><span class="eyebrow">GRYN INDEX</span><h2 id="dialogtitle"></h2></div><button class="iconbutton" id="closedialog" aria-label="Close">×</button></div><div id="dialogbody"></div></dialog><div id="toast" role="status"></div><script type="module">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gryn Index | Admin Control Centre</title><style>html{background-color:#21132f}</style><link rel="preload" href="/brand-logo.png" as="image"><script>
+(()=> {
+ const control=new AbortController();
+ const timer=setTimeout(()=>control.abort(),30000);
+ window.grynFirstRequest=fetch('/api/gryn/state',{cache:'no-store',signal:control.signal})
+   .catch(()=>null).finally(()=>clearTimeout(timer));
+})();
+</script><link rel="stylesheet" href="workspace.css?v=start2"><link rel="stylesheet" href="portal.css"><link rel="stylesheet" href="operations.css"><meta name="description" content="Gryn Index admissions, visa and finance management system."><link rel="stylesheet" href="premium-workspace.css?v=start2"><link rel="stylesheet" href="dashboard-graphics.css"><link rel="stylesheet" href="communications.css"><link rel="stylesheet" href="/glossy-workspace.css"><link rel="stylesheet" href="/metaverse-workspace.css"><link rel="stylesheet" href="report-charts.css"><link rel="stylesheet" href="/immersive-workspace.css?v=20261201">
+<link rel="stylesheet" href="/mailbox.css?v=desk1"><link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap"><link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap"><link rel="modulepreload" href="/portal.mjs?v=start2"><link rel="stylesheet" href="/focus-dashboard.css"><link rel="stylesheet" href="/crm-interface.css"></head><body><style>
+html:has(#grynBoot){background:#21132f}
+body:has(#grynBoot)>:is(.shell,#sidebar){visibility:hidden!important}
+#grynBoot{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at 80% 0%,#652351,transparent 60%),radial-gradient(ellipse at 0% 100%,#483065,transparent 65%),#1d102c;color:white;text-align:center;font:500 16px/1.5 system-ui,sans-serif}
+#grynBoot img{display:block;width:min(68vw,390px);height:auto;margin:auto;padding:clamp(18px,4vw,36px);box-sizing:content-box;background:white;border-radius:24px;box-shadow:0 18px 65px #10051c60}
+#grynBoot button{display:inline-flex;align-items:center;justify-content:center;gap:12px;border-radius:99px;margin:30px auto 0;padding:13px 30px;font:600 17px system-ui;color:white;opacity:1;background:#ffffff16;border:1px solid #ffffff55}
+#grynBoot button:disabled:before{content:"";width:17px;height:17px;border-radius:50%;border:3px solid #ffffff55;border-top-color:#ff97bc;animation:grynTurn 1s linear infinite}
+#grynBoot button:enabled{cursor:pointer;background:#fff;color:#541342}
+#grynBoot p{color:#f4dcef;max-width:85vw;margin:16px auto 0;min-height:24px}
+#grynBoot a{color:white;text-decoration:underline}
+@keyframes grynTurn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#grynBoot button:disabled:before{animation:none}}
+</style>
+<section id="grynBoot" aria-label="Gryn Index"><div><img src="/brand-logo.png" fetchpriority="high" alt="Gryn Index"><button disabled type="button">Loading…</button><p role="status" aria-live="polite"></p></div></section>
+<script>
+(()=>{
+ const splash=document.getElementById('grynBoot'), button=splash.querySelector('button'), note=splash.querySelector('p');
+ button.onclick=()=>location.reload();
+ const slow=setTimeout(()=>{
+   button.disabled=false; button.textContent='Try again';
+   note.textContent=navigator.onLine===false?'You are offline. Reconnect and try again.':'Still loading. You can wait or try again.';
+ },15000);
+ window.grynFinish=(error)=>{
+   clearTimeout(slow);
+   if(!error){splash.remove();return}
+   button.disabled=false;button.textContent='Try again';
+   note.textContent=error+' ';
+   const login=document.createElement('a');
+   login.href='/index.html?portal='+(location.pathname.includes('staff')?'staff':'admin');
+   login.textContent='Sign in again';note.append(login);
+ };
+})();
+</script><aside id="sidebar"><a class="brand" href="/"><img src="/brand-logo.png" alt="Gryn Index"></a><div class="navlabel">CONTROL CENTRE</div><nav id="nav" aria-label="Main navigation"></nav><div class="sidebottom"><div class="savestate"><i></i> Connecting to Gryn Index…</div><p id="rolecaption"></p></div></aside><div class="shell"><header><button class="iconbutton" id="menu" aria-label="Toggle navigation">☰</button><span class="breadcrumb">CRM <span>/</span><strong id="crumb">Dashboard</strong></span><div class="header-right"><div class="header-clock"><small>Worked today</small><strong data-clock>00:00:00</strong><time id="headerTime"></time></div><label class="actorlabel">Platform <select id="actor" aria-label="Available platform"></select></label><button class="secondary smallbtn" data-notification-toggle aria-expanded="false" aria-controls="notificationDropdown">Notifications <b id="notificationCount">0</b></button><button class="secondary smallbtn" data-enhance="sound">Enable sound</button><button type="button" data-document-sharing  class="secondary smallbtn">Shared documents</button><button id="signout" class="secondary smallbtn">Sign out</button></div></header><div class="alertbar" id="alertbar"><span class="alertlabel">LIVE DESK</span><div class="alertviewport"><div class="alerttrack" id="alerttrack"></div></div><button class="alertpause" id="pausealerts" aria-label="Pause scrolling alerts">Ⅱ</button></div><main><div class="page-heading"><div><span class="eyebrow" id="eyebrow">GRYN INDEX</span><h1 id="title"></h1><p id="description"></p></div><div id="pageactions"></div></div><div id="storagewarning" hidden role="alert"></div><div id="content"><p role="status">Loading your CRM…</p></div><footer><span>© Gryn Index</span><span>Connected admissions · Clear oversight</span></footer></main></div><dialog id="dialog"><div class="modal-heading"><div><span class="eyebrow">GRYN INDEX</span><h2 id="dialogtitle"></h2></div><button class="iconbutton" id="closedialog" aria-label="Close">×</button></div><div id="dialogbody"></div></dialog><div id="toast" role="status"></div><script type="module">
+let startupFailure;
 const startupTimer=setTimeout(()=>{
  const msg=document.querySelector('#content > p[role=status]');
  if(!msg)return;
@@ -14,7 +54,8 @@ import('./portal.mjs?v=start2').catch(error=>{
  message.textContent=error.status===403?'This account does not have access to this page.':navigator.onLine===false?'You are offline. Reconnect, then try again.':error.name==='AbortError'?'The staff profile request timed out. Check your connection and try again.':error.status?'CRM request failed (HTTP '+error.status+'). Please try again.':'The dashboard could not start. Please retry or sign in again.';
  const retry=document.createElement('button');retry.textContent='Try again';retry.onclick=()=>location.reload();
  const login=document.createElement('a');login.href='/index.html?portal='+ (location.pathname.includes('staff')?'staff':'admin');login.textContent='Sign in again';
+ startupFailure=message.textContent;
  content.replaceChildren(message,retry,document.createTextNode(' · '),login);
-}).finally(()=>clearTimeout(startupTimer));
+}).finally(()=>{clearTimeout(startupTimer);window.grynFinish(startupFailure)});
 </script><script type="module" src="/document-sharing.mjs"></script></body></html>
 
