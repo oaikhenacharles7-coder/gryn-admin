@@ -39,13 +39,13 @@ export function staffSummary(state,id,period,date,now=Date.now()){
   const events=(state.activityLog||[]).filter(x=>x.actorId===id&&within(x.at)).concat(mail,reviews);
   const submitted=state.applications.filter(a=>a.submittedBy===id&&within(a.submittedAt)).length;
   const tasks=state.tasks.filter(t=>t.staffId===id&&t.day>=lagosDay(start)&&t.day<lagosDay(end));
-  return {time:duration(workTotal(state,id,period,date,now)),events,submitted,open:tasks.filter(t=>!t.done).length,done:finished.length,mail,minutes,loaded,reviews,dueDone:tasks.filter(t=>t.done).length};
+  return {time:duration(workTotal(state,id,period,date,now)),events,submitted,open:tasks.filter(t=>!t.done).length,done:tasks.filter(t=>t.done).length,completedInPeriod:finished.length,mail,minutes,loaded,reviews,dueDone:tasks.filter(t=>t.done).length};
 }
 
 export function downloadStaffReport(state,people,period,date){
   const rows=people.map(u=>{
     const r=staffSummary(state,u.id,period,date);
-    return [u.name,u.accessRole,period,date,r.time,r.submitted,r.done,r.open,r.events.length,presenceLabel(state,u.id),r.dueDone,r.reviews.length,...(r.loaded?[r.mail.filter(x=>x.action==="Email opened").length,r.mail.length,r.minutes.Active||0,r.minutes.Idle||0,r.minutes.Away||0]:["","","","",""])];
+    return [u.name,u.accessRole,period,date,r.time,r.submitted,r.completedInPeriod,r.open,r.events.length,presenceLabel(state,u.id),r.dueDone,r.reviews.length,...(r.loaded?[r.mail.filter(x=>x.action==="Email opened").length,r.mail.length,r.minutes.Active||0,r.minutes.Idle||0,r.minutes.Away||0]:["","","","",""])];
   });
   return exportReport('csv','Staff activity '+period+' '+date,['Staff','Role','Period','Reference date (Lagos)','Signed-in time','Applications submitted','Completed by staff in period','Open tasks due','Recorded events','Presence at export','Assigned tasks done by due period','Reviews','Emails opened','Mail events','Active sampled minutes','Idle sampled minutes','Away sampled minutes'],rows);
 }
