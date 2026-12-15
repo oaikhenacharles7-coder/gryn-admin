@@ -11,7 +11,12 @@ import { dashboardPage } from './dashboard-page.mjs';
 import { feature, placeholder, mountPage } from './feature-loader.mjs';
 import { activityClient, capabilities, stateWriter } from './workspace-client.mjs';
 const writeState = stateWriter(),
-  activity = activityClient();
+  activity = activityClient(async (...args) => {
+    const response = await fetch(...args);
+    if (response.status === 404 || response.status === 405) activityAvailable = false;
+    return response;
+  });
+let activityAvailable = Boolean(capabilities.modules);
 let confirmationBlocked = false,
   recentPresence = {},
   lastActivityRead = 0,
@@ -98,10 +103,11 @@ async function connectWorkspace() {
       if (loading) loading.textContent = message;
     };
     update('Loading your staff profile…');
-    const data = await requestJSON('/api/gryn/state?sync=1', undefined, {
-      attempts: 2,
-      timeoutMs: 12000,
-      onRetry: () => update('The server did not respond in time. Retrying once…'),
+    // No previous block hashes on startup. Let the first background sync compute them.
+    const data = await requestJSON('/api/gryn/state', undefined, {
+      attempts: 3,
+      timeoutMs: 30000,
+      onRetry: attempt => update('Reconnecting to the CRM… Attempt ' + (attempt + 1) + ' of 3'),
     });
     if (!data.state?.staff?.some((u) => u.id === data.actor) || !Array.isArray(data.actors))
       throw Error('Could not load your staff profile.');
@@ -830,7 +836,7 @@ for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart'])
   );
 async function refreshActivity() {
   if (
-    !capabilities.modules ||
+    !activityAvailable ||
     route !== 'monitor' ||
     document.hidden ||
     navigator.onLine === false ||
@@ -843,18 +849,21 @@ async function refreshActivity() {
     const result = await activity.read();
     if (result && route === 'monitor' && !signingOut) recentPresence = result;
   } catch {
-    lastActivityRead = 0;
+    lastActivityRead = Date.now();
   }
 }
 function recordPresence() {
   if (fromStorage || document.hidden || signingOut || blocked() || lastInteraction <= lastPublished) return;
   if (Date.now() - lastPublished < (route === lastMenu ? 30000 : 4000)) return;
   lastMenu = route;
-  if (capabilities.modules) {
+  if (activityAvailable) {
     if (navigator.onLine === false) return;
     lastPublished = Date.now();
     activity.publish({ menu: route, at: new Date(lastInteraction).toISOString() }).catch(() => {
-      lastPublished = 0;
+      if (!activityAvailable) {
+        lastPublished = 0;
+        recordPresence();
+      }
     });
     return;
   }
@@ -2411,7 +2420,7 @@ const addon = createEnhancements({
   notify: (list) => updates?.notify(list),
 });
 const ops = createOperations({
-  state: () => (capabilities.modules && route === 'monitor' ? { ...state, presence: recentPresence } : state),
+  state: () => (activityAvailable && route === 'monitor' ? { ...state, presence: recentPresence } : state),
   actor: () => actor,
   flush,
   failed: () => syncFailed,
