@@ -1,9 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gryn Index | Admin Control Centre</title><style>html{background-color:#21132f}</style><link rel="preload" href="/brand-logo.png" as="image"><script>
 (()=> {
  const control=new AbortController();
- const timer=setTimeout(()=>control.abort(),30000);
+ setTimeout(()=>control.abort(),30000);
  window.grynFirstRequest=fetch('/api/gryn/state',{cache:'no-store',signal:control.signal})
-   .catch(()=>null).finally(()=>clearTimeout(timer));
+   .catch(()=>null);
 })();
 </script><link rel="stylesheet" href="workspace.css?v=start2"><link rel="stylesheet" href="portal.css"><link rel="stylesheet" href="operations.css"><meta name="description" content="Gryn Index admissions, visa and finance management system."><link rel="stylesheet" href="premium-workspace.css?v=start2"><link rel="stylesheet" href="dashboard-graphics.css"><link rel="stylesheet" href="/metaverse-workspace.css"><link rel="stylesheet" href="report-charts.css"><link rel="stylesheet" href="/immersive-workspace.css?v=20261201">
 <link rel="stylesheet" href="/communications.css"><link rel="stylesheet" href="/mailbox.css?v=desk1"><link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap"><link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap"><link rel="modulepreload" href="/portal.mjs?v=start2"><link rel="stylesheet" href="/focus-dashboard.css"><link rel="stylesheet" href="/crm-interface.css"></head><body><style>
