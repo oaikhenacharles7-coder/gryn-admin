@@ -19,7 +19,7 @@ export function presenceLabel(state,id,now=Date.now()){
 
 export function staffSummary(state,id,period,date,now=Date.now()){
   const [start,end]=periodRange(date,period);
-  const within=value=>{const at=Date.parse(value);return at>=start&&at<end;};
+  const within=value=>{const at=typeof value==="number"?value:Date.parse(value);return at>=start&&at<end;};
   const report=state.workReport||{};
   const loaded=report.key===period+date;
   const mail=loaded?(report.mail||[]).filter(x=>x.actor===id&&within(x.at)).map(x=>({actorId:id,at:new Date(x.at).toISOString(),action:x.kind,kind:'mail'})):[];
