@@ -1,0 +1,86 @@
+// Track only IMAP identifiers. Never cache headers or message text.
+export function advance(previous, page) {
+  if (page.folder !== 'inbox' || !Array.isArray(page.messages) || !page.uidValidity)
+    throw Error('Invalid mailbox snapshot');
+  const validity = String(page.uidValidity);
+  const same = previous?.validity === validity;
+  const floor = same ? previous.high : 0;
+  const pending = new Set(same ? previous.pending : []);
+  let high = floor;
+  for (const m of page.messages) {
+    const id = Number(m.uid);
+    if (!Number.isSafeInteger(id) || id < 1) continue;
+    high = Math.max(high, id);
+    if (m.seen === true) pending.delete(id);
+    else if (same && id > floor && m.seen === false) pending.add(id);
+  }
+  if (!page.before) {
+    const present = new Set(page.messages.map(m => Number(m.uid)));
+    for (const id of pending) if (!present.has(id)) pending.delete(id);
+  }
+  return { validity, high, pending: [...pending] };
+}
+
+async function read(path) {
+  const response = await fetch('/api/gryn/staff-mail/' + path, {
+    cache: 'no-store', signal: AbortSignal.timeout(25000)
+  });
+  if (!response.ok) throw Object.assign(Error('Mailbox unavailable'), {status: response.status});
+  return response.json();
+}
+
+export function watchInbox(allowed, open) {
+  let snapshot, failures = 0, checkStatus = 0, timer, running = false, next = 0;
+  const banner = document.createElement('aside');
+  banner.setAttribute('role', 'status');
+  banner.style.cssText = 'position:fixed;right:12px;bottom:18px;z-index:9999;max-width:calc(100vw - 24px);padding:12px;background:#451854;color:white;border-radius:12px;box-shadow:0 4px 18px #0003';
+  const action = document.createElement('button'), close = document.createElement('button');
+  action.type = close.type = 'button';
+  close.textContent = 'Dismiss';
+  for (const b of [action,close]) b.style.cssText = 'background:white;color:#451854;padding:8px;border-radius:6px;margin:3px;cursor:pointer';
+  banner.append(action, close);
+  function dismiss() {
+    if (snapshot) snapshot.pending = [];
+    banner.remove();
+  }
+  close.onclick = dismiss;
+  action.onclick = () => { if (allowed() && open()) dismiss(); };
+  async function poll() {
+    if (running) return;
+    clearTimeout(timer);
+    running = true;
+    let delay = 60000;
+    try {
+      if (!allowed()) { dismiss(); snapshot = undefined; checkStatus = 0; return; }
+      if (navigator.onLine === false) return;
+      if (Date.now() >= checkStatus) {
+        const status = await read('status');
+        if (!status.connected || !status.networkEnabled || status.sampleMessages) {
+          dismiss(); snapshot = undefined; delay = 300000; return;
+        }
+        checkStatus = Date.now() + 600000;
+      }
+      if (!allowed()) return;
+      const page = await read('inbox?folder=inbox&order=latest&q=');
+      if (!allowed()) { dismiss(); snapshot = undefined; return; }
+      snapshot = advance(snapshot, page);
+      failures = 0;
+      const n = snapshot.pending.length;
+      if (!n) return banner.remove();
+      const label = n + ' new ' + (n === 1 ? 'email' : 'emails') + ' · Review inbox now';
+      if (action.textContent !== label) action.textContent = label;
+      if (!banner.isConnected) document.body.append(banner);
+    } catch (error) {
+      if ([401,403].includes(error.status)) { dismiss(); snapshot = undefined; checkStatus = 0; }
+      delay = Math.min(300000, 60000 * 2 ** ++failures);
+    } finally {
+      running = false;
+      next = Date.now() + delay;
+      timer = setTimeout(poll, delay);
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() >= next) poll();
+  });
+  timer = setTimeout(poll, 3500);
+}
