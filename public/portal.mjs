@@ -1,3 +1,4 @@
+import { watchInbox } from './inbox-alerts.mjs';
 import {liveAttention, attentionList, reviewItem} from './live-attention.mjs';
 import { $, esc, button, badge, table, panel, selectOptions, field, choose, area } from './view-controls.mjs';
 import { reportsViews } from './reports-views.mjs';
@@ -2492,6 +2493,16 @@ const heartbeat = setInterval(() => {
   }
 }, 60000);
 heartbeat.unref?.();
+watchInbox(
+  () => !signingOut && !leaving && !blocked() && pages(state, actor).includes('email'),
+  () => {
+    if (route !== 'email') { go('email'); return route === 'email'; }
+    const inbox = document.querySelector('#staffEmailWorkspace [data-folder="inbox"]');
+    if (!inbox || inbox.disabled) return false;
+    inbox.click();
+    return true;
+  },
+);
 persist();
 render();
 syncController = startSync({
