@@ -1,3 +1,4 @@
+import {serviceDesk} from './client-replies.mjs';
 import { watchInbox } from './inbox-alerts.mjs';
 import {liveAttention, attentionList, reviewItem} from './live-attention.mjs';
 import { $, esc, button, badge, table, panel, selectOptions, field, choose, area } from './view-controls.mjs';
@@ -718,7 +719,7 @@ function render() {
     staff: staffView,
     users: usersView,
     admin: adminView,
-    monitor: () => ops.monitor() + '<details class="panel"><summary>Work-time report</summary>' + personal.report() + '</details>',
+    monitor: () => ops.monitor() + (pages(state, actor).includes('chat') ? serviceDesk(state) : '') + '<details class="panel"><summary>Work-time report</summary>' + personal.report() + '</details>',
     tasks: tasksView,
     profile: profileView,
     settings: () => healthPanel(isLeadership()) + ops.settings() + addon.settings() + personal.report(),
@@ -2436,6 +2437,7 @@ const ops = createOperations({
 function chatView() {
   return (
     panel('Organisation social accounts', `${button('Social media accounts', 'socialSetup')}`) +
+    serviceDesk(state) +
     ops.chat() +
     addon.inbox()
   );
@@ -2678,6 +2680,10 @@ document.addEventListener('submit', async (e) => {
   }
 });
 
+document.addEventListener('click', (event) => {
+  const id = event.target.closest('[data-service-thread]')?.dataset.serviceThread;
+  if (id && pages(state, actor).includes('chat') && state.conversations?.some(c => c.id === id && c.kind === 'referral')) addon.openThread(id);
+});
 document.addEventListener('gii-open-thread', (e) => {
   if (state.conversations?.some((c) => c.id === e.detail?.id)) addon.openThread(e.detail.id);
 });
