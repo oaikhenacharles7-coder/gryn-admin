@@ -29,7 +29,7 @@ export function preference(){
 }
 export function lowData(){
  const net=navigator.connection;
- return preference()==='low'||!!net?.saveData||['slow-2g','2g','3g'].includes(net?.effectiveType);
+ return preference()==='low'||!!net?.saveData||['slow-2g','2g','3g'].includes(net?.effectiveType)||net?.downlink>0&&net.downlink<1||net?.rtt>=500;
 }
 export function healthPanel(manager){
  return `<section class="panel" id="syncHealth"><h2>Connection &amp; data usage</h2>
