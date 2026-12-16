@@ -6,7 +6,7 @@
    .catch(()=>null);
 })();
 </script><link rel="stylesheet" href="workspace.css?v=start2"><link rel="stylesheet" href="portal.css"><link rel="stylesheet" href="operations.css"><meta name="description" content="Gryn Index admissions, visa and finance management system."><link rel="stylesheet" href="premium-workspace.css?v=start2"><link rel="stylesheet" href="dashboard-graphics.css"><link rel="stylesheet" href="communications.css"><link rel="stylesheet" href="/glossy-workspace.css"><link rel="stylesheet" href="/metaverse-workspace.css"><link rel="stylesheet" href="report-charts.css"><link rel="stylesheet" href="/immersive-workspace.css?v=20261201">
-<link rel="stylesheet" href="/mailbox.css?v=desk1"><link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap"><link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap"><link rel="modulepreload" href="/portal.mjs?v=start2"><link rel="stylesheet" href="/focus-dashboard.css"><link rel="stylesheet" href="/crm-interface.css"></head><body><style>
+<link rel="stylesheet" href="/mailbox.css?v=desk1"><link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap"><link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap"><link rel="modulepreload" href="/portal.mjs?v=alerts16"><link rel="stylesheet" href="/focus-dashboard.css"><link rel="stylesheet" href="/crm-interface.css"></head><body><style>
 html:has(#grynBoot){background:#21132f}
 body:has(#grynBoot)>:is(.shell,#sidebar){visibility:hidden!important}
 #grynBoot{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at 80% 0%,#652351,transparent 60%),radial-gradient(ellipse at 0% 100%,#483065,transparent 65%),#1d102c;color:white;text-align:center;font:500 16px/1.5 system-ui,sans-serif}
@@ -46,7 +46,7 @@ const startupTimer=setTimeout(()=>{
  msg.textContent='Waiting for your staff profile. You can wait or ';
  const retry=document.createElement('button');retry.textContent='Retry loading';retry.onclick=()=>location.reload();msg.append(retry);
 },15000);
-import('./portal.mjs?v=start2').catch(error=>{
+import('./portal.mjs?v=alerts16').catch(error=>{
  if(error.status===401)return;
  const status=document.querySelector('.savestate'),content=document.querySelector('#content');
  status.textContent=error.status===403?'Access unavailable':'Unable to load CRM';

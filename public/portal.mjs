@@ -1,3 +1,4 @@
+import {mountDeviceAlerts} from './device-alerts.mjs';
 import {serviceDesk} from './client-replies.mjs';
 import { watchInbox } from './inbox-alerts.mjs';
 import {liveAttention, attentionList, reviewItem} from './live-attention.mjs';
@@ -607,6 +608,7 @@ function updateMobileDock(allowed) {
   dock.querySelector('[data-dock-tools]').onclick = () => $('#menu').click();
 }
 function render() {
+  mountDeviceAlerts({root:'/api/gryn',actor,anchor:$('#signout'),toast});
   positionMailNotices(null);
   setAvatarDirectory(state.avatarDirectory || []);
   document.body.dataset.page = route;
@@ -1158,6 +1160,14 @@ async function act(action, id, operation) {
       id,
     );
   }
+  if (action === 'inviteDirectStudent') {
+    const l = leadBy(id);
+    if (!l || !visibleLead(state, actor, l) || !['Owner','Operations'].includes(me().accessRole) || l.referralId || l.studentAccountId) throw Error('Choose a direct student without a portal account.');
+    return dialog('Invite student to portal',
+      '<p>The existing application, shared documents and payment records will become accessible after the student sets a password and receives Operations approval. Verify their identity and email directly first.</p>'+
+      '<p><strong>'+esc(l.name)+'</strong> · '+esc(l.email||'No email recorded')+'</p>'+
+      '<form data-form="inviteDirectStudent" data-id="'+esc(id)+'" data-sensitive="true" autocomplete="off"><label>Retype the student email<input type="email" name="confirmEmail" required autocomplete="off"></label><label><input type="checkbox" name="identityConfirmed" required> I have verified the student identity, email and suitability of shared case information.</label><button class="primary" type="submit">Queue secure invitation</button></form>');
+  }
   if (action === 'student360') {
     const l = leadBy(id);
     if (!l || !visibleLead(state, actor, l)) throw Error('Student unavailable.');
@@ -1165,6 +1175,7 @@ async function act(action, id, operation) {
     return dialog(
       'Student 360°',
       studentProfile(state, id, pages(state, actor)) +
+        (['Owner','Operations'].includes(me().accessRole)&&!l.referralId&&!l.studentAccountId&&l.email?button('Invite student to portal','inviteDirectStudent',id,'primary'):'') +
         (a
           ? `<div class="inline-actions">${me().accessRole === 'Marketing Team' ? (workflowActive(state) ? `<button type="button" class="primary smallbtn" data-ops="assignApplication" data-id="${esc(l.applicationId)}">Assign Admissions</button>` : button('Hand to manager', 'handoff', l.id)) : button(a?.visaId || leadActionLabel(a) === 'View application' ? 'View application' : 'Proceed to application', 'proceed', l.id, 'primary')}</div>`
           : ''),
@@ -1782,6 +1793,14 @@ async function act(action, id, operation) {
   }
 }
 async function submit(form, submitter) {
+  if(form.dataset.form==='inviteDirectStudent'){
+    await flush();if(syncFailed)throw Error('Wait for pending changes to sync.');
+    const data=Object.fromEntries(new FormData(form));
+    await requestJSON('/api/gryn/student-invite',{leadId:form.dataset.id,confirmEmail:data.confirmEmail,identityConfirmed:data.identityConfirmed==='on'});
+    $('#dialog').close();
+    setTimeout(async()=>{try{await pullState(true);}catch{}toast('Invitation queued. Student account pending approval.');},0);
+    return;
+  }
   if (form.dataset.form === 'submissionLink') {
     await flush();
     if (syncFailed) throw Error('Resolve pending changes first.');
