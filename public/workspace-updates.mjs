@@ -29,6 +29,10 @@ export function installWorkspaceUpdates(ctx){
   function notify(list){
     latest=list;for(const n of list)if(n.read)confirmed.add(n.id);
     cache=list.map(n=>isRead(n.id)?{...n,read:true}:n);list=cache;
+    const activeIds=new Set(list.map(n=>n.id));
+    for(const row of document.querySelectorAll('.notification[data-open-notification]')){
+      if(!activeIds.has(row.dataset.openNotification))row.remove();
+    }
     const unreadItems=list.filter(n=>!n.read);
     const count=unreadItems.length;
     ctx.chatAlert?.(list);
@@ -49,7 +53,7 @@ export function installWorkspaceUpdates(ctx){
     for(const b of document.querySelectorAll('.thread[data-id] .chat-unread-badge')){
       const n=byThread.get(b.closest('.thread').dataset.id)||0;b.textContent=n;b.hidden=!n;
     }
-    for(const p of popups.children)if(isRead(p.querySelector('[data-open-notification]')?.dataset.openNotification))p.hidden=true;
+    for(const p of popups.children)if(!activeIds.has(p.querySelector('[data-open-notification]')?.dataset.openNotification)||isRead(p.querySelector('[data-open-notification]')?.dataset.openNotification))p.hidden=true;
     box.innerHTML='<div class="panel-head"><h2>Notifications</h2><button type="button" data-read-everything '+(count?'':'disabled')+'>Mark all as read</button><button data-dismiss-notifications aria-label="Close notifications">×</button></div>'+items();document.querySelectorAll('[data-route="chat"]').forEach(button=>{let badge=button.querySelector('.chat-unread-badge');if(!badge){badge=document.createElement('span');badge.className='chat-unread-badge';button.append(badge);}badge.textContent=unread.length;badge.hidden=!unread.length;badge.setAttribute('aria-label',unread.length+' unread messages');});for(const n of list){if(n.read||seen.has(n.id))continue;seen.add(n.id);const p=document.createElement('article');p.className='notification-popup';p.innerHTML=`<button data-open-notification="${esc(n.id)}">${notificationAvatar(ctx.state(),n)}<strong>${esc(n.title)}</strong><span>${esc(n.body)}</span><small>${n.route==='chat'?'Open chat':n.kind==='overdue'||n.kind==='issue'?'Open issue':'Open record'} →</small></button><button data-dismiss-popup aria-label="Dismiss notification">×</button>`;popups.append(p);setTimeout(()=>p.remove(),5000);}}
   async function post(path,body){await ctx.flush();if(ctx.failed())throw Error('Resolve unsaved changes before continuing.');const r=await fetch('/api/gryn/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),data=await r.json();if(!r.ok){const error=Error(data.error);Object.assign(error,{status:r.status,reauthRequired:data.reauthRequired,mfaRequired:data.mfaRequired});throw error;}ctx.apply(data);return data;}
   async function openNotification(id){const n=cache.find(n=>n.id===id)||ctx.state().notifications.find(n=>n.id===id);if(!n)return;box.hidden=true;
