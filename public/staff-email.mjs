@@ -7,7 +7,7 @@ async function call(path,body){
  const start=performance.now();
  let ok=false;
  try{
-  const r=await fetch('/api/gryn/staff-mail/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{signal:AbortSignal.timeout?.(30000)})});
+  const r=await fetch('/api/gryn/staff-mail/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{signal:AbortSignal.timeout?.(window.grynLow?90000:30000)})});
   let d;try{d=await r.json();}catch{throw Error('Email service could not be reached. Please retry.');}
   if(!r.ok)throw Error(d.error||'Email operation failed.');
   ok=true;return d;
@@ -167,7 +167,8 @@ ${Object.entries(folders).map(([key,name])=>`<button data-folder="${key}">${icon
 <div data-dock hidden></div></section>`;
 export async function mountEmail(root,fileToProfile){
 const $=s=>root.querySelector(s),pane=$('[data-mail-content]'),status=$('[data-mail-status]'),dock=$('[data-dock]'),search=$('[type=search]');
-let requestMail=call,isSample=false;
+let mailboxId='',isSample=false;
+let requestMail=(path,body)=>!mailboxId||path==='status'||path==='activity'?call(path,body):body?call(path,{...body,mailboxId}):call(path+(path.includes('?')?'&':'?')+'mailboxId='+encodeURIComponent(mailboxId));
 let info,busy=false,draft=null,folder='inbox',query='',history=[],cursor=null,epoch=0;
 const layout=()=>root.classList.toggle('compact',root.clientWidth<760);
 layout();
@@ -469,7 +470,7 @@ root.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.filter)return navigate(folder,b.dataset.filter);
  if(b.dataset.folder)return navigate(b.dataset.folder);
- if(b.dataset.emailPage==='setup')return guard(openStaffMailSetup);
+ if(b.dataset.emailPage==='setup')return guard(()=>openStaffMailSetup());
  if(b.dataset.emailPage==='compose')return guard(()=>{root.classList.remove('show-folders');compose();});
  if(b.dataset.emailPage==='activity')return guard(()=>{root.classList.remove('show-folders');return activity();});
 });
@@ -477,11 +478,67 @@ root.addEventListener('click',e=>{
 const initialEpoch=epoch;
 const inboxRequest=folderPage(params(),false).then(data=>({data}),error=>({error}));
 try{info=await requestMail('status');if(!root.isConnected)return;$('[data-account]').textContent=info.email;highlight();root.querySelector('[data-email-page="setup"]').hidden=!info.canManage;
+ if(info.shared?.length){
+ const home=info,select=document.createElement('select');select.setAttribute('aria-label','Choose mailbox');select.style.cssText='max-width:min(100%,300px);min-width:0';
+ select.innerHTML='<option value="">'+E(home.email)+'</option>'+home.shared.map(x=>'<option value="'+E(x.id)+'">'+E(x.email)+'</option>').join('');
+ const line=document.createElement('label');line.style.cssText='display:flex;gap:8px;align-items:center;padding:8px;flex-wrap:wrap';line.append('Mailbox',select);root.querySelector('.gm-top').after(line);
+ select.onchange=()=>{if(busy||draft){select.value=mailboxId;status.textContent='Finish the current action or discard your draft before switching.';return;}
+ mailboxId=select.value;const shared=home.shared.find(x=>x.id===mailboxId);info=shared?{...home,...shared,connected:true,configured:true}:home;epoch++;summaries.clear();folder='inbox';query='';search.value='';cursor=null;history=[];pane.replaceChildren();highlight();$('[data-account]').textContent=info.email;guard(()=>list());};
+ }
  if(Array.isArray(info.sampleMessages)){
   isSample=true;
   requestMail=makeMailSimulation(info.sampleMessages);
   root.dataset.mailSimulation='';
   $('[data-account]').textContent='Sample mailbox';
  }else if(info.readOnly)root.dataset.sampleMailbox='';status.textContent=isSample?'Sample mailbox · Actions are simulated':info.readOnly?'Sample mailbox · Read only':info.connected&&info.networkEnabled?'Connected · '+info.email:(info.configured?'Mailbox settings saved · ':'Not connected · ')+info.email+(info.networkEnabled?'':' · Provider connections are disabled in this test environment.');if(epoch!==initialEpoch)return;if(info.connected&&info.networkEnabled)await list(null,[],isSample?null:inboxRequest);else pane.innerHTML='<p>Your existing cPanel mailbox will appear here after Operations saves, tests and enables its connection. CRM sign-in passwords are separate from mailbox passwords.</p>';}catch(e){status.textContent=e.message;}}
-export async function openStaffMailSetup(){let d=await call('settings'),busy=false;const el=document.createElement('dialog');el.id='staffMailSetup';el.style.cssText='max-width:min(1000px,95vw);max-height:90vh;overflow:auto';el.innerHTML='<h2>Staff mailbox setup</h2><button type="button" data-close>Close setup</button><main></main><p role="status"></p>';document.body.append(el);const main=el.querySelector('main'),status=el.querySelector('[role="status"]');el.querySelector('[data-close]').onclick=()=>el.close();el.addEventListener('close',()=>el.remove(),{once:true});function render(){main.innerHTML=`<p>Connect existing cPanel accounts. Each mailbox is bound to the matching staff CRM email; staff cannot switch to another person’s inbox.</p><p>Server: ${E(d.host)} · SMTP SSL ${E(d.smtpPort)} · IMAP SSL ${E(d.imapPort)}.</p>${d.networkEnabled?'':'<p class="info">This isolated test site cannot open cPanel mail connections. Save encrypted setup here; testing and activation require the Cloudflare backend.</p>'}<form data-sensitive="true" autocomplete="off"><fieldset><legend>Select staff mailboxes sharing the same existing password</legend><label><input type="checkbox" data-select-all> Select all listed mailboxes</label>${d.accounts.map(a=>`<label><input name="actors" value="${E(a.actor)}" type="checkbox"> ${E(a.name)} · ${E(a.email)}${a.configured?' · Settings saved':''}</label>`).join('')||''}</fieldset><label>Existing shared cPanel mailbox password<input name="password" type="password" autocomplete="new-password" maxlength="1024"></label><p>Leave blank only to retain an existing saved password for the same mailbox. Saving resets connection verification for the selected accounts; it does not change cPanel or CRM passwords.</p><button class="primary" type="submit">Save selected mailbox connections</button></form><h3>Test and enable each mailbox</h3>${d.accounts.map(a=>`<article class="panel"><strong>${E(a.name)}</strong> · ${E(a.email)}<p>${a.enabled?'Enabled':a.configured?'Configured, not enabled':'Not configured'} · Incoming ${a.imapVerified?'tested':'not tested'} · Outgoing ${a.smtpVerified?'tested':'not tested'}</p><button type="button" data-mail-setting="test" data-id="${E(a.actor)}" data-revision="${a.revision}" ${!a.configured||!d.networkEnabled?'disabled':''}>Test login & send self-test email</button> <button type="button" data-mail-setting="enable" data-id="${E(a.actor)}" data-revision="${a.revision}" ${!a.imapVerified||!a.smtpVerified||!d.networkEnabled?'disabled':''}>Enable mailbox</button> <button type="button" data-mail-setting="disable" data-id="${E(a.actor)}" data-revision="${a.revision}" ${!a.enabled?'disabled':''}>Disable CRM mailbox access</button></article>`).join('')}`;main.querySelector('[data-select-all]').onchange=e=>main.querySelectorAll('[name=actors]').forEach(x=>x.checked=e.target.checked);main.querySelector('form').onsubmit=e=>{e.preventDefault();e.stopPropagation();const f=e.currentTarget,fd=new FormData(f),password=fd.get('password');f.querySelector('[name=password]').value='';run({action:'bulk-save',revision:d.revision,actors:fd.getAll('actors'),password},'Mailbox settings saved securely. Test each mailbox before enabling it.');};main.querySelectorAll('[data-mail-setting]').forEach(b=>b.onclick=()=>run({action:b.dataset.mailSetting,actor:b.dataset.id,revision:Number(b.dataset.revision)},b.dataset.mailSetting==='test'?'Incoming login passed and SMTP accepted the self-test email. Confirm receipt, then enable the mailbox.':'Mailbox access updated.'));}
-async function run(body,message){if(busy)return;busy=true;main.querySelectorAll('button').forEach(b=>b.disabled=true);status.textContent='Working…';try{await call('settings',body);d=await call('settings');render();status.textContent=message;}catch(e){render();status.textContent=e.message;}finally{busy=false;}}render();el.showModal();}
+export async function openStaffMailSetup(initialId=''){
+ let d=await call('settings'),busy=false,selected=typeof initialId==='string'?initialId:'',term='',changed=false;
+ const el=document.createElement('dialog');el.id='staffMailSetup';el.style.cssText='width:min(760px,94vw);max-height:90dvh;overflow:auto;padding:clamp(14px,3vw,28px);border:0;border-radius:18px';
+ el.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h2 style="margin:0">Staff Email Management</h2><button type="button" class="secondary smallbtn" data-close>Close</button></div><p role="status" style="position:sticky;top:0;background:inherit;z-index:1;font-weight:600"></p><div data-body></div>';
+ document.body.append(el);
+ const main=el.querySelector('[data-body]'),status=el.querySelector('[role=status]');
+ const safe=()=>!busy&&(!changed||confirm('Discard unsaved mailbox changes?'));
+ el.querySelector('[data-close]').onclick=()=>{if(safe())el.close()};
+ el.oncancel=e=>{if(!safe())e.preventDefault()};el.onclose=()=>el.remove();
+ const state=a=>a.matches===false?'Address changed':!a.configured?'Not configured':a.enabled&&a.imapVerified&&a.smtpVerified?'Enabled':a.imapVerified&&a.smtpVerified?'Ready to enable':'Needs verification';
+ const btn=(k,label,off=false)=>'<button type="button" class="secondary smallbtn" data-do="'+k+'" '+(off?'disabled':'')+'>'+label+'</button>';
+ function render(){
+  changed=false;const a=d.accounts.find(v=>v.actor===selected);
+  if(!a){
+   const sorted=[...d.accounts].sort((a,b)=>Number(state(a)==='Enabled')-Number(state(b)==='Enabled')||a.name.localeCompare(b.name));
+   main.innerHTML='<p>'+sorted.filter(x=>state(x)==='Enabled').length+' of '+sorted.length+' enabled · Select a staff member to manage their existing company mailbox.</p><label>Find a staff member<input type="search" placeholder="Name or email" value="'+E(term)+'"></label><div data-list></div>';
+   const rows=()=>{const list=sorted.filter(x=>(x.name+' '+x.email).toLowerCase().includes(term.toLowerCase().trim()));
+   main.querySelector('[data-list]').innerHTML=list.map(x=>'<button type="button" class="secondary" data-target="'+E(x.actor)+'" style="display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;margin:8px 0;white-space:normal"><span style="overflow-wrap:anywhere"><strong>'+E(x.name)+'</strong><br><small>'+E(x.email)+'</small></span><span>'+state(x)+' ›</span></button>').join('')||'<p>No matching company mailbox.</p>';};
+   main.querySelector('input').oninput=e=>{term=e.target.value;rows()};rows();return;
+  }
+  const valid=a.configured&&a.matches!==false,verified=valid&&a.imapVerified&&a.smtpVerified;
+  main.innerHTML=btn('back','‹ All staff')+'<h3>'+E(a.name)+'</h3><p style="overflow-wrap:anywhere">'+E(a.email)+' · <strong>'+state(a)+'</strong></p>'+
+  (a.eligible===false?'<p>Check staff account status and Email menu permission before use.</p>':'')+
+  '<form data-one data-sensitive="true" autocomplete="off"><label>Existing cPanel mailbox password<input type="password" required name="password" autocomplete="new-password" maxlength="1024"></label><p>Saving changes only this CRM connection. Test and enable it after saving. The CRM login password stays unchanged.</p><button type="submit" class="primary">'+(valid?'Update saved password':'Save mailbox connection')+'</button></form>'+
+  '<section class="panel"><h3>Connection checks</h3><p>'+E(d.host)+'</p><p>Incoming · IMAP 993 · '+(valid&&a.imapVerified?'Verified':'Unverified')+'</p><p>Outgoing · SMTP 465 · '+(valid&&a.smtpVerified?'Verified':'Unverified')+'</p><p>Testing sends a self-test email to this mailbox.</p><div style="display:flex;flex-wrap:wrap;gap:8px">'+btn('test',a.enabled?'Retest connection':'Test login & send self-test email',!valid||!d.networkEnabled)+btn('enable','Enable mailbox',!verified||a.enabled||!d.networkEnabled)+btn('disable','Disable access',!a.enabled)+'</div></section>'+
+  (a.department&&d.canDelegate?'<details class="panel"><summary>Department access · '+a.delegates.length+' assigned</summary><p>Selected staff can read, organise and send from this mailbox using their own CRM sign-in. Unselect a name and save to revoke access.</p><form data-grants data-sensitive="true">'+d.accounts.filter(x=>x.actor!==a.actor&&x.eligible).map(x=>'<label style="display:flex;gap:10px;padding:6px;align-items:center"><input style="width:auto" type="checkbox" name="delegate" value="'+E(x.actor)+'" '+(a.delegates.includes(x.actor)?'checked':'')+'>'+E(x.name)+' · '+E(x.email)+'</label>').join('')+'<button class="primary">Save department access</button></form></details>':'');
+ }
+ async function run(action,props={}){
+  const a=d.accounts.find(x=>x.actor===selected);if(!a||busy)return;
+  busy=true;status.textContent='Working…';el.querySelectorAll('button,input').forEach(x=>x.disabled=true);
+  let saved=false;
+  try{
+   await call('settings',{action,actor:a.actor,address:a.email,revision:action==='save-one'?d.revision:a.revision,...props});saved=true;
+   d=await call('settings');render();
+   status.textContent=({'save-one':'Saved. Test this mailbox before enabling it.',test:'Incoming login passed. The server accepted the outgoing test email.',delegates:'Department access updated.',enable:'Mailbox enabled.',disable:'Mailbox disabled.'})[action];
+  }catch(e){status.textContent=saved?'Saved. Close and reopen to refresh the mailbox status.':e.message;try{d=await call('settings')}catch{}render();}
+  finally{busy=false;el.querySelector('[data-close]').disabled=false;el.scrollTop=0;}
+ }
+ main.oninput=e=>{if(e.target.closest('form'))changed=true};
+ main.onsubmit=e=>{e.preventDefault();e.stopPropagation();const f=e.target,data=new FormData(f);
+  if(f.hasAttribute('data-one')){const password=data.get('password');f.reset();run('save-one',{password});}
+  else if(f.hasAttribute('data-grants')){const a=d.accounts.find(x=>x.actor===selected);if(confirm('Apply the selected read and send permissions for '+a.email+'?'))run('delegates',{delegates:data.getAll('delegate'),version:a.grantVersion});}
+ };
+ main.onclick=e=>{const b=e.target.closest('button');if(!b||busy||b.type==='submit')return;
+ if(!safe())return;
+ if(b.dataset.target||b.dataset.do==='back'){selected=b.dataset.target||'';status.textContent='';render();el.scrollTop=0;return}
+ if(b.dataset.do==='disable'&&!confirm('Disable this mailbox for its holder and all authorised staff?'))return;
+ run(b.dataset.do);
+ };
+ render();el.showModal();
+}
