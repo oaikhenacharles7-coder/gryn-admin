@@ -5,6 +5,7 @@ import { leadStatus } from './workflow.mjs';
 import { ROLES, who, scoped, taskDay } from './enterprise.mjs';
 
 export function peopleViews({
+  canManageMail=false,
   state,
   actor,
   isLeadership,
@@ -159,11 +160,11 @@ export function peopleViews({
     if (u.id && !mayControl(u) && u.id !== actor && me().accessRole !== 'Owner')
       return dialog(
         'Staff profile',
-        `<div class="detailgrid"><div><small>Name</small>${esc(u.name)}</div><div><small>Role</small>${esc(u.accessRole)}</div></div>`,
+        `${u.id&&canManageMail?button("Manage staff email","manageStaffMail",u.id):""}<div class="detailgrid"><div><small>Name</small>${esc(u.name)}</div><div><small>Role</small>${esc(u.accessRole)}</div></div>`,
       );
     dialog(
       id ? 'Staff · ' + u.name : 'Create staff profile',
-      `<div class="info">Account permissions are managed by Operations. Edit designation, reporting lines, duties and targets here. Create additional accounts from Admin Management.</div><div class="formgrid">${field('Name', 'name', u.name, 'text', true)}${field('Email', 'email', u.email, 'email')}${choose('Designation', 'role', selectOptions([...new Set([...ROLES, ...(state.roleProfiles || []).map((r) => r.name), 'Relationship Manager', 'Admission Officer', 'Marketing Officer', ...(u.role ? [u.role] : [])])], u.role || u.accessRole))}${choose(
+      `${u.id&&canManageMail?button("Manage staff email","manageStaffMail",u.id):""}<div class="info">Account permissions are managed by Operations. Edit designation, reporting lines, duties and targets here. Create additional accounts from Admin Management.</div><div class="formgrid">${field('Name', 'name', u.name, 'text', true)}${field('Email', 'email', u.email, 'email')}${choose('Designation', 'role', selectOptions([...new Set([...ROLES, ...(state.roleProfiles || []).map((r) => r.name), 'Relationship Manager', 'Admission Officer', 'Marketing Officer', ...(u.role ? [u.role] : [])])], u.role || u.accessRole))}${choose(
         'Reports to · all roles',
         'managerId',
         '<option value="">No team manager</option>' +
@@ -249,7 +250,7 @@ export function peopleViews({
             `<p>Review security events and verified backups. Change any password previously shared in a message.</p>${button('Open security status', 'securityStatus', '', 'primary')}`,
           )
         : '') +
-      `<section class="panel"><h2>Email notifications</h2>${['Owner', 'Operations'].includes(me().accessRole) ? button('Email setup', 'emailSetup', '', 'primary') : ''}${me().accessRole === 'Owner' ? button('Email notifications & delivery', 'smtpStatus') : ''}</section><section class="panel"><h2>University directory</h2><p>Update schools and destinations used across all portals.</p><button data-route="settings" class="primary">Manage school directory</button></section><section class="panel"><h2>Password reset</h2><p>Owner and Operations can reset account passwords. Previous sessions will be signed out; roles and access restrictions stay unchanged.</p>${button('Reset account password', 'passwordReset', '', 'primary')}</section><div class="inline-actions"><button class="primary" data-workspace="newStaff">Create staff account</button><button class="secondary" data-workspace="newRole">Create extra role</button></div>` +
+      ` ${canManageMail?panel('Staff Email Management',button('Manage staff mailboxes','manageStaffMail','','primary')):''}<section class="panel"><h2>Email notifications</h2>${['Owner', 'Operations'].includes(me().accessRole) ? button('Organisation email setup', 'emailSetup', '', 'primary') : ''}${me().accessRole === 'Owner' ? button('Email notifications & delivery', 'smtpStatus') : ''}</section><section class="panel"><h2>University directory</h2><p>Update schools and destinations used across all portals.</p><button data-route="settings" class="primary">Manage school directory</button></section><section class="panel"><h2>Password reset</h2><p>Owner and Operations can reset account passwords. Previous sessions will be signed out; roles and access restrictions stay unchanged.</p>${button('Reset account password', 'passwordReset', '', 'primary')}</section><div class="inline-actions"><button class="primary" data-workspace="newStaff">Create staff account</button><button class="secondary" data-workspace="newRole">Create extra role</button></div>` +
       panel(
         'Role & access assignments',
         `<div class="info">Assignments, feedback and access controls are shared across accounts. Role permissions are managed by authorised administrators. Manage social account authorisation above; shared inbox and publishing remain separate integrations.</div>${table(
