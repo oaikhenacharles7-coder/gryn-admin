@@ -118,6 +118,20 @@ export async function packageDashboards(output) {
     return '/features/'+name;
   };
   const core=asset('core',code,'mjs');
+  const loginPath = path.join(output,'index.html');
+  if (fs.existsSync(loginPath)) {
+    let login=fs.readFileSync(loginPath,'utf8');
+    const links=/<link rel="stylesheet" href="\/([\w.-]+\.css)(?:\?[^"]*)?">/g;
+    const files=Array.from(login.matchAll(links),m=>m[1]);
+    if(files.length){
+      const url=asset('login',(await Promise.all(files.map(stylesheet))).join('\n'),'css');
+      let first=true;
+      login=login.replace(links,()=>{if(!first)return '';first=false;return '<link rel="stylesheet" href="'+url+'">'});
+    }
+    // Start only the public script download during authentication. Never run it here.
+    login=login.replace("try{const r=await fetch('/api/gryn/login'",`try{if(!document.getElementById('warm-core')){const link=document.createElement('link');link.id='warm-core';link.rel='modulepreload';link.fetchPriority='low';link.href='${core}';document.head.append(link)}const r=await fetch('/api/gryn/login'`);
+    fs.writeFileSync(loginPath,login);
+  }
   const styles = new Map();
   for (const name of ['dashboard.html', 'staff.html']) {
     const out = path.join(output, name);
