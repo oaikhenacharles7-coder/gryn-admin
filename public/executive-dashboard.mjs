@@ -1,3 +1,4 @@
+import {followupState} from './followup-state.mjs';
 import {admissionsOverview} from './admissions-overview.mjs';
 import {periodBounds,lagosDay} from './dashboard-summary.mjs';
 import {E} from './visual-charts.mjs';
@@ -24,8 +25,9 @@ export function executiveDashboard({state, actor, metrics, allowed, period, day}
   const attention = [], performance = [];
   let overdueRows=[];
   if (allowed.includes('leads')) {
+    const {overdue}=followupState(state.applications||metrics.apps,now);
     const followups = metrics.leads.filter(l=>!historical(l)).flatMap(lead => (lead.caseFollowups || [])
-      .filter(followup => followup.status !== 'Completed' && Date.parse(followup.dueAt) < now)
+      .filter(overdue)
       .map(followup => [
         lead.name, (staff.get(followup.assignedTo) || 'Unassigned') + ' · due ' + lagosDay(new Date(followup.dueAt)),
         'lead', lead.id
