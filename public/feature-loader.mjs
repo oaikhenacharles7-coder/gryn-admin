@@ -15,6 +15,14 @@ const loaders = {
 const loaded = new Map(),
   attempts = new Map();
 const assets = typeof __GRYN_CHUNKS__ === 'undefined' ? {} : __GRYN_CHUNKS__;
+// Warm only a selected menu's public module. Mounting still requires navigation.
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('pointerdown', event => {
+    const key=event.target.closest?.('#nav [data-route]')?.dataset.route;
+    if(event.button===0 && ['email','social','enquiries'].includes(key) && assets[key])
+      feature(key).catch(()=>{});
+  }, {passive:true});
+}
 export function feature(key) {
   if (!loaded.has(key)) {
     const count = attempts.get(key) || 0;
@@ -38,7 +46,12 @@ export async function mountPage(slot, position, attach) {
   const key = slot.dataset.feature;
   let root;
   try {
-    const mod = await feature(key);
+    const mod = await feature(key).catch(async error=>{
+      if (!slot.isConnected || !assets[key] || navigator.onLine===false) throw error;
+      await new Promise(resolve=>setTimeout(resolve,350));
+      if (!slot.isConnected) throw error;
+      return feature(key);
+    });
     if (!slot.isConnected) return;
     const page = { email: mod.emailPage, enquiries: mod.enquiriesPage, social: mod.socialPage }[key];
     const template = document.createElement('template');
