@@ -25,7 +25,7 @@ let confirmationBlocked = false,
   lastMenu = '',
   quickList = false;
 import { matchingSubmission } from './case-priorities.mjs';
-import { unpack, startSync, healthPanel } from './sync-view.mjs';
+import { unpack, startSync, healthPanel, lowData } from './sync-view.mjs';
 import { directory, selectedRoute } from './submission-routes.mjs';
 import { handoffMarkup, bindHandoff, adminList, adminFields } from './submission-controls.mjs';
 import { approvalCurrent, assertSubmissionRelease } from './workflow-policy.mjs';
@@ -107,10 +107,10 @@ async function connectWorkspace() {
       if (note && message.startsWith('Reconnecting')) note.textContent = message;
     };
     update('Loading your staff profile…');
-    // No previous block hashes on startup. Let the first background sync compute them.
+    // Get the authorised view and its block hashes together, so the next update can use a patch.
     let first = window.grynFirstRequest;
     delete window.grynFirstRequest;
-    const data = await requestJSON('/api/gryn/state', undefined, {
+    const data = await requestJSON('/api/gryn/state?sync=1', undefined, {
       send: async (url, options) => {
         const pending = first;
         first = null;
@@ -120,7 +120,7 @@ async function connectWorkspace() {
         return response;
       },
       attempts: 3,
-      timeoutMs: 30000,
+      timeoutMs: lowData() ? 120000 : 45000,
       onRetry: attempt => update('Reconnecting to the CRM… Attempt ' + (attempt + 1) + ' of 3'),
     });
     if (!data.state?.staff?.some((u) => u.id === data.actor) || !Array.isArray(data.actors))
@@ -427,7 +427,7 @@ async function pullState(force) {
   if (!force && Date.now() - verified < 120000) query.set('since', String(version));
   const headers = base === fingerprintBase && fingerprints ? { 'X-Gryn-Blocks': fingerprints } : {};
   const controller = new AbortController(),
-    timer = setTimeout(() => controller.abort(), 15000);
+    timer = setTimeout(() => controller.abort(), lowData() ? 90000 : 30000);
   try {
     const r = await fetch('/api/gryn/state?' + query, { headers, cache: 'no-store', signal: controller.signal });
     if (signingOut || leaving) return;
@@ -859,7 +859,7 @@ async function refreshActivity() {
   readingWork = true;
   try {
     const [from,to] = periodRange(date,period);
-    const res = await fetch('/api/gryn/modules/activity?from='+from+'&to='+to,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    const res = await fetch('/api/gryn/modules/activity?from='+from+'&to='+to,{cache:'no-store',signal:AbortSignal.timeout(lowData() ? 60000 : 18000)});
     if (!res.ok) throw Error();
     const result = await res.json();
     if (signingOut || route !== 'monitor') return;
@@ -1224,6 +1224,10 @@ async function act(action, id, operation) {
   }
   if (action === 'quarterlyCommission') return (await feature('quarterly')).openQuarterlyCommission();
   if (action === 'socialSetup') return (await feature('socialSetup')).openSocialSetup();
+  if (action === 'manageStaffMail') {
+    if (!['Owner','Operations'].includes(me().accessRole) || !pages(state,actor).includes('admin')) throw Error('Admin Management access required.');
+    return (await feature('email')).openStaffMailSetup(id || '');
+  }
   if (action === 'emailSetup') return (await feature('emailSetup')).openEmailSetup();
   if (action === 'smtpStatus') {
     const r = await fetch('/api/gryn/smtp-status'),
@@ -2845,6 +2849,7 @@ function financeRows(...args) {
 
 function peopleScreen() {
   return peopleViews({
+    canManageMail: ['Owner','Operations'].includes(me().accessRole) && pages(state, actor).includes('admin'),
     state,
     actor,
     isLeadership,
