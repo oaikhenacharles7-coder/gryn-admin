@@ -1189,7 +1189,7 @@ async function act(action, id, operation) {
           ? ['Marketing Team', 'Admission Team']
               .map((role, i) =>
                 choose(
-                  i ? 'Admission officer' : 'Application manager',
+                  i ? 'Admission officer' : 'Relationship Manager (Marketing)',
                   ['marketingId', 'admissionId'][i],
                   '<option value="">Assign later</option>' +
                     staffOptions(
@@ -1199,7 +1199,7 @@ async function act(action, id, operation) {
                 ),
               )
               .join('')
-          : ''
+          : me().accessRole==='Marketing Team' ? `<div data-agent-team><p>Relationship Manager · ${esc(me().name)} (you)</p><label>Admission officer<select name="admissionId"><option value="">Assign later</option>${staffOptions('',state.staff.filter(u=>u.accessRole==='Admission Team'&&!u.frozen&&!u.loggedOut))}</select></label></div>` : ''
       }<p>The account stays pending until Operations or the Owner approves portal access.</p><button class="primary">Create account</button></form>`,
     );
   if (action === 'taskManage') {
@@ -1826,6 +1826,7 @@ async function submit(form, submitter) {
     const data = Object.fromEntries(new FormData(form));
     const bytes = crypto.getRandomValues(new Uint8Array(32));
     const password = 'Gii#' + Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('');
+    if(data.accountType==='student'&&me().accessRole==='Marketing Team')delete data.admissionId;
     const saved = await requestJSON('/api/gryn/register', { ...data, password });
     $('#dialog').close();
     // The submit listener clears the dirty form before the forced refresh runs.
@@ -2983,3 +2984,5 @@ function reportsScreen() {
 function reportsView(...args) {
   return reportsScreen().reportsView(...args);
 }
+
+document.addEventListener('change',event=>{if(event.target.matches('form[data-form="createExternalAccount"] [name="accountType"]')){const panel=event.target.form.querySelector('[data-agent-team]');if(panel)panel.hidden=event.target.value==='student';}});
