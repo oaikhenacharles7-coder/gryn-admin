@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 import path from 'node:path';
 import { build, transform } from 'esbuild';
 
@@ -111,6 +112,12 @@ export async function packageDashboards(output) {
     throw Error('Unexpected dashboard startup import or export');
   const code = bundle.outputFiles[0].text;
   if (/<\/script/i.test(code)) throw Error('Unsafe inline dashboard script');
+  const asset=(kind,source,ext)=>{
+    const name=kind+'-'+createHash('sha256').update(source).digest('hex').slice(0,20)+'.'+ext;
+    fs.writeFileSync(path.join(output,'features',name),source);
+    return '/features/'+name;
+  };
+  const core=asset('core',code,'mjs');
   const styles = new Map();
   for (const name of ['dashboard.html', 'staff.html']) {
     const out = path.join(output, name);
@@ -129,15 +136,17 @@ export async function packageDashboards(output) {
     html = html.replace(links, (_, file) => {
       if (file === 'mailbox.css' || seen.has(file)) return '';
       seen.add(file);
-      return '<style data-source="' + file + '">' + styles.get(file) + '</style>';
+      return '';
     });
+    const css=asset('base',[...seen].map(file=>styles.get(file)).join('\n'),'css');
+    html=html.replace('</head>','<link rel="stylesheet" href="'+css+'"><link rel="modulepreload" href="'+core+'"></head>');
     const entry = /import\('\.\/portal\.mjs[^']*'\)\.catch/;
     if (!entry.test(html)) throw Error('Missing dashboard entry point in ' + name);
     html = html
-      .replace(/<link rel="modulepreload"[^>]*>/g, '')
+      .replace(/<link rel="modulepreload" href="\/portal\.mjs[^"]*">/g, '')
       .replace('<script type="module" src="/document-sharing.mjs"></script>', '')
-      .replace(entry, () => '(async()=>{\n' + code + '\n})().catch');
-    if (!html.includes('data-source="workspace.css"') || !html.includes('data-source="portal.css"'))
+      .replace(entry, () => "import('"+core+"').catch");
+    if (!seen.has('workspace.css') || !seen.has('portal.css') || !html.includes(core))
       throw Error('Missing core styles');
     fs.writeFileSync(out, html);
     console.log(
