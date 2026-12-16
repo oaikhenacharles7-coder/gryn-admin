@@ -32,10 +32,11 @@ for (const file of ['staff.html','dashboard.html']) {
    await page.setViewportSize({width,height:800});
    await expect(timer).toBeVisible();
    await expect(timer).toBeInViewport({ratio:1});
-   expect(await timer.evaluate(el=>{
+   await expect.poll(()=>timer.evaluate(el=>{
     const b=el.getBoundingClientRect();
-    return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===el;
-   }), 'uncovered at '+width).toBe(true);
+    const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+    return hit===el?'clock':(hit?.tagName+'#'+hit?.id+'.'+hit?.className);
+   }), {message:'uncovered at '+width,timeout:2500}).toBe('clock');
    await expect(page.locator('header .workspace-menu summary')).toBeInViewport({ratio:1});
   }
  });
