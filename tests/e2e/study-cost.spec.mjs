@@ -33,3 +33,31 @@ for(const width of [390,1280])test('dashboard calculator closes, clears and reje
  }
  expect(calls).toBe(3);
 });
+
+import {migrate} from '../../public/enterprise.mjs';
+import {existsSync} from 'node:fs';
+for(const width of [390,1280])test('real dashboard renders a visible study calculator '+width,async({page})=>{
+ await page.setViewportSize({width,height:850});
+ const actor=width===390?'demo-ops':'demo-owner',state=migrate();
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path==='/api/gryn/state')return route.fulfill({json:{state,actor,actors:[actor],version:1}});
+  if(path==='/api/gryn/study-fx')return route.fulfill({json:{source:'ExchangeRate-API daily',rates:{GBP:.8,NGN:1600},asOf:Date.now()-36000000,expires:Date.now()+3600000}});
+  if(path.startsWith('/api/'))return route.fulfill({json:{ok:true}});
+  if(/^\/[\w./-]+$/.test(path)&&!path.includes('..')&&existsSync('public'+path))return route.fulfill({path:'public'+path,...(path.endsWith('.mjs')?{contentType:'text/javascript'}:{})});
+  return route.fulfill({status:404,body:''});
+ });
+ await page.goto('https://calculator.invalid/'+(width===390?'staff.html?tool=study-cost':'dashboard.html'));
+ const launcher=page.locator('#study-cost-launch');
+ try{
+  await expect(launcher).toBeVisible({timeout:6500});
+  if(width===1280)await launcher.click({timeout:3500});
+  await expect(page.locator('[data-rate-credit]')).toBeVisible({timeout:4000});
+  await expect(page.locator('[data-quick-result]')).toContainText('NGN');
+  await page.locator('[data-cost-close]').click({timeout:3000});
+  await expect(launcher).toBeVisible();
+  await expect(page.locator('#nav [data-act=openStudyCosts]')).toHaveCount(0);
+ }catch(e){console.log(errors,await page.locator('#content').innerText().then(x=>x.slice(0,200)));throw e}
+});
