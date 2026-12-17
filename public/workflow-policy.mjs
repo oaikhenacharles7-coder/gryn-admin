@@ -107,7 +107,14 @@ export function canAssignAdmissions(s,actor,l,target){
  const t=(s.staff||[]).find(x=>x.id===target);
  return !!t&&t.accessRole==='Admission Team'&&!t.frozen&&!t.loggedOut&&!t.disabledMenus?.includes('applications')&&(u.accessRole!=='Relationship Management'||t.managerId===actor);
 }
-export function admissionLabel(s,l){return admissionOfficer(s,l)?.name||'Awaiting Admissions allocation';}
+export function hasOpenAdmissionsCase(s,l){
+ const cases=(s.applications||[]).filter(a=>a.leadId===l?.id);
+ return !cases.length||cases.some(a=>!a.historical&&!a.archived&&!a.testRecord&&!a.visaId&&!String(a.id).startsWith('hist26-')&&!['Rejected','Cancelled','Enrolled','Defer'].includes(a.status));
+}
+export function admissionLabel(s,l){
+ const officer=admissionOfficer(s,l);
+ return officer?.name||(hasOpenAdmissionsCase(s,l)?'Awaiting Admissions allocation':'No Admissions officer recorded');
+}
 export function assignAdmissionOwner(s,l,target,actor,at){
  const t=(s.staff||[]).find(x=>x.id===target);
  if(!canAssignAdmissions(s,actor,l,target))throw Error('Choose an active Admission Officer within your assignment authority.');
