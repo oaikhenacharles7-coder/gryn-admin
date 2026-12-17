@@ -86,8 +86,9 @@ export function studyCostPage(){
  ${select('Cost currency','base',currencies,'GBP')}
  ${select('Convert budget to','home',currencies,'NGN')}
  ${field('Amount for quick currency conversion','quickAmount',{value:100})}
- </div><p data-rate-feedback role="status">Checking the shared hourly rate…</p>
-  <div class="cost-row"><span>Quick conversion</span><strong data-quick-result>Conversion unavailable</strong></div>
+ </div><p data-rate-feedback role="status">Checking the shared exchange rate…</p>
+  <p class="cost-meta" data-rate-credit hidden>Daily planning reference · checked hourly · <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a></p>
+ <div class="cost-row"><span>Quick conversion</span><strong data-quick-result>Conversion unavailable</strong></div>
  <div class="cost-grid" style="margin-top:18px">
  <div><div class="cost-block"><h3>Tuition</h3><div class="cost-fields">
  ${field('Total tuition for entire programme','tuition',{required:true,placeholder:'Enter from offer / school'})}
@@ -144,15 +145,16 @@ export function mountStudyCost(root,{apiRoot='/api/gryn',preview=false}={}){
  }
  function current(){
   const x={...Object.fromEntries(new FormData(form)),base:el('base').value};
+  get('[data-rate-credit]').hidden=snapshot?.source!=='ExchangeRate-API daily';
   if(x.base===x.home){rateFeedback.textContent='Same currency · no exchange applied';return x}
   const now=Date.now(),a=snapshot?.rates?.[x.base],b=snapshot?.rates?.[x.home];
   if(!snapshot||now>=snapshot.expires||!Number.isFinite(a)||!Number.isFinite(b)||a<=0||b<=0){
-   rateFeedback.textContent=busy?'Checking hourly rates…':'Current rate unavailable. Budget shown in '+x.base+' only.';
+   rateFeedback.textContent=busy?'Checking exchange rates…':'Current rate unavailable. Budget shown in '+x.base+' only.';
    return x;
   }
   x.rate=b/a;x.rateDate=new Date(snapshot.asOf).toISOString();
   x.source=snapshot.source+' · '+x.rateDate+' · 1 '+x.base+' = '+Number(x.rate.toPrecision(8))+' '+x.home;
-  x.stale=failed||snapshot.stale||now-snapshot.asOf>=3600000;
+  x.stale=failed||snapshot.stale||now-snapshot.asOf>=(snapshot.source==='ExchangeRate-API daily'?26:1)*3600000;
   rateFeedback.textContent=(x.stale?'Delayed rate · conversion paused. ':'')+x.source;
   if(x.stale)delete x.rate;
   return x;
@@ -183,7 +185,7 @@ export function mountStudyCost(root,{apiRoot='/api/gryn',preview=false}={}){
     const response=await fetch(apiRoot+'/study-fx',{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
     if(!response.ok)throw Error();
     const d=await response.json();
-    if(!['OANDA spot midpoint (USD cross)','Open Exchange Rates'].includes(d.source)||!Number.isFinite(d.asOf)||d.asOf>Date.now()+300000||!Number.isFinite(d.expires)||!d.rates)throw Error();
+    if(!['OANDA spot midpoint (USD cross)','Open Exchange Rates','ExchangeRate-API daily'].includes(d.source)||!Number.isFinite(d.asOf)||d.asOf>Date.now()+300000||!Number.isFinite(d.expires)||!d.rates)throw Error();
     snapshot=d;
    }
    failed=false;
@@ -193,7 +195,7 @@ export function mountStudyCost(root,{apiRoot='/api/gryn',preview=false}={}){
  function schedule(){
   clearTimeout(timer);
   const now=Date.now(),boundary=3600000-now%3600000+15000;
-  const freshFor=snapshot?snapshot.asOf+3600000-now:0;
+  const freshFor=snapshot?Math.min(snapshot.expires,snapshot.asOf+(snapshot.source==='ExchangeRate-API daily'?26:1)*3600000)-now:0;
   const delay=failed||snapshot?.stale||freshFor<=0?Math.min(300000,boundary):Math.min(boundary,freshFor);
   timer=setTimeout(()=>{if(!root.isConnected)return dispose();if(document.hidden)return schedule();refresh()},Math.max(1000,delay));
  }
