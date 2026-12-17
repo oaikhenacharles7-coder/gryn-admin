@@ -5,6 +5,7 @@ const loaders = {
   email: () => import('./staff-email.mjs'),
   social: () => import('./social-workspace.mjs'),
   enquiries: () => import('./school-enquiries.mjs'),
+  'study-cost': () => import('./study-cost.mjs'),
   security: () => import('./security-panel.mjs'),
   summaries: () => import('./module-lists.mjs'),
   emailSetup: () => import('./email-setup.mjs'),
@@ -19,7 +20,7 @@ const assets = typeof __GRYN_CHUNKS__ === 'undefined' ? {} : __GRYN_CHUNKS__;
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('pointerdown', event => {
     const key=event.target.closest?.('#nav [data-route]')?.dataset.route;
-    if(event.button===0 && ['email','social','enquiries'].includes(key) && assets[key])
+    if(event.button===0 && ['email','social','enquiries','study-cost'].includes(key) && assets[key])
       feature(key).catch(()=>{});
   }, {passive:true});
 }
@@ -36,7 +37,7 @@ export function feature(key) {
   }
   return loaded.get(key);
 }
-const titles = { email: 'Mail', social: 'Social accounts', enquiries: 'School search' };
+const titles = { email: 'Mail', social: 'Social accounts', enquiries: 'School search', 'study-cost': 'Study Cost Estimator' };
 export function placeholder(key) {
   return (
     '<section class="panel" data-feature="' + key + '"><p role="status">Loading ' + titles[key] + '…</p></section>'
@@ -53,7 +54,7 @@ export async function mountPage(slot, position, attach) {
       return feature(key);
     });
     if (!slot.isConnected) return;
-    const page = { email: mod.emailPage, enquiries: mod.enquiriesPage, social: mod.socialPage }[key];
+    const page = { email: mod.emailPage, enquiries: mod.enquiriesPage, social: mod.socialPage, 'study-cost': mod.studyCostPage }[key];
     const template = document.createElement('template');
     template.innerHTML = page();
     root = template.content.firstElementChild;
@@ -63,6 +64,8 @@ export async function mountPage(slot, position, attach) {
       await mod.mountEmail(root, attach);
     } else if (key === 'enquiries') {
       await mod.mountEnquiries(root, { apiRoot: '/api/gryn' });
+    } else if (key === 'study-cost') {
+      mod.mountStudyCost(root, { apiRoot: '/api/gryn' });
     } else await mod.mountSocial(root);
   } catch (error) {
     if (root?.isConnected) {
