@@ -1,7 +1,7 @@
 import { panel, table, esc, badge, button, field, choose, selectOptions, area, $ } from './view-controls.mjs';
 import { priorityPanel } from './case-priorities.mjs';
 import { approvalCurrent } from './workflow-policy.mjs';
-import { workflowActive, isMarketing, teamWorkflow, admissionLabel, admissionOfficer, canAssignAdmissions } from './workflow-policy.mjs';
+import { workflowActive, isMarketing, teamWorkflow, admissionLabel, admissionOfficer, canAssignAdmissions, hasOpenAdmissionsCase } from './workflow-policy.mjs';
 import { studentProfile } from './student-360.mjs';
 import { casePanel } from './case-workspace.mjs';
 import { entryDate } from './personal-workspace.mjs';
@@ -66,7 +66,7 @@ export function admissionsViews({
             '</small>',
           esc(staffName(l.staffId)),
           badge(leadStatus(state, l)),
-          `${button('Student 360°', 'student360', l.id, 'primary')}${teamWorkflow(state)&&a&&canAssignAdmissions(state,actor,l)&&!admissionOfficer(state,l)?`<button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">Allocate Admissions</button>`:''}`,
+          `${button('Student 360°', 'student360', l.id, 'primary')}${teamWorkflow(state)&&a&&hasOpenAdmissionsCase(state,l)&&canAssignAdmissions(state,actor,l)&&!admissionOfficer(state,l)?`<button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">Allocate Admissions</button>`:''}`,
         ];
       }),
     );
@@ -159,7 +159,7 @@ export function admissionsViews({
         }).join('');
         return [[student, applications,
           `<div class="register-assignment">${esc(staffName(lead.staffId))}<small>Admissions · ${esc(admissionLabel(state,lead))}</small></div>`,
-          button('Student 360° <span aria-hidden="true">↗</span>', 'studentApplications', id, 'secondary register-profile-button')+(teamWorkflow(state)&&canAssignAdmissions(state,actor,lead)?`<button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(matches[0].id)}">${admissionOfficer(state,lead)?'Transfer Admissions':'Allocate Admissions'}</button>`:''),
+          button('Student 360° <span aria-hidden="true">↗</span>', 'studentApplications', id, 'secondary register-profile-button')+(teamWorkflow(state)&&hasOpenAdmissionsCase(state,lead)&&canAssignAdmissions(state,actor,lead)?`<button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(matches[0].id)}">${admissionOfficer(state,lead)?'Transfer Admissions':'Allocate Admissions'}</button>`:''),
         ]];
       }),
     );
@@ -211,7 +211,7 @@ export function admissionsViews({
     const apps = state.applications.filter((a) => a.leadId === id);
     dialog(
       'Applications · ' + l.name,
-      `<p>${esc(referralLabel(l))}</p><p>One student record · ${apps.length} of 5 application slots used. Extra applications start with the first application’s documents. Document categories, status, visa and payments remain independent. Assignment changes apply to the student’s team.</p>${apps.map((a, i) => `<section class="application-choice"><h3>Application ${i + 1} · ${esc(a.school || l.school || 'School to confirm')}</h3><p>${esc(a.course || l.course)} · ${esc(a.country || l.country)} · ${esc(a.intake || l.intake)} ${esc(a.intakeYear || l.intakeYear)}</p><p>Created ${entryDate(a.proceededAt || a.createdAt)} · ${badge(a.status === 'In review' && approvalCurrent(state, a) ? 'Ready for submission' : a.status)}</p>${button('Open application', 'app', a.id, 'primary')}${(teamWorkflow(state)?canAssignAdmissions(state,actor,l):workflowActive(state) ? isMarketing(state, actor) : isLeadership() || me().accessRole === 'Relationship Management') ? ` <button class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">${teamWorkflow(state)?"Allocate / transfer Admissions":"Assign student team"}</button>` : ''}</section>`).join('')}${apps.length < 5 && canEdit(state, actor, 'applications', l) ? button('＋ Add another application', 'addStudentApplication', id, 'primary') : ''}` +
+      `<p>${esc(referralLabel(l))}</p><p>One student record · ${apps.length} of 5 application slots used. Extra applications start with the first application’s documents. Document categories, status, visa and payments remain independent. Assignment changes apply to the student’s team.</p>${apps.map((a, i) => `<section class="application-choice"><h3>Application ${i + 1} · ${esc(a.school || l.school || 'School to confirm')}</h3><p>${esc(a.course || l.course)} · ${esc(a.country || l.country)} · ${esc(a.intake || l.intake)} ${esc(a.intakeYear || l.intakeYear)}</p><p>Created ${entryDate(a.proceededAt || a.createdAt)} · ${badge(a.status === 'In review' && approvalCurrent(state, a) ? 'Ready for submission' : a.status)}</p>${button('Open application', 'app', a.id, 'primary')}${(teamWorkflow(state)?hasOpenAdmissionsCase(state,l)&&canAssignAdmissions(state,actor,l):workflowActive(state) ? isMarketing(state, actor) : isLeadership() || me().accessRole === 'Relationship Management') ? ` <button class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">${teamWorkflow(state)?"Allocate / transfer Admissions":"Assign student team"}</button>` : ''}</section>`).join('')}${apps.length < 5 && canEdit(state, actor, 'applications', l) ? button('＋ Add another application', 'addStudentApplication', id, 'primary') : ''}` +
         casePanel(l.id),
     );
   }
