@@ -8,20 +8,22 @@ import {resolve} from 'node:path';
 import {performance} from 'node:perf_hooks';
 
 test('health: compiled CRM cold sign in and menus on constrained networks',async({browser})=>{
- test.setTimeout(240000);
+ test.setTimeout(300000);
  execFileSync(process.execPath,['scripts/build.mjs'],{env:{...process.env,VERCEL_ENV:'production',GRYN_STAFF_MODULES:'true',GRYN_FOCUS_DASHBOARD:'true',GRYN_WORKFLOW_AUTOMATION:'true',GRYN_SECURITY_V2:'true',GRYN_COMPACT_SAVES:'true'},stdio:'pipe'});
  const root=resolve('.vercel/output/static'),state=migrate();
  state.workflowPolicy='team-compliance-v2';
  // Two distinct synthetic accounts; no production records, credentials or network requests.
- for(const {actor,kbps,latency} of [{actor:'demo-owner',kbps:1500,latency:150},{actor:'demo-ops',kbps:400,latency:400}]){
- let bytes=0,stateCalls=0,loginCalls=0,errors=[],speed={kbps,latency,actor};
+ for(const {actor,kbps,latency,width} of [{actor:'demo-owner',kbps:1500,latency:150,width:1280},{actor:'demo-owner',kbps:400,latency:400,width:1280},{actor:'demo-ops',kbps:400,latency:400,width:390}]){
+ let bytes=0,stateCalls=0,loginCalls=0,errors=[],speed={kbps,latency,actor,width};
  const server=createServer((req,res)=>{
   const path=new URL(req.url,'http://local.test').pathname;
   let body,type='application/json',status=200;
   if(path==='/api/gryn/login'){loginCalls++;body=JSON.stringify({actor,role:state.staff.find(s=>s.id===actor).accessRole});}
   else if(path==='/api/gryn/state'){stateCalls++;body=JSON.stringify({state,actor,actors:[actor],version:1});}
+  else if(path==='/api/gryn/staff-mail/status')body=JSON.stringify({email:'synthetic@example.test',connected:true,networkEnabled:true,configured:true});
+  else if(path==='/api/gryn/staff-mail/inbox')body=JSON.stringify({folder:new URL(req.url,'http://local.test').searchParams.get('folder')||'inbox',messages:[]});
   else if(path==='/api/gryn/notifications')body=JSON.stringify({notifications:[]});
-  else if(path==='/api/gryn/school-enquiries')body=JSON.stringify({schools:[],regions:[],history:[],results:[]});
+  else if(path==='/api/gryn/school-enquiries')body=JSON.stringify({schools:[],regions:[],history:[],shortlists:[],results:[]});
   else if(path.startsWith('/api/'))body=JSON.stringify({ok:true,messages:[],notifications:[],tasks:[]});
   else{
    let f=resolve(root,'.'+(path==='/'?'/index.html':path));if(!f.startsWith(root+'/')||!existsSync(f)||!statSync(f).isFile()){res.writeHead(404);return res.end()}
@@ -30,7 +32,7 @@ test('health: compiled CRM cold sign in and menus on constrained networks',async
   const data=gzipSync(body);bytes+=data.length;res.writeHead(status,{'Content-Type':type,'Content-Encoding':'gzip','Cache-Control':path.startsWith('/features/')?'public,max-age=31536000,immutable':'no-store'});res.end(data);
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r)); const origin='http://127.0.0.1:'+server.address().port;
- const context=await browser.newContext({viewport:{width:1280,height:800}});
+ const context=await browser.newContext({viewport:{width,height:800}});
  try{
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message.slice(0,130)));
  // Hard block cross-origin traffic without Playwright routing, preserving HTTP browser caching.
@@ -44,16 +46,17 @@ test('health: compiled CRM cold sign in and menus on constrained networks',async
  await page.locator('#study-cost-launch').waitFor({state:'visible',timeout:90000});
  await page.locator('#grynBoot').waitFor({state:'detached',timeout:90000});
  speed.signInToDashboardMs=Math.round(performance.now()-start);speed.coldGzipBytes=bytes;
- speed.menus={};for(const route of ['leads','applications','tasks','notifications','enquiries']){
+ speed.menus={};for(const route of ['leads','applications','tasks','notifications','compliance','visa','referrals','enquiries','email','monitor']){
   const item=page.locator('#nav [data-route="'+route+'"]').first();
   if(await item.count()===0){speed.menus[route]='unavailable';continue;}
   start=performance.now();await item.evaluate(e=>{const details=e.closest('details');if(details)details.open=true;e.click()});
   await page.waitForFunction(route=>document.body.dataset.page===route,route,{timeout:25000});
-  await page.waitForFunction(()=>{const c=document.getElementById('content');return c&&c.innerText.trim().length>0&&!/^Loading/i.test(c.innerText.trim())&&!c.querySelector('[data-feature-slot]')},null,{timeout:25000});
-  if(route==='enquiries')await page.locator('#content [data-school-enquiries],#content form,#content [role=alert]').first().waitFor({timeout:25000}).catch(()=>{});
+  await page.waitForFunction(()=>{const c=document.getElementById('content');return c&&c.innerText.trim().length>0&&!/^Loading/i.test(c.innerText.trim())&&!c.querySelector('[data-feature]')},null,{timeout:25000});
+  if(route==='enquiries')await expect(page.locator('#schoolEnquiriesWorkspace [data-open-enquiry]')).toBeVisible({timeout:25000});
+  if(route==='email')await expect(page.locator('#staffEmailWorkspace .mail-split')).toBeVisible({timeout:25000});
   speed.menus[route]=Math.round(performance.now()-start);
  }
- speed.loginCalls=loginCalls;speed.stateCalls=stateCalls;speed.errors=errors.slice(0,4);console.log('HEALTH_BENCH '+JSON.stringify(speed));expect(loginCalls).toBe(1);
+ speed.loginCalls=loginCalls;speed.stateCalls=stateCalls;speed.errors=errors.slice(0,4);console.log('HEALTH_BENCH '+JSON.stringify(speed));expect(loginCalls).toBe(1);expect(errors).toEqual([]);
  }finally{await context.close();server.closeAllConnections();await new Promise(r=>server.close(r))}
  }
 });
