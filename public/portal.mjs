@@ -162,6 +162,7 @@ let route = location.hash.slice(1) || 'dashboard',
 const NAV = [
   ['dashboard', 'Dashboard', '▦'],
   ['enquiries', 'Smart School Search', '⌕'],
+  ['study-cost', 'Study Cost Estimator', '₦'],
   ['leads', 'Leads Generation', '♙'],
   ['applications', 'Application', '▤'],
   ['compliance', 'Compliance', '✓'],
@@ -689,6 +690,11 @@ function render() {
     ops.update();
     return;
   }
+  if (route === 'study-cost' && $('[data-study-cost]')) {
+    recordPresence();
+    alerts();
+    return;
+  }
   if (route === 'enquiries' && $('#schoolEnquiriesWorkspace')) {
     recordPresence();
     alerts();
@@ -702,6 +708,7 @@ function render() {
   }
   const view = {
     enquiries: () => placeholder('enquiries'),
+    'study-cost': () => placeholder('study-cost'),
     email: () => placeholder('email'),
     social: () => placeholder('social'),
     dashboard: dashboard,
