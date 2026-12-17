@@ -61,3 +61,5 @@ test('CAS routes to the responsible manager, or Operations if no eligible manage
  const {s,l}=setup();l.staffId='marketing';const a=s.applications[0];l.admissionId='ad';assert.equal(handover(s,a).assigneeId,'rm');
  s.visas=[];delete a.visaId;delete l.admissionId;s.staff.find(u=>u.id==='marketing').managerId='';assert.equal(handover(s,a).assigneeId,'ops');
 });
+
+test('closed and historical records do not appear to await allocation',()=>{const {s,l}=setup();l.staffId='marketing';s.applications[0].status='Rejected';assert.equal(admissionLabel(s,l),'No Admissions officer recorded');s.applications[0].status='In review';s.applications[0].historical=true;assert.equal(admissionLabel(s,l),'No Admissions officer recorded');s.applications[0].historical=false;assert.equal(admissionLabel(s,l),'Awaiting Admissions allocation');});
