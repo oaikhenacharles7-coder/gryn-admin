@@ -148,7 +148,8 @@ let state = boot.state,
   retryAttempt = 0,
   pendingConflict = null;
 let fromStorage = false;
-let route = location.hash.slice(1) || 'dashboard',
+let launchEstimator = new URLSearchParams(location.search).get('tool')==='study-cost';
+let route = launchEstimator?'dashboard':location.hash.slice(1) || 'dashboard',
   sub = route === 'payments' ? 'overview' : 'register',
   q = '',
   statusFilter = '',
@@ -643,7 +644,6 @@ function render() {
   $('#description').hidden = true;
   if (!canEstimate()) document.querySelector('dialog[data-cost-dialog]')?.close();
   $('#pageactions').innerHTML =
-    canEstimate() ? button('Currency & study costs', 'openStudyCosts') :
     route === 'leads' && canEdit(state, actor, 'leads')
       ? button('Marketing form link', 'marketingLink') + button('＋ New lead', 'newLead', '', 'primary')
       : ['Owner', 'Operations', 'Relationship Management', 'Admission Team'].includes(me().accessRole) &&
@@ -842,6 +842,20 @@ function render() {
   addon.update();
   ops.update();
   design?.update();
+  if(canEstimate()){
+    const launch=document.createElement('button');
+    launch.type='button';
+    launch.dataset.act='openStudyCosts';
+    launch.id='study-cost-launch';
+    launch.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;max-width:100%;box-sizing:border-box;padding:15px 18px;margin:0 0 16px;background:#512453;color:white;border:0;border-radius:12px;cursor:pointer;font:600 16px/1.4 system-ui;text-align:left;white-space:normal';
+    launch.innerHTML='<span>Currency converter &amp; study costs</span><span aria-hidden="true">Open ↗</span>';
+    $('#content').prepend(launch);
+    if(launchEstimator){
+      launchEstimator=false;
+      const url=new URL(location.href);url.searchParams.delete('tool');url.hash='dashboard';
+      history.replaceState(null,'',url);queueMicrotask(()=>{if(launch.isConnected)launch.click()});
+    }
+  }
   syncController?.show();
 }
 let monitorData = {}, monitorKey = '', readingWork = false, away = false;
