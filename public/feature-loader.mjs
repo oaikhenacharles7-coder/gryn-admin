@@ -5,6 +5,7 @@ const loaders = {
   email: () => import('./staff-email.mjs'),
   social: () => import('./social-workspace.mjs'),
   enquiries: () => import('./school-enquiries.mjs'),
+  'study-cost': () => import('./study-cost.mjs'),
   security: () => import('./security-panel.mjs'),
   summaries: () => import('./module-lists.mjs'),
   emailSetup: () => import('./email-setup.mjs'),

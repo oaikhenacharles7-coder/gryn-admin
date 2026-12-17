@@ -7,6 +7,7 @@ const screens = {
   workflow: 'workflow-desk',
   email: 'staff-email',
   enquiries: 'school-enquiries',
+  'study-cost': 'study-cost',
   social: 'social-workspace',
   security: 'security-panel',
   summaries: 'module-lists',

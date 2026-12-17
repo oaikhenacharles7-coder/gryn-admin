@@ -641,7 +641,9 @@ function render() {
   $('#title').textContent = route === 'dashboard' ? 'Welcome, ' + me().name + '.' : pageLabel || 'Dashboard';
   $('#description').textContent = '';
   $('#description').hidden = true;
+  if (!canEstimate()) document.querySelector('dialog[data-cost-dialog]')?.close();
   $('#pageactions').innerHTML =
+    canEstimate() ? button('Currency & study costs', 'openStudyCosts') :
     route === 'leads' && canEdit(state, actor, 'leads')
       ? button('Marketing form link', 'marketingLink') + button('＋ New lead', 'newLead', '', 'primary')
       : ['Owner', 'Operations', 'Relationship Management', 'Admission Team'].includes(me().accessRole) &&
@@ -1124,7 +1126,18 @@ function mustFinance() {
   if (!['Owner', 'Operations', 'Management'].includes(me().accessRole))
     throw Error('Organisation accounting access is restricted to finance roles.');
 }
+function canEstimate(){
+ return route==='dashboard' && !blocked() && !myNotices().length &&
+  state.staff.some(person=>person.id===actor) && !me().disabledMenus?.includes('study-cost') &&
+  ['Owner','Operations','Management','Relationship Management','Admission Team','Marketing Team'].includes(me().accessRole);
+}
 async function act(action, id, operation) {
+  if(action==='openStudyCosts'){
+    if(!canEstimate())return;
+    const owner=actor,mod=await feature('study-cost');
+    if(owner===actor && canEstimate())mod.openStudyCosts();
+    return;
+  }
   if (action === 'printReport') {
     window.print();
     return;
