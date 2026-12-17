@@ -1,3 +1,4 @@
+import { caseStatus, verifyCaseStatus } from './case-status-save.mjs';
 import {mountDeviceAlerts} from './device-alerts.mjs';
 import {serviceDesk} from './client-replies.mjs';
 import { watchInbox } from './inbox-alerts.mjs';
@@ -292,7 +293,12 @@ function conflictWarning(data) {
   };
   syncLabel('● Review conflicting field values');
 }
+let preparingCase = false;
 async function flush(activityRetry = false) {
+  if (preparingCase) {
+    await new Promise(resolve=>setTimeout(resolve,100));
+    return flush(activityRetry);
+  }
   if (leaving) return;
   if (syncing) {
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -1012,7 +1018,7 @@ function appDialog(id) {
     button('Coridr document review', 'coridrReview', a.id, 'secondary') +
     `<section class="info"><strong>GII Bot · statement & interview preparation</strong><a href="/charlin.html?app=${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Open GII Bot for this application ↗</a></section>` +
     (a.documentsInheritedFrom
-      ? '<p class="info">Documents were reused from the first application. Review them for this course and use Supporting documents below to add more. Your rating is specific to this application.</p>'
+      ? '<p class="info">Unchanged approved documents retain their approval for up to five applications for this student. Add a separate personal statement for this course. New or changed documents require review.</p>'
       : '') +
     leadDetails(l) +
     `<div class="detailtop"><span>${badge(a.status === 'In review' && approvalCurrent(state, a) ? 'Ready for submission' : a.status)}</span><small>${esc(id.slice(0, 10))}</small></div>`;
@@ -1849,6 +1855,11 @@ async function submit(form, submitter) {
       action: form.dataset.form,
       id: form.dataset.id,
     });
+  const savingCase = ['app','visa'].includes(form.dataset.form);
+  if (savingCase) {
+    await flush();
+    if (syncFailed) throw Error('Resolve pending changes before changing this status.');
+  }
   uploadFailures = [];
   uploadSaved = 0;
   const d = Object.fromEntries(new FormData(form)),
@@ -1858,10 +1869,11 @@ async function submit(form, submitter) {
   if (kind === 'visa' && route !== 'visa') throw Error('Submit visas from the Visa menu only.');
   if (submitter?.hasAttribute('data-submit-case')) {
     if (kind === 'app' && appBy(id)?.visaId) throw Error('Use the linked Visa form to update this case.');
-    d.status = kind === 'visa' ? 'Visa Submitted' : 'Application submitted';
+    d.status = caseStatus(kind,kind==='visa'?state.visas.find(v=>v.id===id)?.status:appBy(id)?.status,d.status,true);
   }
   if (blocked()) throw Error('Work access is restricted.');
   let keepDialog = false;
+  if(savingCase) preparingCase = true;
   try {
     if (kind === 'chooseStudent') {
       extraApplicationDialog(d.leadId);
@@ -2016,6 +2028,11 @@ async function submit(form, submitter) {
         'applicationNotes',
       ])
         a[key] = d[key] || '';
+      const original=before.applications.find(row=>row.id===id);
+      for(const key of ['refusalDetails','incompleteDocumentsNote','topUpQualification','program','refusalHistory','school','course','country']){
+        if(a[key]==='' && original[key]===undefined)delete a[key];
+      }
+      if (!a.visaId && d.status === 'Application submitted' && original.status!==d.status) assertSubmissionRelease(state,a);
       a.lastWorkedAt = new Date().toISOString();
       l.attendedAt = a.lastWorkedAt;
       audit(state, actor, 'Saved Application details', id);
@@ -2218,10 +2235,15 @@ async function submit(form, submitter) {
       state.issues.push({ id: makeId(), staffId: actor, ...d, createdAt: new Date().toISOString() });
       audit(state, actor, 'Logged unresolved issue');
     }
+    if (savingCase) preparingCase = false;
     persist();
     stagedFiles = [];
     await flush();
     if (syncFailed) return toast('Changes are not saved yet. Resolve the sync error shown above.');
+    if (savingCase) {
+      try { verifyCaseStatus(baseline,kind,id,d.status); }
+      catch (error) { formError(error); return; }
+    }
     $('#dialog').close();
     render();
     toast('Changes saved.');
@@ -2234,6 +2256,8 @@ async function submit(form, submitter) {
     stagedFiles = [];
     state = before;
     throw err;
+  } finally {
+    if(savingCase) preparingCase = false;
   }
 }
 // Delegation keeps every interaction attached after rendering.
@@ -2274,7 +2298,7 @@ document.addEventListener('submit', async (e) => {
   submitButtons.forEach((b) => (b.disabled = true));
   try {
     await submit(form, e.submitter);
-    if (!syncFailed) formNav.saved(form);
+    if (!syncFailed && !(form.closest('dialog')?.open && ['app','visa'].includes(form.dataset.form))) formNav.saved(form);
   } catch (err) {
     formError(err);
   } finally {
