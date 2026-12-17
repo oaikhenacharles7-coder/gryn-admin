@@ -1,8 +1,8 @@
 import {isApplication} from './application-rules.mjs';
 import {E} from './visual-charts.mjs';
-import {approvalCurrent,directApplication,complianceRequired} from './workflow-policy.mjs';
+import {approvalCurrent,directApplication,complianceRequired,teamWorkflow,admissionOfficer,canAssignAdmissions} from './workflow-policy.mjs';
 
-export function admissionsOverview(state,apps,submitted,leads,followups,allowed){
+export function admissionsOverview(state,apps,submitted,leads,followups,allowed,actor){
  if(!allowed.includes('applications'))return '';
  const student=a=>leads.get(a.leadId)?.name||'Student record';
  const row=a=>({id:a.id,name:student(a),detail:[a.school||leads.get(a.leadId)?.school,a.status].filter(Boolean).join(' · ')});
@@ -11,6 +11,7 @@ export function admissionsOverview(state,apps,submitted,leads,followups,allowed)
  const statuses=apps.filter(a=>!a.testRecord);
  const stages=[['Submitted',statuses.filter(a=>a.status==='Application submitted')],['Offers',statuses.filter(a=>/^Offer received/i.test(a.status))],['Enrolments',statuses.filter(a=>a.status==='Enrolled')]];
  const lists=[
+  ...(teamWorkflow(state)&&actor?[['Awaiting Admissions allocation',live.filter(a=>isApplication(a)&&!a.visaId&&!['Rejected','Cancelled','Enrolled','Defer'].includes(a.status)&&!admissionOfficer(state,leads.get(a.leadId))&&canAssignAdmissions(state,actor,leads.get(a.leadId))).map(row),'app']]:[]),
   ...(allowed.includes('leads')?[['Overdue follow-ups',followups,'lead']]:[]),
   ['Document corrections',pending.filter(a=>a.complianceApproval?.status==='Returned for correction').map(row),'app'],
   ['Ready to submit',pending.filter(a=>a.complianceApproval?.status!=='Returned for correction'&&(directApplication(state,a)||approvalCurrent(state,a)||!complianceRequired(state))).map(row),'app']

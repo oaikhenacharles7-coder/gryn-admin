@@ -1,7 +1,7 @@
 import { panel, table, esc, badge, button, field, choose, selectOptions, area, $ } from './view-controls.mjs';
 import { priorityPanel } from './case-priorities.mjs';
 import { approvalCurrent } from './workflow-policy.mjs';
-import { workflowActive, isMarketing } from './workflow-policy.mjs';
+import { workflowActive, isMarketing, teamWorkflow, admissionLabel, admissionOfficer, canAssignAdmissions } from './workflow-policy.mjs';
 import { studentProfile } from './student-360.mjs';
 import { casePanel } from './case-workspace.mjs';
 import { entryDate } from './personal-workspace.mjs';
@@ -66,7 +66,7 @@ export function admissionsViews({
             '</small>',
           esc(staffName(l.staffId)),
           badge(leadStatus(state, l)),
-          `${button('Student 360°', 'student360', l.id, 'primary')}`,
+          `${button('Student 360°', 'student360', l.id, 'primary')}${teamWorkflow(state)&&a&&canAssignAdmissions(state,actor,l)&&!admissionOfficer(state,l)?`<button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">Allocate Admissions</button>`:''}`,
         ];
       }),
     );
@@ -74,7 +74,7 @@ export function admissionsViews({
   function leadFields(l = {}) {
     const admin = isLeadership(),
       allowed = state.staff.filter((u) => !['Owner', 'Operations', 'Management'].includes(u.accessRole));
-    return `<div class="formgrid">${field('Student name', 'name', l.name, 'text', true)}${field('Email', 'email', l.email, 'email')}${field('Phone', 'phone', l.phone, 'tel')}${field('Date of birth', 'dateOfBirth', l.dateOfBirth, 'date')}${field('Passport number', 'passportNumber', l.passportNumber)}${choose('Previous visa refusal', 'refusalHistory', '<option value="">Choose</option>' + selectOptions(['Yes', 'No'], l.refusalHistory))}${choose('Travelling with dependants', 'dependentStatus', '<option value="">Choose</option>' + selectOptions(['Yes', 'No'], l.dependentStatus))}${choose('Programme level', 'program', '<option value="">Choose</option>' + selectOptions(PROGRAMS, l.program))}${choose('Assigned staff', 'staffId', staffOptions(l.staffId || actor, admin ? state.staff : me().accessRole === 'Relationship Management' ? state.staff.filter((u) => u.id === actor || u.managerId === actor) : [me()]))}${choose('Lead platform / source', 'source', selectOptions([...new Set(['Website', 'WhatsApp', 'Facebook', 'Instagram', 'TikTok', 'LinkedIn', 'X', 'Referral', 'Walk-in', 'Other', ...(l.source ? [l.source] : [])])], l.source || 'Website'))}${ops.countryField(l.country)}${field('Course', 'course', l.course)}${ops.schoolField(l.school)}${ops.intakeFields(l)}${choose(
+    return `<div class="formgrid">${field('Student name', 'name', l.name, 'text', true)}${field('Email', 'email', l.email, 'email')}${field('Phone', 'phone', l.phone, 'tel')}${field('Date of birth', 'dateOfBirth', l.dateOfBirth, 'date')}${field('Passport number', 'passportNumber', l.passportNumber)}${choose('Previous visa refusal', 'refusalHistory', '<option value="">Choose</option>' + selectOptions(['Yes', 'No'], l.refusalHistory))}${choose('Travelling with dependants', 'dependentStatus', '<option value="">Choose</option>' + selectOptions(['Yes', 'No'], l.dependentStatus))}${choose('Programme level', 'program', '<option value="">Choose</option>' + selectOptions(PROGRAMS, l.program))}${choose('Assigned staff', 'staffId', staffOptions(l.staffId || actor, admin ? state.staff : me().accessRole === 'Relationship Management' ? state.staff.filter((u) => u.id === actor || u.id===l.staffId || u.managerId === actor) : [me()]))}${choose('Lead platform / source', 'source', selectOptions([...new Set(['Website', 'WhatsApp', 'Facebook', 'Instagram', 'TikTok', 'LinkedIn', 'X', 'Referral', 'Walk-in', 'Other', ...(l.source ? [l.source] : [])])], l.source || 'Website'))}${ops.countryField(l.country)}${field('Course', 'course', l.course)}${ops.schoolField(l.school)}${ops.intakeFields(l)}${teamWorkflow(state)&&state.staff.find(u=>u.id===l.relationshipId)?.accessRole==='Marketing Team'?`<p><strong>Marketing relationship contact</strong> · ${esc(staffName(l.relationshipId))}</p>`:choose(
       'Relationship Manager',
       'relationshipId',
       '<option value="">Not assigned</option>' +
@@ -102,8 +102,8 @@ export function admissionsViews({
       ['Intake', [l.intake, l.intakeYear].filter(Boolean).join(' ')],
       ['School', l.school],
       ['Assigned staff', staffName(l.staffId)],
-      ['Admission processor', l.admissionId ? staffName(l.admissionId) : 'Not assigned'],
-      ['Relationship Manager', l.relationshipId ? staffName(l.relationshipId) : 'Not assigned'],
+      ['Admissions processing', admissionLabel(state,l)],
+      [state.staff.find(u=>u.id===l.relationshipId)?.accessRole==='Marketing Team'?'Marketing relationship contact':'Relationship Manager', l.relationshipId ? staffName(l.relationshipId) : 'Not assigned'],
     ]
       .map(([k, v]) => `<div><small>${k}</small>${esc(v || 'Not provided')}</div>`)
       .join(
@@ -121,7 +121,9 @@ export function admissionsViews({
       <option value="">All platforms</option>${platforms.map(([id, name]) =>
         `<option value="${esc(id)}" ${id === platformFilter ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`;
     const priorities = priorityPanel(apps, leads);
-    const results = `<div id="results">${appTable(filtered)}</div>`;
+    const pending=teamWorkflow(state)?[...new Map(apps.filter(a=>!a.historical&&!a.archived&&!a.testRecord&&!a.visaId&&!String(a.id).startsWith('hist26-')&&!['Rejected','Cancelled','Enrolled','Defer'].includes(a.status)&&!admissionOfficer(state,leads.get(a.leadId))&&canAssignAdmissions(state,actor,leads.get(a.leadId))).map(a=>[a.leadId,a])).values()]:[];
+    const allocation=pending.length?`<details class="panel"><summary>Awaiting Admissions allocation · ${pending.length} students</summary>${pending.map(a=>`<p>${esc(leads.get(a.leadId)?.name)} <button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">Allocate</button></p>`).join('')}</details>`:'';
+    const results = allocation+`<div id="results">${appTable(filtered)}</div>`;
     if (!focus) return priorities + panel('Application register', filters() + platform + results);
     return `<section class="panel register-surface" aria-label="Application register">
       <div class="register-header"><div><h2>Application register</h2><p>${apps.length} applications · ${new Set(apps.map(a => a.leadId)).size} students in your view</p></div></div>
@@ -156,8 +158,8 @@ export function admissionsViews({
             <small>Submission route · ${app.submissionPlatform ? esc([app.submissionPlatform.kind, app.submissionPlatform.name].filter(Boolean).join(' · ')) : 'Unrecorded'}</small></div>`;
         }).join('');
         return [[student, applications,
-          `<div class="register-assignment">${esc(staffName(lead.staffId))}<small>Admission · ${esc(staffName(lead.admissionId))}</small></div>`,
-          button('Student 360° <span aria-hidden="true">↗</span>', 'studentApplications', id, 'secondary register-profile-button'),
+          `<div class="register-assignment">${esc(staffName(lead.staffId))}<small>Admissions · ${esc(admissionLabel(state,lead))}</small></div>`,
+          button('Student 360° <span aria-hidden="true">↗</span>', 'studentApplications', id, 'secondary register-profile-button')+(teamWorkflow(state)&&canAssignAdmissions(state,actor,lead)?`<button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(matches[0].id)}">${admissionOfficer(state,lead)?'Transfer Admissions':'Allocate Admissions'}</button>`:''),
         ]];
       }),
     );
@@ -209,7 +211,7 @@ export function admissionsViews({
     const apps = state.applications.filter((a) => a.leadId === id);
     dialog(
       'Applications · ' + l.name,
-      `<p>${esc(referralLabel(l))}</p><p>One student record · ${apps.length} of 5 application slots used. Extra applications start with the first application’s documents. Document categories, status, visa and payments remain independent. Assignment changes apply to the student’s team.</p>${apps.map((a, i) => `<section class="application-choice"><h3>Application ${i + 1} · ${esc(a.school || l.school || 'School to confirm')}</h3><p>${esc(a.course || l.course)} · ${esc(a.country || l.country)} · ${esc(a.intake || l.intake)} ${esc(a.intakeYear || l.intakeYear)}</p><p>Created ${entryDate(a.proceededAt || a.createdAt)} · ${badge(a.status === 'In review' && approvalCurrent(state, a) ? 'Ready for submission' : a.status)}</p>${button('Open application', 'app', a.id, 'primary')}${(workflowActive(state) ? isMarketing(state, actor) : isLeadership() || me().accessRole === 'Relationship Management') ? ` <button class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">Assign student team</button>` : ''}</section>`).join('')}${apps.length < 5 && canEdit(state, actor, 'applications', l) ? button('＋ Add another application', 'addStudentApplication', id, 'primary') : ''}` +
+      `<p>${esc(referralLabel(l))}</p><p>One student record · ${apps.length} of 5 application slots used. Extra applications start with the first application’s documents. Document categories, status, visa and payments remain independent. Assignment changes apply to the student’s team.</p>${apps.map((a, i) => `<section class="application-choice"><h3>Application ${i + 1} · ${esc(a.school || l.school || 'School to confirm')}</h3><p>${esc(a.course || l.course)} · ${esc(a.country || l.country)} · ${esc(a.intake || l.intake)} ${esc(a.intakeYear || l.intakeYear)}</p><p>Created ${entryDate(a.proceededAt || a.createdAt)} · ${badge(a.status === 'In review' && approvalCurrent(state, a) ? 'Ready for submission' : a.status)}</p>${button('Open application', 'app', a.id, 'primary')}${(teamWorkflow(state)?canAssignAdmissions(state,actor,l):workflowActive(state) ? isMarketing(state, actor) : isLeadership() || me().accessRole === 'Relationship Management') ? ` <button class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">${teamWorkflow(state)?"Allocate / transfer Admissions":"Assign student team"}</button>` : ''}</section>`).join('')}${apps.length < 5 && canEdit(state, actor, 'applications', l) ? button('＋ Add another application', 'addStudentApplication', id, 'primary') : ''}` +
         casePanel(l.id),
     );
   }
