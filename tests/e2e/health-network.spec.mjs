@@ -1,0 +1,59 @@
+import {test,expect} from '@playwright/test';
+import {migrate} from '../../public/enterprise.mjs';
+import {execFileSync} from 'node:child_process';
+import {createServer} from 'node:http';
+import {readFileSync,existsSync,statSync} from 'node:fs';
+import {gzipSync} from 'node:zlib';
+import {resolve} from 'node:path';
+import {performance} from 'node:perf_hooks';
+
+test('health: compiled CRM cold sign in and menus on constrained networks',async({browser})=>{
+ test.setTimeout(240000);
+ execFileSync(process.execPath,['scripts/build.mjs'],{env:{...process.env,VERCEL_ENV:'production',GRYN_STAFF_MODULES:'true',GRYN_FOCUS_DASHBOARD:'true',GRYN_WORKFLOW_AUTOMATION:'true',GRYN_SECURITY_V2:'true',GRYN_COMPACT_SAVES:'true'},stdio:'pipe'});
+ const root=resolve('.vercel/output/static'),state=migrate();
+ state.workflowPolicy='team-compliance-v2';
+ // Two distinct synthetic accounts; no production records, credentials or network requests.
+ for(const {actor,kbps,latency} of [{actor:'demo-owner',kbps:1500,latency:150},{actor:'demo-ops',kbps:400,latency:400}]){
+ let bytes=0,stateCalls=0,loginCalls=0,errors=[],speed={kbps,latency,actor};
+ const server=createServer((req,res)=>{
+  const path=new URL(req.url,'http://local.test').pathname;
+  let body,type='application/json',status=200;
+  if(path==='/api/gryn/login'){loginCalls++;body=JSON.stringify({actor,role:state.staff.find(s=>s.id===actor).accessRole});}
+  else if(path==='/api/gryn/state'){stateCalls++;body=JSON.stringify({state,actor,actors:[actor],version:1});}
+  else if(path==='/api/gryn/notifications')body=JSON.stringify({notifications:[]});
+  else if(path==='/api/gryn/school-enquiries')body=JSON.stringify({schools:[],regions:[],history:[],results:[]});
+  else if(path.startsWith('/api/'))body=JSON.stringify({ok:true,messages:[],notifications:[],tasks:[]});
+  else{
+   let f=resolve(root,'.'+(path==='/'?'/index.html':path));if(!f.startsWith(root+'/')||!existsSync(f)||!statSync(f).isFile()){res.writeHead(404);return res.end()}
+   body=readFileSync(f);type=path.endsWith('.mjs')||path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':path.endsWith('.png')?'image/png':path.endsWith('.svg')?'image/svg+xml':path.endsWith('.jpg')||path.endsWith('.jpeg')?'image/jpeg':'text/html';
+  }
+  const data=gzipSync(body);bytes+=data.length;res.writeHead(status,{'Content-Type':type,'Content-Encoding':'gzip','Cache-Control':path.startsWith('/features/')?'public,max-age=31536000,immutable':'no-store'});res.end(data);
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r)); const origin='http://127.0.0.1:'+server.address().port;
+ const context=await browser.newContext({viewport:{width:1280,height:800}});
+ try{
+ const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message.slice(0,130)));
+ // Hard block cross-origin traffic without Playwright routing, preserving HTTP browser caching.
+ const cdp=await context.newCDPSession(page);await cdp.send('Network.enable');await cdp.send('Network.setBlockedURLs',{urls:['https://*']});
+ await cdp.send('Network.emulateNetworkConditions',{offline:false,downloadThroughput:kbps*125,uploadThroughput:Math.max(100,kbps/3)*125,latency,connectionType:'cellular3g'});
+ let start=performance.now();await page.goto(origin+'/?portal='+ (actor==='demo-owner'?'admin':'staff'),{waitUntil:'commit',timeout:90000});
+ await page.locator('#email').waitFor({state:'visible',timeout:90000});await page.locator('#password').waitFor({state:'visible'});
+ speed.loginFormMs=Math.round(performance.now()-start);
+ await page.locator('#email').fill('synthetic@example.test');await page.locator('#password').fill('fixture-only');
+ start=performance.now();await page.locator('button[type=submit]').click();
+ await page.locator('#study-cost-launch').waitFor({state:'visible',timeout:90000});
+ await page.locator('#grynBoot').waitFor({state:'detached',timeout:90000});
+ speed.signInToDashboardMs=Math.round(performance.now()-start);speed.coldGzipBytes=bytes;
+ speed.menus={};for(const route of ['leads','applications','tasks','notifications','enquiries']){
+  const item=page.locator('#nav [data-route="'+route+'"]').first();
+  if(await item.count()===0){speed.menus[route]='unavailable';continue;}
+  start=performance.now();await item.evaluate(e=>{const details=e.closest('details');if(details)details.open=true;e.click()});
+  await page.waitForFunction(route=>document.body.dataset.page===route,route,{timeout:25000});
+  await page.waitForFunction(()=>{const c=document.getElementById('content');return c&&c.innerText.trim().length>0&&!/^Loading/i.test(c.innerText.trim())&&!c.querySelector('[data-feature-slot]')},null,{timeout:25000});
+  if(route==='enquiries')await page.locator('#content [data-school-enquiries],#content form,#content [role=alert]').first().waitFor({timeout:25000}).catch(()=>{});
+  speed.menus[route]=Math.round(performance.now()-start);
+ }
+ speed.loginCalls=loginCalls;speed.stateCalls=stateCalls;speed.errors=errors.slice(0,4);console.log('HEALTH_BENCH '+JSON.stringify(speed));expect(loginCalls).toBe(1);
+ }finally{await context.close();server.closeAllConnections();await new Promise(r=>server.close(r))}
+ }
+});
