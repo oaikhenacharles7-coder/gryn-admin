@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {admissionOfficer,admissionLabel,admissionTeamScope,canAssignAdmissions,assignAdmissionOwner,validateWorkflowChanges} from '../public/workflow-policy.mjs';
-import {visibleLead,canEdit,submitLead} from '../public/enterprise.mjs';
+import {visibleLead,canEdit,submitLead,handover} from '../public/enterprise.mjs';
 const staff=[{id:'owner',accessRole:'Owner'},{id:'ops',accessRole:'Operations'},{id:'hr',accessRole:'Management'},{id:'rm',accessRole:'Relationship Management'},{id:'rm2',accessRole:'Relationship Management'},{id:'marketing',accessRole:'Marketing Team',managerId:'rm'},{id:'otherMarketing',accessRole:'Marketing Team',managerId:'rm2'},{id:'ad',name:'Admissions A',accessRole:'Admission Team',managerId:'rm'},{id:'ad2',name:'Admissions B',accessRole:'Admission Team',managerId:'rm2'},{id:'frozen',accessRole:'Admission Team',managerId:'rm',frozen:true}];
 function setup(){
  const l={id:'l',applicationId:'app',name:'Synthetic student',staffId:'ad',relationshipId:'marketing',marketingId:'marketing',status:'In review'};
@@ -12,7 +12,7 @@ test('legacy lead owner resolves without changing persisted fields',()=>{
  const {s,l}=setup();
  assert.equal(admissionLabel(s,l),'Admissions A');
  assert.equal(l.admissionId,undefined);
- assert.ok(canEdit(s,'ad','applications',l));
+ assert.ok(canEdit(s,'ad','applications',l));assert.ok(!canAssignAdmissions(s,'ad',l,'ad'));
  assert.ok(!canEdit(s,'ad2','applications',l));
  assert.ok(visibleLead(s,'marketing',l));
  assert.ok(!canEdit(s,'marketing','applications',l));
@@ -39,7 +39,7 @@ test('allocation stays within authority, preserves lead and Marketing contact, t
  assert.ok(canEdit(s,'ad','applications',l));
  assignAdmissionOwner(s,l,'ad2','marketing','2026-12-17T01:00:00Z');
  assert.equal(l.admissionId,'ad2');assert.ok(!canEdit(s,'ad','applications',l));assert.ok(canEdit(s,'ad2','applications',l));
- assert.ok(visibleLead(s,'rm2',l));assert.ok(visibleLead(s,'rm',l));
+ assert.ok(visibleLead(s,'rm2',l));assert.ok(visibleLead(s,'rm',l));assert.ok(!canEdit(s,'rm','applications',l));assert.ok(!canEdit(s,'rm','leads',l));
  assert.throws(()=>assignAdmissionOwner(s,l,'ad','ad2',''),/authority/);
 });
 test('ordinary sync cannot overwrite the dedicated allocation or relationship',()=>{
@@ -55,4 +55,9 @@ test('explicit valid allocation takes precedence over stale lead ownership',()=>
  assert.equal(admissionOfficer(s,l).id,'ad2');
  assert.ok(visibleLead(s,'ad',l));assert.ok(!canEdit(s,'ad','applications',l));assert.ok(canEdit(s,'ad2','applications',l));
  l.admissionId='frozen';assert.equal(admissionOfficer(s,l).id,'ad');
+});
+
+test('CAS routes to the responsible manager, or Operations if no eligible manager exists',()=>{
+ const {s,l}=setup();l.staffId='marketing';const a=s.applications[0];l.admissionId='ad';assert.equal(handover(s,a).assigneeId,'rm');
+ s.visas=[];delete a.visaId;delete l.admissionId;s.staff.find(u=>u.id==='marketing').managerId='';assert.equal(handover(s,a).assigneeId,'ops');
 });
