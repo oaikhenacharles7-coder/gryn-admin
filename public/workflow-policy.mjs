@@ -73,7 +73,7 @@ export function validateWorkflowChanges(s,n,actor,changes){if(!complianceRequire
   if(old){
    if(['admissionId','marketingId','applicationAssignedBy','assignedAt'].some(k=>JSON.stringify(old[k])!==JSON.stringify(a[k])))throw Error('Use Admissions allocation to change processing assignments.');
    const role=staff(s,actor)?.accessRole;
-   if(old.relationshipId!==a.relationshipId&&!['Owner','Operations'].includes(role))throw Error('Only Owner or Operations may change the supervisory relationship.');
+   if(old.relationshipId!==a.relationshipId&&(!['Owner','Operations'].includes(role)||staff(s,old.relationshipId)?.accessRole==='Marketing Team'))throw Error('Only Owner or Operations may change the supervisory relationship.');
    if(old.staffId!==a.staffId&&admissionOfficer(s,old)?.id!==admissionOfficer(n,a)?.id)throw Error('Allocate or transfer Admissions using the assignment control first.');
   }else if(a.admissionId||a.marketingId||a.applicationAssignedBy)throw Error('Use the assignment controls after creating the lead.');
  }
@@ -81,7 +81,7 @@ export function validateWorkflowChanges(s,n,actor,changes){if(!complianceRequire
 
 // One admissions owner for the student; legacy lead ownership is recognised without rewriting records.
 export function admissionOfficer(s,l){
- const valid=id=>(s.staff||[]).find(u=>u.id===id&&u.accessRole==='Admission Team'&&!u.frozen&&!u.loggedOut);
+ const valid=id=>(s.staff||[]).find(u=>u.id===id&&u.accessRole==='Admission Team'&&!u.frozen&&!u.loggedOut&&!u.disabledMenus?.includes('applications'));
  return valid(l?.admissionId)||valid(l?.staffId);
 }
 export function admissionTeamScope(s,actor,l){
@@ -92,11 +92,17 @@ export function admissionTeamScope(s,actor,l){
  return ids.some(id=>id&&(id===actor||(s.staff||[]).some(x=>x.id===id&&x.managerId===actor)))||
  (s.visas||[]).some(v=>v.leadId===l.id&&(v.assigneeId===actor||(s.staff||[]).some(x=>x.id===v.assigneeId&&x.managerId===actor)));
 }
+export function admissionProcessingScope(s,actor,l){
+ if(!l)return false;
+ const ids=[l.staffId,l.relationshipId,admissionOfficer(s,l)?.id];
+ return l.relationshipId===actor||l.staffId===actor||ids.filter(id=>id!==l.relationshipId).some(id=>id&&(s.staff||[]).some(x=>x.id===id&&x.managerId===actor))||
+ (s.visas||[]).some(v=>v.leadId===l.id&&(v.assigneeId===actor||(s.staff||[]).some(x=>x.id===v.assigneeId&&x.managerId===actor)));
+}
 export function canAssignAdmissions(s,actor,l,target){
  const u=(s.staff||[]).find(x=>x.id===actor);
  if(!l||!u||u.frozen||u.loggedOut||u.disabledMenus?.includes('applications'))return false;
  const marketing=u.accessRole==='Marketing Team'&&([l.staffId,l.marketingId,l.relationshipId].includes(actor)||marketingContacts(s,l).includes(actor));
- if(workflowActive(s)?!marketing:!marketing&&!['Owner','Operations'].includes(u.accessRole)&&!admissionTeamScope(s,actor,l))return false;
+ if(workflowActive(s)?!marketing:!marketing&&!['Owner','Operations'].includes(u.accessRole)&&!(u.accessRole==='Relationship Management'&&(admissionProcessingScope(s,actor,l)||!admissionOfficer(s,l)&&admissionTeamScope(s,actor,l))))return false;
  if(target===undefined)return true;
  const t=(s.staff||[]).find(x=>x.id===target);
  return !!t&&t.accessRole==='Admission Team'&&!t.frozen&&!t.loggedOut&&!t.disabledMenus?.includes('applications')&&(u.accessRole!=='Relationship Management'||t.managerId===actor);
