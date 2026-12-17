@@ -27,5 +27,5 @@ test('no invented conversion, same currency and input validation',()=>{
  for(const x of [{tuition:-1},{paid:14000},{scholarship:16000},{visaMonths:0},{courseMonths:0},{casBalance:9000},{rate:-1},{rateDate:''},{monthlyLiving:''}])assert.throws(()=>calculateStudyCost({...fixture,...x}));
 });
 test('UI identifies OANDA and official fee reference and offers copy without sending',()=>{
- let s=studyCostPage();assert.match(s,/Get OANDA rate/);assert.match(s,/gov\.uk\/student-visa\/money/);assert.match(s,/data-copy-estimate/);assert.match(s,/GHS/);assert.doesNotMatch(s,/OANDA_API_KEY/);
+ let s=studyCostPage();assert.match(s,/data-rate-feedback/);assert.match(s,/gov\.uk\/student-visa\/money/);assert.match(s,/data-copy-estimate/);assert.match(s,/GHS/);assert.doesNotMatch(s,/OANDA_API_KEY/);
 });
