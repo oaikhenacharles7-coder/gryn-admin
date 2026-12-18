@@ -52,7 +52,7 @@ export function watchInbox(allowed, open) {
     let delay = 60000;
     try {
       if (!allowed()) { dismiss(); snapshot = undefined; checkStatus = 0; return; }
-      if (navigator.onLine === false) return;
+      if (navigator.onLine === false || document.hidden) return;
       if (Date.now() >= checkStatus) {
         const status = await read('status');
         if (!status.connected || !status.networkEnabled || status.sampleMessages) {
@@ -61,9 +61,11 @@ export function watchInbox(allowed, open) {
         checkStatus = Date.now() + 600000;
       }
       if (!allowed()) return;
+      const startedAt=Date.now();
       const page = await read('inbox?folder=inbox&order=latest&q=');
       if (!allowed()) { dismiss(); snapshot = undefined; return; }
       snapshot = advance(snapshot, page);
+      if(Number.isSafeInteger(page.unreadCount))document.dispatchEvent(new CustomEvent('gryn-inbox-total',{detail:{unreadCount:page.unreadCount,startedAt}}));
       failures = 0;
       const n = snapshot.pending.length;
       if (!n) return banner.remove();
