@@ -1,3 +1,4 @@
+import {applicationReference,applicationSearchTerms,studentIdLabel} from './application-identifiers.mjs';
 import { caseStatus, verifyCaseStatus } from './case-status-save.mjs';
 import {mountDeviceAlerts} from './device-alerts.mjs';
 import {serviceDesk} from './client-replies.mjs';
@@ -969,7 +970,7 @@ function dashboard() {
   });
 }
 function filters() {
-  return `<div class="tools"><input id="search" class="search" value="${esc(q)}" placeholder="Search student, source, destination or course…" aria-label="Search records"><select id="statusFilter" aria-label="Status filter"><option value="">All statuses</option>${selectOptions([...new Set([...APP_STATUSES, ...VISA_STATUSES])], statusFilter)}</select><select id="ownerFilter" aria-label="Assigned staff"><option value="">All accessible staff</option>${staffOptions(
+  return `<div class="tools"><input id="search" class="search" value="${esc(q)}" placeholder="Search student, application ID, student ID or course…" aria-label="Search records"><select id="statusFilter" aria-label="Status filter"><option value="">All statuses</option>${selectOptions([...new Set([...APP_STATUSES, ...VISA_STATUSES])], statusFilter)}</select><select id="ownerFilter" aria-label="Assigned staff"><option value="">All accessible staff</option>${staffOptions(
     ownerFilter,
     state.staff.filter((s) => scoped(state, actor).some((l) => l.staffId === s.id)),
   )}</select></div>`;
@@ -1037,7 +1038,8 @@ function appDialog(id) {
       ? '<p class="info">Unchanged approved documents retain their approval for up to five applications for this student. Add a separate personal statement for this course. New or changed documents require review.</p>'
       : '') +
     leadDetails(l) +
-    `<div class="detailtop"><span>${badge(a.status === 'In review' && approvalCurrent(state, a) ? 'Ready for submission' : a.status)}</span><small>${esc(id.slice(0, 10))}</small></div>`;
+    `<div class="detailtop"><span>${badge(a.status === 'In review' && approvalCurrent(state, a) ? 'Ready for submission' : a.status)}</span></div>`;
+  body += `<div class="detailgrid"><div><small>Application ID</small><p style="overflow-wrap:anywhere;user-select:all">${esc(applicationReference(a))}</p></div><div><small>University student ID</small><p data-university-student-id>${esc(studentIdLabel(a))}</p>${a.studentIdCapture?.status==='review'?'<small>Review the offer for the correct student ID.</small>':''}</div></div>`;
   if (a.visaId)
     body += `<div class="status-lock"><span>Visa processing has started. Update status only in Visa.</span>${button('Open Visa record', 'visa', a.visaId)}</div>`;
   else if (edit)
@@ -1048,7 +1050,7 @@ function appDialog(id) {
       me().accessRole === 'Marketing Team',
     );
   if (edit)
-    body += `<div class="formgrid">${choose('Staff application rating', 'manualRank', '<option value="">Choose rating</option>' + selectOptions(['Green', 'Amber', 'Red'], a.manualRank))}${area('Assessment notes / corrections needed', 'manualNotes', a.manualNotes || '')}${choose('Program', 'program', '<option value="">Choose program</option>' + selectOptions(PROGRAMS, a.program))}${choose('Top-Up qualification route', 'topUpQualification', '<option value="">Choose route</option>' + selectOptions(['HND', 'Third-class BSc'], a.topUpQualification))}${area('Additional admission notes (optional)', 'incompleteDocumentsNote', a.incompleteDocumentsNote || '')}${choose('IELTS required for this institution / destination?', 'englishRequired', selectOptions(['Not confirmed', 'Yes', 'No'], a.englishRequired || 'Not confirmed'))}${ops.schoolField(a.school || l.school)}${field('Course', 'course', a.course || l.course)}${ops.countryField(a.country || l.country)}${ops.intakeFields({ ...l, ...a })}${field('Passport number', 'passportNumber', a.passportNumber || l.passportNumber || '')}${choose('Travelling with dependants', 'dependentStatus', '<option value="">Choose</option>' + selectOptions(['Yes', 'No'], a.dependentStatus || l.dependentStatus))}${area('Application details / next action', 'applicationNotes', a.applicationNotes || '')}${choose('Any previous visa refusals?', 'refusalHistory', '<option value="">Select Yes or No</option>' + selectOptions(['Yes', 'No'], a.refusalHistory || l.refusalHistory))}${area('Refusal details: country, date and reason', 'refusalDetails', a.refusalDetails || '')}<label class="field full"><span><input type="checkbox" name="refusalDeclaration" ${a.refusalDeclaration ? 'checked' : ''}> I confirm the visa refusal history has been asked, recorded and checked.</span></label></div><p class="info">Payment receipts must be uploaded from the Payment register. Selecting Deposit paid creates its Tuition deposit entry automatically.</p><div class="docbox"><label for="files">Supporting documents</label><input id="files" name="files" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx" multiple><p class="hint">JPG and PNG images automatically become PDFs. Up to 10 MB per file. You can select files in several batches. Review each file category below; files count towards the checklist before saving.</p><div id="bulkCategories"></div></div>`;
+    body += `<div class="formgrid">${choose('Staff application rating', 'manualRank', '<option value="">Choose rating</option>' + selectOptions(['Green', 'Amber', 'Red'], a.manualRank))}${area('Assessment notes / corrections needed', 'manualNotes', a.manualNotes || '')}${choose('Program', 'program', '<option value="">Choose program</option>' + selectOptions(PROGRAMS, a.program))}${choose('Top-Up qualification route', 'topUpQualification', '<option value="">Choose route</option>' + selectOptions(['HND', 'Third-class BSc'], a.topUpQualification))}${area('Additional admission notes (optional)', 'incompleteDocumentsNote', a.incompleteDocumentsNote || '')}${choose('IELTS required for this institution / destination?', 'englishRequired', selectOptions(['Not confirmed', 'Yes', 'No'], a.englishRequired || 'Not confirmed'))}${ops.schoolField(a.school || l.school)}${field('Course', 'course', a.course || l.course)}${ops.countryField(a.country || l.country)}${ops.intakeFields({ ...l, ...a })}${field('Passport number', 'passportNumber', a.passportNumber || l.passportNumber || '')}${choose('Travelling with dependants', 'dependentStatus', '<option value="">Choose</option>' + selectOptions(['Yes', 'No'], a.dependentStatus || l.dependentStatus))}${area('Application details / next action', 'applicationNotes', a.applicationNotes || '')}${choose('Any previous visa refusals?', 'refusalHistory', '<option value="">Select Yes or No</option>' + selectOptions(['Yes', 'No'], a.refusalHistory || l.refusalHistory))}${area('Refusal details: country, date and reason', 'refusalDetails', a.refusalDetails || '')}<label class="field full"><span><input type="checkbox" name="refusalDeclaration" ${a.refusalDeclaration ? 'checked' : ''}> I confirm the visa refusal history has been asked, recorded and checked.</span></label></div><p class="info">Payment receipts must be uploaded from the Payment register. Selecting Deposit paid creates its Tuition deposit entry automatically.</p><div class="docbox"><label for="files">Supporting documents</label><input id="files" name="files" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx" multiple><p class="hint">JPG and PNG images automatically become PDFs. Up to 10 MB per file. You can select files in several batches. Choose Conditional offer or Unconditional offer for an offer letter; the CRM will attempt to capture its university student ID after saving. Review each file category before saving.</p><div id="bulkCategories"></div></div>`;
   if (edit && !a.visaId && me().accessRole !== 'Marketing Team') body += handoffMarkup(state, l.school);
   if(teamWorkflow(state)&&hasOpenAdmissionsCase(state,baseLead)&&canAssignAdmissions(state,actor,baseLead)) body += `<button type="button" class="secondary" data-ops="assignApplication" data-id="${esc(a.id)}">Allocate / transfer Admissions</button>`;
   body += workflowPanel(state, actor, a);
@@ -1092,6 +1094,29 @@ function appDialog(id) {
             r.school.trim().toLowerCase() === route.school.trim().toLowerCase(),
         );
     });
+  const savedOffers=(a.documents||[]).filter(d=>['Conditional offer','Unconditional offer'].includes(d.category));
+  if(edit&&me().accessRole!=='Marketing Team'&&savedOffers.length){
+    const section=document.createElement('section');
+    section.className='panel';
+    section.innerHTML=`<details><summary>Confirm student ID from saved offer</summary><label>Offer letter<select data-id-offer>${savedOffers.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} · ${esc(d.category)}</option>`).join('')}</select></label><label>University student ID<input data-id-value maxlength="32" autocomplete="off" value="${esc(a.universityStudentId||'')}"></label><p class="hint">Confirm only the ID printed on the selected offer. Do not enter a passport or application reference.</p><button type="button" class="secondary smallbtn" data-id-confirm>Confirm student ID</button><p role="status" data-id-feedback></p></details>`;
+    document.querySelector('#dialogbody').append(section);
+    const control=section.querySelector('[data-id-confirm]'),feedback=section.querySelector('[data-id-feedback]');
+    control.onclick=async()=>{
+      const studentId=section.querySelector('[data-id-value]').value.trim(),documentId=section.querySelector('[data-id-offer]').value;
+      if(!studentId){feedback.textContent='Enter the ID printed on the offer.';return;}
+      control.disabled=true;feedback.textContent='Saving…';
+      try{
+        await flush();if(syncFailed)throw Error('Save pending changes first.');
+        const snapshot=structuredClone(baseline);
+        const result=await requestJSON('/api/gryn/action',{action:'confirmOfferStudentId',appId:a.id,documentId,studentId});
+        state=applyChanges(result.state,changesBetween(snapshot,state));baseline=structuredClone(result.state);revision=result.version;
+        const current=appBy(a.id),label=document.querySelector('[data-university-student-id]');
+        if(label)label.textContent=studentIdLabel(current);
+        feedback.textContent='Student ID confirmed.';refreshResults();toast('Student ID confirmed.');
+      }catch(error){feedback.textContent=error.message||'Unable to save the ID. Please retry.';}
+      finally{control.disabled=false;}
+    };
+  }
   document.querySelector('#dialogbody').insertAdjacentHTML('beforeend', casePanel(l.id, a.id));
 }
 
@@ -2358,6 +2383,7 @@ function refreshResults() {
               school: a.school || leadOf(a).school,
               course: a.course || leadOf(a).course,
               country: a.country || leadOf(a).country,
+              applicationSearchTerms:applicationSearchTerms(a),
             },
           ]).length &&
           (!statusFilter || a.status === statusFilter),

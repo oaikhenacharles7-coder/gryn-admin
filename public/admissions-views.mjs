@@ -1,3 +1,4 @@
+import {applicationReference,applicationSearchTerms,studentIdLabel} from './application-identifiers.mjs';
 import { panel, table, esc, badge, button, field, choose, selectOptions, area, $ } from './view-controls.mjs';
 import { priorityPanel } from './case-priorities.mjs';
 import { approvalCurrent } from './workflow-policy.mjs';
@@ -31,14 +32,13 @@ export function admissionsViews({
   dialog,
 }) {
   function filterLeads(ls) {
-    return ls.filter(
-      (l) =>
-        [l.name, l.email, l.course, l.country, l.school, l.intake, l.intakeYear, l.source, staffName(l.staffId)]
-          .join(' ')
-          .toLowerCase()
-          .includes(q.toLowerCase()) &&
-        (!ownerFilter || l.staffId === ownerFilter),
-    );
+    const term=q.trim().toLowerCase(), references=new Map();
+    if(term&&ls.some(l=>!l.applicationSearchTerms)) for(const app of state.applications){
+      const values=references.get(app.leadId)||[];values.push(...applicationSearchTerms(app));references.set(app.leadId,values);
+    }
+    return ls.filter(l=>(!ownerFilter||l.staffId===ownerFilter)&&(!term||
+      [l.name,l.email,l.course,l.country,l.school,l.intake,l.intakeYear,l.source,staffName(l.staffId),...(l.applicationSearchTerms??references.get(l.id)??[])]
+        .join(' ').toLowerCase().includes(term)));
   }
   function leadsView() {
     return (
@@ -114,7 +114,7 @@ export function admissionsViews({
     const leads = new Map(scoped(state, actor).map((l) => [l.id, l]));
     const apps = state.applications.filter((a) => isApplication(a) && leads.has(a.leadId));
     const filtered = apps.filter(a =>
-      filterLeads([{ ...leadOf(a), school: a.school || leadOf(a).school, course: a.course || leadOf(a).course, country: a.country || leadOf(a).country }]).length &&
+      filterLeads([{ ...leadOf(a), school: a.school || leadOf(a).school, course: a.course || leadOf(a).course, country: a.country || leadOf(a).country, applicationSearchTerms:applicationSearchTerms(a) }]).length &&
       (!statusFilter || a.status === statusFilter));
     const platforms = [...new Map(apps.map(a => [a.submissionPlatform?.id || 'unrecorded', a.submissionPlatform?.name || 'Not recorded'])).entries()];
     const platform = `<label class="register-platform">Submission platform<select id="submissionPlatformFilter">
@@ -155,6 +155,7 @@ export function admissionsViews({
           return `<div class="application-summary"><div class="register-case-head"><strong>${esc(app.school || lead.school || 'School to confirm')}</strong>${badge(status)}</div>
             ${course ? `<small>${esc(course)}</small>` : ''}
             <small>${intake ? esc(intake) + ' · ' : ''}Created ${entryDate(app.proceededAt || app.createdAt)}</small>
+            <small class="application-reference" style="overflow-wrap:anywhere">Application ID · ${esc(applicationReference(app))}</small><small>Student ID · ${esc(studentIdLabel(app))}</small>
             <small>Submission route · ${app.submissionPlatform ? esc([app.submissionPlatform.kind, app.submissionPlatform.name].filter(Boolean).join(' · ')) : 'Unrecorded'}</small></div>`;
         }).join('');
         return [[student, applications,
@@ -211,7 +212,7 @@ export function admissionsViews({
     const apps = state.applications.filter((a) => a.leadId === id);
     dialog(
       'Applications · ' + l.name,
-      `<p>${esc(referralLabel(l))}</p><p>One student record · ${apps.length} of 5 application slots used. Extra applications start with the first application’s documents. Document categories, status, visa and payments remain independent. Assignment changes apply to the student’s team.</p>${apps.map((a, i) => `<section class="application-choice"><h3>Application ${i + 1} · ${esc(a.school || l.school || 'School to confirm')}</h3><p>${esc(a.course || l.course)} · ${esc(a.country || l.country)} · ${esc(a.intake || l.intake)} ${esc(a.intakeYear || l.intakeYear)}</p><p>Created ${entryDate(a.proceededAt || a.createdAt)} · ${badge(a.status === 'In review' && approvalCurrent(state, a) ? 'Ready for submission' : a.status)}</p>${button('Open application', 'app', a.id, 'primary')}${(teamWorkflow(state)?hasOpenAdmissionsCase(state,l)&&canAssignAdmissions(state,actor,l):workflowActive(state) ? isMarketing(state, actor) : isLeadership() || me().accessRole === 'Relationship Management') ? ` <button class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">${teamWorkflow(state)?"Allocate / transfer Admissions":"Assign student team"}</button>` : ''}</section>`).join('')}${apps.length < 5 && canEdit(state, actor, 'applications', l) ? button('＋ Add another application', 'addStudentApplication', id, 'primary') : ''}` +
+      `<p>${esc(referralLabel(l))}</p><p>One student record · ${apps.length} of 5 application slots used. Extra applications start with the first application’s documents. Document categories, status, visa and payments remain independent. Assignment changes apply to the student’s team.</p>${apps.map((a, i) => `<section class="application-choice"><h3>Application ${i + 1} · ${esc(a.school || l.school || 'School to confirm')}</h3><p>${esc(a.course || l.course)} · ${esc(a.country || l.country)} · ${esc(a.intake || l.intake)} ${esc(a.intakeYear || l.intakeYear)}</p><p>Application ID · ${esc(applicationReference(a))}<br>Student ID · ${esc(studentIdLabel(a))}</p><p>Created ${entryDate(a.proceededAt || a.createdAt)} · ${badge(a.status === 'In review' && approvalCurrent(state, a) ? 'Ready for submission' : a.status)}</p>${button('Open application', 'app', a.id, 'primary')}${(teamWorkflow(state)?hasOpenAdmissionsCase(state,l)&&canAssignAdmissions(state,actor,l):workflowActive(state) ? isMarketing(state, actor) : isLeadership() || me().accessRole === 'Relationship Management') ? ` <button class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">${teamWorkflow(state)?"Allocate / transfer Admissions":"Assign student team"}</button>` : ''}</section>`).join('')}${apps.length < 5 && canEdit(state, actor, 'applications', l) ? button('＋ Add another application', 'addStudentApplication', id, 'primary') : ''}` +
         casePanel(l.id),
     );
   }
