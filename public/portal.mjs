@@ -56,7 +56,7 @@ import { lagosDay } from './dashboard-summary.mjs';
 import { installPersonalWorkspace } from './personal-workspace.mjs';
 import { workTotal, duration, periodRange } from './time-summary.mjs';
 import { installFormNavigation } from './form-navigation.mjs';
-import { PROGRAMS, DOC_CATEGORIES, isApplication, validateSubmission } from './application-rules.mjs';
+import { PROGRAMS, DOC_CATEGORIES, VISA_DOC_CATEGORIES, isApplication, validateSubmission } from './application-rules.mjs';
 import { installWorkspaceUpdates } from './workspace-updates.mjs';
 import { createOperations } from './operations.mjs';
 import { createEnhancements } from './enhancements.mjs';
@@ -545,6 +545,7 @@ function dialog(title, body, form = '', id = '') {
   if (!$('#dialog').open) $('#dialog').showModal();
   formNav.decorate();
   syncTopUpRoute($('#dialogbody'));
+  const refField=$('#dialogbody').querySelector('[data-referral-field]');if(refField?.hidden)refField.style.display='none';
 }
 function formError(err) {
   if ($('#formerror')) {
@@ -990,12 +991,12 @@ function leadDialog(id) {
   if (l) document.querySelector('#dialogbody').insertAdjacentHTML('beforeend', casePanel(l.id));
 }
 
-function documentCategories(docs, receipt = false) {
+function documentCategories(docs, receipt = false, visa = false) {
   return (
     docs
       .map(
         (d) =>
-          `<label>${esc(d.name)}<select name="existing-${d.id}">${selectOptions(receipt ? ['Payment receipt', ...DOC_CATEGORIES] : DOC_CATEGORIES, d.category || 'Other')}</select></label>`,
+          `<label>${esc(d.name)}<select name="existing-${d.id}">${selectOptions(receipt ? ['Payment receipt', ...DOC_CATEGORIES] : visa ? VISA_DOC_CATEGORIES : DOC_CATEGORIES, d.category || 'Other')}</select></label>`,
       )
       .join('') + docsList(docs)
   );
@@ -1259,7 +1260,7 @@ async function act(action, id, operation) {
               )
               .join('')
           : me().accessRole==='Marketing Team' ? `<div data-agent-team><p>Relationship Manager · ${esc(me().name)} (you)</p><label>Admission officer<select name="admissionId"><option value="">Assign later</option>${staffOptions('',state.staff.filter(u=>u.accessRole==='Admission Team'&&!u.frozen&&!u.loggedOut))}</select></label></div>` : ''
-      }<p>The account stays pending until Operations or the Owner approves portal access.</p><button class="primary">Create account</button></form>`,
+      }<p>The account stays pending until Operations or the Owner approves portal access. New agents receive their welcome and password setup email only after activation.</p><button class="primary">Create account</button></form>`,
     );
   if (action === 'taskManage') {
     if (!['Owner', 'Operations'].includes(me().accessRole)) throw Error('Owner or Operations access required.');
@@ -2740,7 +2741,7 @@ document.addEventListener('change', (e) => {
   const f = e.target.closest('[data-form="app"]');
   if (f) refreshApplicationChecklist(f);
 });
-installDocumentPicker({ categories: DOC_CATEGORIES, onChange: refreshApplicationChecklist });
+installDocumentPicker({ categories: DOC_CATEGORIES, visaCategories: VISA_DOC_CATEGORIES, onChange: refreshApplicationChecklist });
 
 function syncTopUpRoute(root) {
   const program = root?.querySelector('[name="program"]'),
@@ -3064,3 +3065,13 @@ function reportsView(...args) {
 }
 
 document.addEventListener('change',event=>{if(event.target.matches('form[data-form="createExternalAccount"] [name="accountType"]')){const panel=event.target.form.querySelector('[data-agent-team]');if(panel)panel.hidden=event.target.value==='student';}});
+
+
+// Keep the referral selector out of unrelated intake forms.
+document.addEventListener('change',e=>{
+ if(e.target.name!=='source'||!(e.target instanceof HTMLSelectElement))return;
+ const field=e.target.form?.querySelector('[data-referral-field]'),select=field?.querySelector('select');
+ if(!field||!select)return;
+ const show=e.target.value==='Referral';field.hidden=!show;select.disabled=!show;select.required=show;
+ field.style.display=show?'':'none';
+});

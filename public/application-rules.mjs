@@ -17,3 +17,6 @@ export function validateSubmission(app){
 }
 export function isApplication(a){return !!(a.proceededAt||a.submittedAt||a.historical||a.status!=='In review'||a.documents?.length);}
 
+
+
+export const VISA_DOC_CATEGORIES=[...new Set([...DOC_CATEGORIES,'CAS/LOA/LOE/Admission Letter','Bank Statement','NYSC Certificate','Sponsorship Letter','Consent Letter'])];

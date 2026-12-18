@@ -92,7 +92,7 @@ export function visaViews({
         ? `<div class="formgrid">${choose('Visa status', 'status', selectOptions(VISA_STATUSES, v.status))}${choose('Visa application type', 'type', selectOptions(['Study visa', 'Visit visa', 'Tourism visa'], v.type))}${field('Passport / reference', 'passport', v.passport)}${field('Planned travel date', 'travelDate', v.travelDate, 'date')}${field('Visa appointment date', 'appointmentDate', v.appointmentDate, 'date')}${field('Application reference', 'reference', v.reference)}${['Owner', 'Operations', 'Relationship Management'].includes(me().accessRole) ? choose('Assign Visa task to staff', 'assigneeId', staffOptions(v.assigneeId, me().accessRole === 'Relationship Management' ? state.staff.filter((u) => u.id === actor || u.managerId === actor) : state.staff)) : ''}${area('Visa working notes', 'notes', v.notes)}</div><div class="docbox"><p class="hint">Upload payment receipts from the Payment register only.</p><label for="files">Visa documents</label><input id="files" type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png,.docx"><p class="hint">Upload together, then choose categories. Images convert to PDF; maximum 10 MB per file.</p><div id="bulkCategories"></div></div>`
         : `<div class="detailgrid"><div><small>Visa type</small>${esc(v.type)}</div><div><small>Status</small>${badge(v.status)}</div></div>`) +
       '<h3>Visa documents</h3>' +
-      (edit ? documentCategories(v.documents || []) : docsList(v.documents || [])) +
+      (edit ? documentCategories(v.documents || [], false, true) : docsList(v.documents || [])) +
       '<h3 style="margin-top:20px">Linked application documents</h3>' +
       docsList(appBy(v.appId).documents) +
       `<div class="inline-actions">${edit ? button('Payment · create register record', 'visaPayment', id) : ''}${button('View linked Application', 'app', v.appId)}</div>`;
@@ -100,3 +100,4 @@ export function visaViews({
   }
   return { visaView, visaTable, visaDialog };
 }
+
