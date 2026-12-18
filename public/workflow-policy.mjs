@@ -5,7 +5,7 @@ export const complianceRequired=s=>workflowActive(s)||teamWorkflow(s);
 const staff=(s,id)=>s.staff.find(u=>u.id===id);
 export const isMarketing=(s,id)=>staff(s,id)?.accessRole==='Marketing Team'&&!staff(s,id)?.frozen&&!staff(s,id)?.loggedOut;
 export function marketingContacts(s,l){const r=(s.referrals||[]).find(r=>r.id===(l?.referralId||l?.studentAccountId)),root=r?.parentAgentId?(s.referrals||[]).find(x=>x.id===r.parentAgentId):r;const id=root?.marketingId||l?.marketingId;return isMarketing(s,id)?[id]:[];}
-export const referralCommunicator=(s,actor,l)=>!workflowActive(s)||!(l?.referralId||l?.studentAccountId)||['Owner','Operations','Relationship Management'].includes(staff(s,actor)?.accessRole)||marketingContacts(s,l).includes(actor);
+export const referralCommunicator=(s,actor,l)=>{const u=staff(s,actor);if(!u||u.frozen||u.loggedOut)return false;if(l?.referralId)return ['Owner','Operations','Relationship Management'].includes(u.accessRole)||marketingContacts(s,l).includes(actor);return !workflowActive(s)||!l?.studentAccountId||['Owner','Operations','Relationship Management'].includes(u.accessRole)||marketingContacts(s,l).includes(actor);};
 export function isStatement(d){
  return /^(?:personal statement|statement of purpose|sop|motivation letter)$/i.test(String(d?.category||'').trim())||
  /(?:^|[^a-z])(?:personal[\s_-]*statement|statement[\s_-]*of[\s_-]*purpose|sop)(?:[^a-z]|$)/i.test(d?.name||'');
@@ -129,3 +129,4 @@ export function assignAdmissionOwner(s,l,target,actor,at){
  l.applicationAssignedBy=actor;l.assignedAt=at;
  return t;
 }
+
