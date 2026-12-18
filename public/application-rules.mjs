@@ -2,7 +2,7 @@ export const PROGRAMS=['Foundation','Diploma','International Year 1 / Direct BSc
 const school=['CV','Passport','WAEC / NECO','WAEC / NECO PIN','Personal statement'];
 const refs=['Academic reference','Work reference'];
 const masters=[...school.filter(t=>t!=='WAEC / NECO PIN'),'Degree certificate','Transcript',...refs];
-export const DOC_CATEGORIES=[...new Set([...masters,"A' levels certificate",'ND certificate','ND transcript','HND certificate','HND transcript','IELTS','Research proposal','Thesis','Other'])];
+export const DOC_CATEGORIES=[...new Set([...masters,"A' levels certificate",'ND certificate','ND transcript','HND certificate','HND transcript','IELTS','Research proposal','Thesis','Conditional offer','Unconditional offer','Other'])];
 export function requiredFor(app={}){
  let required=['Foundation','Diploma'].includes(app.program)?school:['Undergraduate / Year 1','International Year 1 / Direct BSc'].includes(app.program)?[...school,"A' levels or ND certificate",'ND transcript']:app.program==='Top-Up'?(app.topUpQualification==='Third-class BSc'?[...masters]:[...school,"A' levels or ND certificate",'ND transcript','HND certificate','HND transcript',...refs]):['Master - research','PhD'].includes(app.program)?[...masters,'Research proposal']:masters;
  return [...required,...(app.englishRequired==='Yes'?['IELTS']:[])];
