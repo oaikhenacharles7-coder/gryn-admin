@@ -11,6 +11,9 @@ test('health: compiled CRM cold sign in and menus on constrained networks',async
  test.setTimeout(300000);
  execFileSync(process.execPath,['scripts/build.mjs'],{env:{...process.env,VERCEL_ENV:'production',GRYN_STAFF_MODULES:'true',GRYN_FOCUS_DASHBOARD:'true',GRYN_WORKFLOW_AUTOMATION:'true',GRYN_SECURITY_V2:'true',GRYN_COMPACT_SAVES:'true'},stdio:'pipe'});
  const root=resolve('.vercel/output/static'),state=migrate();
+ const login=readFileSync(resolve(root,'index.html'),'utf8'),dashboard=readFileSync(resolve(root,'dashboard.html'),'utf8'),staff=readFileSync(resolve(root,'staff.html'),'utf8');
+ const brand=login.match(/\/features\/brand-[a-f0-9]+\.webp/)?.[0];
+ expect(brand).toBeTruthy();expect(dashboard).toContain(brand);expect(staff).toContain(brand);expect(statSync(resolve(root,'.'+brand)).size).toBeLessThan(40000);
  state.workflowPolicy='team-compliance-v2';
  // Two distinct synthetic accounts; no production records, credentials or network requests.
  for(const {actor,kbps,latency,width} of [{actor:'demo-owner',kbps:1500,latency:150,width:1280},{actor:'demo-owner',kbps:400,latency:400,width:1280},{actor:'demo-ops',kbps:400,latency:400,width:390}]){
@@ -27,7 +30,7 @@ test('health: compiled CRM cold sign in and menus on constrained networks',async
   else if(path.startsWith('/api/'))body=JSON.stringify({ok:true,messages:[],notifications:[],tasks:[]});
   else{
    let f=resolve(root,'.'+(path==='/'?'/index.html':path));if(!f.startsWith(root+'/')||!existsSync(f)||!statSync(f).isFile()){res.writeHead(404);return res.end()}
-   body=readFileSync(f);type=path.endsWith('.mjs')||path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':path.endsWith('.png')?'image/png':path.endsWith('.svg')?'image/svg+xml':path.endsWith('.jpg')||path.endsWith('.jpeg')?'image/jpeg':'text/html';
+   body=readFileSync(f);type=path.endsWith('.mjs')||path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':path.endsWith('.webp')?'image/webp':path.endsWith('.png')?'image/png':path.endsWith('.svg')?'image/svg+xml':path.endsWith('.jpg')||path.endsWith('.jpeg')?'image/jpeg':'text/html';
   }
   const data=gzipSync(body);bytes+=data.length;res.writeHead(status,{'Content-Type':type,'Content-Encoding':'gzip','Cache-Control':path.startsWith('/features/')?'public,max-age=31536000,immutable':'no-store'});res.end(data);
  });
