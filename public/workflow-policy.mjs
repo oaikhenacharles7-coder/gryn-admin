@@ -10,6 +10,8 @@ export function isStatement(d){
  return /^(?:personal statement|statement of purpose|sop|motivation letter)$/i.test(String(d?.category||'').trim())||
  /(?:^|[^a-z])(?:personal[\s_-]*statement|statement[\s_-]*of[\s_-]*purpose|sop)(?:[^a-z]|$)/i.test(d?.name||'');
 }
+export function isOfferDocument(d){return ['Conditional offer','Unconditional offer'].includes(d?.category);}
+export function isApplicationSpecificDocument(d){return isStatement(d)||isOfferDocument(d);}
 export function repeatApplication(s,a){
  if(!a?.leadId)return false;
  if(a.documentsInheritedFrom)return true;
@@ -29,7 +31,7 @@ export function reuseReview(s,a){
  const files=[...(a.documents||[]),...(lead?.caseDocuments||[])].filter(visible);
  const reused=[],pending=[];
  for(const d of new Map(files.map(d=>[d.id,d])).values()){
-  if(isStatement(d))continue;
+  if(isApplicationSpecificDocument(d))continue;
   let match;
   if(eligible)for(const src of prior){
    const r=src.complianceApproval;
@@ -59,7 +61,7 @@ export function reviewEvidence(s,a){
  if(repeatApplication(s,a)&&!check.own)throw Error('Upload a separate personal statement for this application before approval.');
  return check.reused;
 }
-const docs=rows=>(rows||[]).map(({id,category,name,size})=>({id,category,name,size}));
+const docs=rows=>(rows||[]).filter(d=>!isOfferDocument(d)).map(({id,category,name,size})=>({id,category,name,size}));
 export function approvalSnapshot(s,a,v){const l=s.leads.find(l=>l.id===a.leadId)||{};return JSON.stringify({student:l.name,leadDocuments:docs(l.caseDocuments),documents:docs(a.documents),visaDocuments:docs(v?.documents),school:a.school,course:a.course,program:a.program,country:a.country,qualification:a.topUpQualification,refusal:a.refusalHistory,refusalDetails:a.refusalDetails,note:a.incompleteDocumentsNote});}
 export function approvalCurrent(s,a,v){const r=(v||a)?.complianceApproval;return !!(r?.status==='Approved'&&(v||reuseValid(s,a))&&r.snapshot===approvalSnapshot(s,a,v)&&['Relationship Management','Operations'].includes(staff(s,r.by)?.accessRole));}
 export function assertCompliance(s,a,v){if(complianceRequired(s)&&!approvalCurrent(s,a,v))throw Error('Document compliance approval is required from a Relationship Manager or Operations.');}

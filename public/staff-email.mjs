@@ -7,10 +7,11 @@ async function call(path,body){
  const start=performance.now();
  let ok=false;
  try{
-  const r=await fetch('/api/gryn/staff-mail/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{signal:AbortSignal.timeout?.(window.grynLow?90000:30000)})});
+  const r=await fetch('/api/gryn/staff-mail/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{signal:AbortSignal.timeout?.(path.startsWith('inbox?')?20000:path.startsWith('unread')?15000:window.grynLow?90000:30000)})});
   let d;try{d=await r.json();}catch{throw Error('Email service could not be reached. Please retry.');}
   if(!r.ok)throw Error(d.error||'Email operation failed.');
   ok=true;return d;
+ }catch(error){if(error.name==='TimeoutError'&&path.startsWith('inbox?'))throw Error('The mailbox has not responded within 20 seconds. Select Retry loading inbox.');throw error;
  }finally{
   document.dispatchEvent(new CustomEvent('gryn-mail-timing',{detail:{ok,ms:Math.round(performance.now()-start)}}));
  }
@@ -161,7 +162,7 @@ ${tool('clear','Clear search')}${tool('options','Search options','setup')}</form
 <div data-options hidden><span>Search this folder with from:, to:, subject: or "exact phrase".</span>
 <button data-filter="is:unread">Unread</button><button data-filter="is:read">Read</button><button data-filter="is:starred">Starred</button></div>
 <div data-mail-notices></div><div class="gm-grid"><div class="gm-side"><button data-email-page="compose">${icon('compose')}Compose</button>
-${Object.entries(folders).map(([key,name])=>`<button data-folder="${key}">${icon(key)}${name}</button>`).join('')}
+${Object.entries(folders).map(([key,name])=>`<button data-folder="${key}">${icon(key)}${name}${key==='inbox'?'<span data-inbox-unread aria-label="Unread count unavailable" title="Total unread inbox messages">—</span>':''}</button>`).join('')}
 <button data-email-page="activity">${icon('activity')}Work activity</button></div>
 <div class="gm-paper"><div data-mail-status role="status">Loading mailbox…</div><div data-mail-content></div></div></div>
 <div data-dock hidden></div></section>`;
@@ -170,16 +171,26 @@ const $=s=>root.querySelector(s),pane=$('[data-mail-content]'),status=$('[data-m
 let mailboxId='',isSample=false;
 let requestMail=(path,body)=>!mailboxId||path==='status'||path==='activity'?call(path,body):body?call(path,{...body,mailboxId}):call(path+(path.includes('?')?'&':'?')+'mailboxId='+encodeURIComponent(mailboxId));
 let info,busy=false,draft=null,folder='inbox',query='',history=[],cursor=null,epoch=0;
+let unreadCount=null,lastMutationAt=0,unreadSeq=0,unreadTimer,pollTimer;
+const countBadge=$('[data-inbox-unread]');
+function setUnread(value){unreadCount=Number.isSafeInteger(value)&&value>=0?value:null;countBadge.textContent=unreadCount===null?'—':String(unreadCount);countBadge.setAttribute('aria-label',unreadCount===null?'Unread count unavailable':unreadCount+' unread inbox messages');}
+async function refreshUnread(){if(!root.isConnected||!info?.connected||!info?.networkEnabled||document.hidden||navigator.onLine===false)return;const seq=++unreadSeq,box=mailboxId;try{const d=await requestMail('unread');if(root.isConnected&&box===mailboxId&&seq===unreadSeq&&Number.isSafeInteger(d.unreadCount))setUnread(d.unreadCount);}catch{}}
+function scheduleUnread(){clearTimeout(unreadTimer);unreadTimer=setTimeout(refreshUnread,500);}
+function confirmedChange(m,action,openedFolder,result){lastMutationAt=Date.now();unreadSeq++;if(Number.isSafeInteger(result?.unreadCount)){setUnread(result.unreadCount);return;}if(unreadCount!==null){let delta=0;if(openedFolder==='inbox'){if(action==='read'&&!m.seen)delta=-1;if(action==='unread'&&m.seen)delta=1;if(['archive','spam','trash'].includes(action)&&!m.seen)delta=-1;}else if(action==='inbox'&&!m.seen)delta=1;if(delta)setUnread(Math.max(0,unreadCount+delta));}scheduleUnread();}
+const countEvents=new AbortController();
+document.addEventListener('gryn-inbox-total',event=>{const d=event.detail;if(!mailboxId&&root.isConnected&&d?.startedAt>=lastMutationAt&&Number.isSafeInteger(d.unreadCount)){unreadSeq++;setUnread(d.unreadCount);}}, {signal:countEvents.signal});
+function pollUnread(){if(root.isConnected&&mailboxId&&!busy)refreshUnread();if(root.isConnected)pollTimer=setTimeout(pollUnread,60000);}
+pollTimer=setTimeout(pollUnread,60000);
 const layout=()=>root.classList.toggle('compact',root.clientWidth<760);
 layout();
 const resize=new ResizeObserver(layout);
 resize.observe(root);
-const removal=new MutationObserver(()=>{if(!root.isConnected){resize.disconnect();removal.disconnect();}});
+const removal=new MutationObserver(()=>{if(!root.isConnected){resize.disconnect();removal.disconnect();countEvents.abort();clearTimeout(pollTimer);clearTimeout(unreadTimer);}});
 removal.observe(document.body,{subtree:true,childList:true});
 const summaries=new Map();
 async function folderPage(options,useRecent){
  const key=options.toString(),saved=summaries.get(key);
- if(useRecent&&saved&&Date.now()-saved.at<30000)return saved.page;
+ if(useRecent&&saved&&Date.now()-saved.at<30000)return {...saved.page,unreadCount:undefined};
  const page=await requestMail('inbox?'+key);
  if(summaries.size>=3)summaries.delete(summaries.keys().next().value);
  summaries.set(key,{at:Date.now(),page});
@@ -220,6 +231,7 @@ async function list(before=null,trail=[],pending=null,advance=false,useRecent=fa
   throw result.error;
  }
  const data=result.data;
+ if(Number.isSafeInteger(data.unreadCount)){unreadSeq++;setUnread(data.unreadCount);}else if(unreadCount===null)scheduleUnread();
  if(data.folder!==source())throw Error('Install the matching mail service update to enable folders and search.');
  cursor=before;history=trail;highlight();
  const actions=['archive','spam','trash',...(source()==='inbox'?[]:['inbox'])].filter(a=>a!==source());
@@ -246,7 +258,7 @@ async function list(before=null,trail=[],pending=null,advance=false,useRecent=fa
  run('prev',()=>list(trail.at(-1),trail.slice(0,-1),null,false,true),!trail.length);
  run('next',()=>list(data.before,[...trail,before]),!data.before);
  run('reload',()=>list(cursor,history));
- async function change(m,action){summaries.clear();await requestMail('action',{uid:m.uid,uidValidity:m.uidValidity,folder:source(),action});}
+ async function change(m,action,openedFolder=source()){summaries.clear();const box=mailboxId;const result=await requestMail('action',{uid:m.uid,uidValidity:m.uidValidity,folder:openedFolder,action});if(root.isConnected&&box===mailboxId)confirmedChange(m,action,openedFolder,result);return result;}
  for(const action of [...actions,'read','unread'])run(action,async()=>{
   const items=checked().map(r=>data.messages[rows.indexOf(r)]);
   if(actions.includes(action)&&!confirm(labels[action]+' · '+items.length+' message(s)?'))return;
@@ -367,7 +379,7 @@ async function list(before=null,trail=[],pending=null,advance=false,useRecent=fa
    for(const button of reader.querySelectorAll('[data-action]'))button.onclick=()=>guard(async()=>{
     const action=button.dataset.action;
     if(actions.includes(action)&&!confirm((action==='trash'?'Move this message to Trash':labels[action])+'?'))return;
-    await change(m,action);
+    await change(message,action,openedFolder);
     if(actions.includes(action)){if(row.isConnected)row.remove();if(request!==selection)return;await list(cursor,history);return;}
     if(action==='star'||action==='unstar'){
      const active=action==='star';message.starred=active;row.querySelector('[data-mark]').setAttribute('aria-pressed',String(active));button.dataset.action=active?'unstar':'star';button.textContent=active?'Unstar':'Star';button.setAttribute('aria-pressed',String(active));
@@ -376,13 +388,13 @@ async function list(before=null,trail=[],pending=null,advance=false,useRecent=fa
     }
    });
    if(source()==='inbox')reader.querySelector('[data-handled]').onclick=()=>guard(async()=>{
-    summaries.clear();await requestMail('handled',{reference:m.uidValidity+':'+m.uid});
+    summaries.clear();const outcome=await requestMail('handled',{reference:m.uidValidity+':'+m.uid});confirmedChange(message,'read',openedFolder,outcome);
     markSeen(true);
     status.textContent='Email marked read and recorded as handled.';
    });
    if(row.dataset.seen!=='true'){
     toggle.disabled=true;
-    try{await requestMail('action',{action:'read',uid:m.uid,uidValidity:m.uidValidity,folder:openedFolder});markSeen(true);}
+    try{await change(message,'read',openedFolder);markSeen(true);}
     catch{if(request===selection)status.textContent='Message opened. Read status could not be saved. Use Mark read to retry.';}
     finally{toggle.disabled=false;}
    }

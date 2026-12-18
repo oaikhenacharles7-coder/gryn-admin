@@ -167,3 +167,6 @@ body[data-page="email"] .shell main > .page-heading {display:none!important}
  #staffEmailWorkspace.gm:not(.compact) .mail-reading [data-mail-open] small {font-size:10px}
  #staffEmailWorkspace.gm:not(.compact) .mail-reading .gm-row {padding-inline:7px;grid-template-columns:16px 28px minmax(0,1fr)}
 }
+
+/* Exact server-wide inbox unread total, independent of current page. */
+[data-inbox-unread]{margin-inline-start:auto;min-width:1.8em;padding:2px 6px;border-radius:999px;background:#ede4f1;color:#512453;font-weight:700;font-size:.78em;font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap}
