@@ -119,9 +119,11 @@ export async function packageDashboards(output) {
     return '/features/'+name;
   };
   const core=asset('core',code,'mjs');
+  // Preserve the original brand artwork, but reuse a compact content-addressed image at rendered size.
+  const brand=asset('brand',fs.readFileSync(path.join('public','brand-logo-compact.webp')),'webp');
   const loginPath = path.join(output,'index.html');
   if (fs.existsSync(loginPath)) {
-    let login=fs.readFileSync(loginPath,'utf8');
+    let login=fs.readFileSync(loginPath,'utf8').replaceAll('/brand-logo.png',brand);
     const links=/<link rel="stylesheet" href="\/([\w.-]+\.css)(?:\?[^"]*)?">/g;
     const files=Array.from(login.matchAll(links),m=>m[1]);
     if(files.length){
@@ -136,7 +138,7 @@ export async function packageDashboards(output) {
   const styles = new Map();
   for (const name of ['dashboard.html', 'staff.html']) {
     const out = path.join(output, name);
-    let html = fs.readFileSync(out, 'utf8');
+    let html = fs.readFileSync(out, 'utf8').replaceAll('/brand-logo.png',brand);
     const links = /<link rel="stylesheet" href="\/?([\w.-]+\.css)(?:\?[^"]*)?">/g;
     const files = [...new Set([...html.matchAll(links)].map((m) => m[1]))];
     await Promise.all(
