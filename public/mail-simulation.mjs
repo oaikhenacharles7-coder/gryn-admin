@@ -2,6 +2,7 @@
 export function makeMailSimulation(initial) {
   const messages = initial.map(message => ({ ...message, folder: 'inbox' }));
   let sequence = messages.length;
+  const unreadCount=()=>messages.filter(m=>m.folder==='inbox'&&!m.seen).length;
   return async function simulate(path, body) {
     const url = new URL(path, 'https://preview.invalid/');
     const folder = url.searchParams.get('folder') || 'inbox';
@@ -9,7 +10,7 @@ export function makeMailSimulation(initial) {
       const query = (url.searchParams.get('q') || '').toLowerCase().trim();
       const filters = query.split(/\s+/);
       return {
-        folder, before: null,
+        folder, before: null, unreadCount:unreadCount(),
         messages: messages.filter(message => message.folder === folder && filters.every(term => {
           if (term === 'is:read') return message.seen;
           if (term === 'is:unread') return !message.seen;
@@ -18,6 +19,7 @@ export function makeMailSimulation(initial) {
         })).map(({ attachments, text, ...summary }) => summary),
       };
     }
+    if (url.pathname === '/unread') return {unreadCount:unreadCount()};
     if (url.pathname === '/message') {
       const message = messages.find(m => m.uid === url.searchParams.get('uid') && m.folder === folder);
       if (!message) throw Error('Sample message not found.');
@@ -32,7 +34,7 @@ export function makeMailSimulation(initial) {
         case 'inbox': case 'archive': case 'spam': case 'trash': message.folder = body.action; break;
         default: throw Error('This action is unavailable in the sample mailbox.');
       }
-      return { ok: true };
+      return { ok: true, unreadCount:unreadCount() };
     }
     if (url.pathname === '/send') {
       messages.unshift({
@@ -47,7 +49,7 @@ export function makeMailSimulation(initial) {
       const uid = String(body.reference).split(':').at(-1);
       const message = messages.find(m => m.uid === uid);
       if (message) message.seen = true;
-      return { ok: true };
+      return { ok: true, unreadCount:unreadCount() };
     }
     if (url.pathname === '/activity') return { summary: [], activity: [], periodDays: 7 };
     throw Error('This operation is unavailable in the sample mailbox.');
