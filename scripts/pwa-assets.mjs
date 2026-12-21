@@ -7,6 +7,20 @@ export const manifest = {
  icons:[192,512].map(size=>({src:'/gryn-app-'+size+'.png',sizes:size+'x'+size,type:'image/png',purpose:'any maskable'})),
  shortcuts:[{name:'Admin sign in',url:'/admin_login'},{name:'Staff sign in',url:'/staff_login'}]
 };
+// Apply this only to production-packaged internal workspace shells, not API or recovery pages.
+export function protectInstalledShell(source){
+ const boot='<style>html:not([data-gryn-installed]) body{visibility:hidden!important}</style><script>window.grynInstalled=matchMedia("(display-mode: standalone)").matches||matchMedia("(display-mode: window-controls-overlay)").matches||navigator.standalone===true;if(window.grynInstalled)document.documentElement.setAttribute("data-gryn-installed","");else location.replace("/install.html");</script>';
+ // Guard classic inline scripts, including the initial state request, before they execute.
+ // The external dashboard module is itself triggered from an inline script.
+ const guarded=source.replace(/<script>([\s\S]*?)<\/script>/g,(_,code)=>'<script>if(window.grynInstalled){'+code+'}</script>');
+ // The compiled dashboard startup is a module with dynamic imports; guard it as well.
+ const modules=guarded.replace(/<script type="module">([\s\S]*?)<\/script>/g,(_,code)=>{
+  // Login has static imports at the start. Keep imports at module scope and gate the body.
+  const imports=code.match(/^(?:\s*import\s+[^;]+;)+/)?.[0]||'';
+  return '<script type="module">'+imports+'if(window.grynInstalled){'+code.slice(imports.length)+'}</script>';
+ });
+ return modules.replace('<head>','<head>'+boot);
+}
 export function packageInstallable(output){
  for(const size of [192,512]) fs.writeFileSync(path.join(output,'gryn-app-'+size+'.png'),Buffer.from(icons[size],'base64'));
  fs.writeFileSync(path.join(output,'gryn.webmanifest'),JSON.stringify(manifest,null,2));
@@ -15,7 +29,7 @@ export function packageInstallable(output){
   const file=path.join(output,name);
   let source=fs.readFileSync(file,'utf8');
   if(!source.includes('</head>')||!source.includes('</body>'))throw Error('Missing app HTML shell: '+name);
-  source=source.replace('</head>',head+'</head>').replace('</body>','<script type="module" src="/gryn-app.mjs"></script></body>');
+  source=protectInstalledShell(source).replace('</head>',head+'</head>').replace('</body>','<script type="module" src="/gryn-app.mjs"></script></body>');
   fs.writeFileSync(file,source);
  }
 }

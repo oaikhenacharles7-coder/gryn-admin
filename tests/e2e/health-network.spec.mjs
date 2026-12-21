@@ -37,6 +37,8 @@ test('health: compiled CRM cold sign in and menus on constrained networks',async
  await new Promise(r=>server.listen(0,'127.0.0.1',r)); const origin='http://127.0.0.1:'+server.address().port;
  const context=await browser.newContext({viewport:{width,height:800}});
  try{
+ // Synthetic installed-app display mode; no production bypass or credential.
+ await context.addInitScript(()=>{const original=window.matchMedia.bind(window);window.matchMedia=q=>q==='(display-mode: standalone)'?{...original(q),matches:true,media:q}:original(q);});
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message.slice(0,130)));
  // Hard block cross-origin traffic without Playwright routing, preserving HTTP browser caching.
  const cdp=await context.newCDPSession(page);await cdp.send('Network.enable');await cdp.send('Network.setBlockedURLs',{urls:['https://*']});
@@ -61,5 +63,32 @@ test('health: compiled CRM cold sign in and menus on constrained networks',async
  }
  speed.loginCalls=loginCalls;speed.stateCalls=stateCalls;speed.errors=errors.slice(0,4);console.log('HEALTH_BENCH '+JSON.stringify(speed));expect(loginCalls).toBe(1);expect(errors).toEqual([]);
  }finally{await context.close();server.closeAllConnections();await new Promise(r=>server.close(r))}
+ }
+});
+
+
+test('ordinary browser opens installation page without reading protected CRM state',async({browser})=>{
+ const root=resolve('.vercel/output/static');
+ if(!existsSync(resolve(root,'install.html')))execFileSync(process.execPath,['scripts/build.mjs'],{env:{...process.env,VERCEL_ENV:'production'},stdio:'pipe'});
+ for(const width of [390,1280]){
+  const context=await browser.newContext({viewport:{width,height:800},serviceWorkers:'block'});
+  try{
+   const page=await context.newPage();let api=0;
+   await page.route('https://install.test/**',route=>{
+    const p=new URL(route.request().url()).pathname;
+    if(p.startsWith('/api/')){api++;return route.fulfill({status:401,body:'{}'});}
+    const path=resolve(root,'.'+(p==='/'||p==='/admin_login'||p==='/staff_login'?'/index.html':p));
+    if(!path.startsWith(root+'/')||!existsSync(path)||!statSync(path).isFile())return route.fulfill({status:404,body:''});
+    return route.fulfill({path,...(p.endsWith('.mjs')?{contentType:'text/javascript'}:{})});
+   });
+   for(const path of ['/','/admin_login','/staff_login','/dashboard.html','/staff.html']){
+    await page.goto('https://install.test'+path);
+    await expect(page).toHaveURL('https://install.test/install.html');
+    await expect(page.getByRole('heading',{name:'Install GRYN CRM'})).toBeVisible();
+    await expect(page.locator('#email')).toHaveCount(0);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+   }
+   expect(api).toBe(0);
+  }finally{await context.close();}
  }
 });

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import vm from 'node:vm';
-import {manifest,packageInstallable} from '../scripts/pwa-assets.mjs';
+import {manifest,packageInstallable,protectInstalledShell} from '../scripts/pwa-assets.mjs';
 import {configuration} from '../scripts/build.mjs';
 
 test('only internal app shells gain an installable, role-aware manifest and valid icons',()=>{
@@ -53,4 +53,15 @@ test('social routes, navigation shortcuts, permission grants, and feature bundle
  assert.match(read('public/enterprise.mjs'),/k!=='social'/);
  assert.doesNotMatch(read('public/feature-loader.mjs'),/social-workspace|social-setup/);
  assert.doesNotMatch(read('scripts/dashboard-build.mjs'),/social-workspace|social-setup/);
+});
+
+test('installed gate redirects browser visits before requesting workspace and allows standalone app',()=>{
+ const shell=protectInstalledShell('<html><head><script>window.loaded=true;</script></head><body><script type="module">window.moduleLoaded=true;</script></body></html>');
+ for(const installed of [true,false]){
+  let redirect='',marked=false;const window={};
+  const ctx={window,matchMedia:()=>({matches:installed}),navigator:{standalone:false},document:{documentElement:{setAttribute:()=>marked=true}},location:{replace:v=>redirect=v}};
+  for(const [,code] of shell.matchAll(/<script(?: type="module")?>([\s\S]*?)<\/script>/g))vm.runInNewContext(code,ctx);
+  assert.equal(redirect,installed?'':'/install.html');
+  assert.equal(marked,installed);assert.equal(Boolean(window.loaded),installed);assert.equal(Boolean(window.moduleLoaded),installed);
+ }
 });
