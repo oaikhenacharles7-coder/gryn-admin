@@ -6,22 +6,23 @@ using System.Windows.Forms;
 
 static class Program {
  const string Home = "https://gryn-admin-cyan.vercel.app";
- const string Version = "1.0.0";
+ const string Version = "1.0.1";
  static bool Trusted(string value) => Uri.TryCreate(value, UriKind.Absolute, out var u) && u.Scheme == "https" && u.Host == "gryn-admin-cyan.vercel.app" && u.Port == 443 && u.UserInfo.Length == 0;
  static void External(string url) {
   if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == "https" && u.UserInfo.Length == 0 &&
-     MessageBox.Show("Open this link in your browser?\n"+u.Host,"GRYN CRM",MessageBoxButtons.YesNo)==DialogResult.Yes)
+     MessageBox.Show("Open this link in your browser?\n"+u.Host,"GII CRM",MessageBoxButtons.YesNo)==DialogResult.Yes)
    Process.Start(new ProcessStartInfo(u.AbsoluteUri){UseShellExecute=true});
  }
  [STAThread] static void Main(string[] args) {
   if (args.Contains("--self-test")) { Environment.ExitCode=Trusted(Home)&&!Trusted("http://gryn-admin-cyan.vercel.app")&&!Trusted(Home+".evil.net")&&!Trusted("https://evil.net@gryn-admin-cyan.vercel.app")?0:1; return; }
   ApplicationConfiguration.Initialize();
-  using var form=new Form{Text="GRYN CRM — Admin & Staff",Width=1360,Height=850,MinimumSize=new(360,500),StartPosition=FormStartPosition.CenterScreen};
+  using var form=new Form{Text="GII CRM — Admin & Staff",Width=1360,Height=850,MinimumSize=new(360,500),StartPosition=FormStartPosition.CenterScreen};
+  form.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   using var view=new WebView2{Dock=DockStyle.Fill};
   var toolbar=new ToolStrip{Dock=DockStyle.Top,GripStyle=ToolStripGripStyle.Hidden};
   toolbar.Items.Add("Home",null,(_,_)=>view.CoreWebView2?.Navigate(Home+"/"));
   toolbar.Items.Add("Refresh",null,(_,_)=>view.CoreWebView2?.Reload());
-  toolbar.Items.Add("Version 1.0.0",null,async (_,_)=>await CheckUpdates(form,true));
+  toolbar.Items.Add("Version 1.0.1",null,async (_,_)=>await CheckUpdates(form,true));
   form.Controls.Add(view); form.Controls.Add(toolbar);
   form.Shown+=async (_,_)=>{
    try {
@@ -36,7 +37,7 @@ static class Program {
     core.NewWindowRequested+=(_,e)=>{e.Handled=true;if(e.IsUserInitiated){if(Trusted(e.Uri))core.Navigate(e.Uri);else External(e.Uri);}};
     core.Navigate(Home+"/");
     await CheckUpdates(form,false);
-   } catch(Exception) { MessageBox.Show("Unable to start GRYN CRM. Check your internet connection and install Microsoft Edge WebView2 Runtime if missing.","GRYN CRM"); }
+   } catch(Exception) { MessageBox.Show("Unable to start GII CRM. Check your internet connection and install Microsoft Edge WebView2 Runtime if missing.","GII CRM"); }
   };
   Application.Run(form);
  }
@@ -49,9 +50,9 @@ static class Program {
    var release=json.RootElement.GetProperty("windows");
    var newer=release.GetProperty("version").GetString();
    if(System.Version.TryParse(newer,out var v)&&v>System.Version.Parse(Version)&&release.GetProperty("published").GetBoolean()) {
-    if(MessageBox.Show("GRYN CRM "+newer+" is available. Review the official download page?","GRYN CRM update",MessageBoxButtons.YesNo)==DialogResult.Yes)
+    if(MessageBox.Show("GII CRM "+newer+" is available. Review the official download page?","GII CRM update",MessageBoxButtons.YesNo)==DialogResult.Yes)
      Process.Start(new ProcessStartInfo(Home+"/install.html"){UseShellExecute=true});
-   } else if(manual)MessageBox.Show("No newer published Windows release.","GRYN CRM");
-  } catch {if(manual)MessageBox.Show("Update check unavailable. Please try again later.","GRYN CRM");}
+   } else if(manual)MessageBox.Show("No newer published Windows release.","GII CRM");
+  } catch {if(manual)MessageBox.Show("Update check unavailable. Please try again later.","GII CRM");}
  }
 }

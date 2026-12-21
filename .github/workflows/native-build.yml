@@ -1,4 +1,4 @@
-name: GRYN native installers
+name: GII native installers
 on:
   push:
     branches: ['release/gryn-native-*']
@@ -13,6 +13,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - name: Prepare GII icon
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("$pwd/native/windows/gii.ico",[Convert]::FromBase64String((Get-Content native/branding/gii.ico.b64 -Raw).Trim()))
       - name: Build Windows app
         shell: pwsh
         run: dotnet publish native/windows/GRYN.CRM.csproj -c Release -r win-x64 --self-contained true -o out/windows
@@ -32,7 +36,7 @@ jobs:
       - name: Verify silent install and uninstall
         shell: pwsh
         run: |
-          $p=Start-Process -FilePath "$pwd/dist/GRYN-CRM-Setup-1.0.0.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=""' -Wait -PassThru
+          $p=Start-Process -FilePath "$pwd/dist/GII-CRM-Setup-1.0.1.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=""' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Install failed" }
           $app="$env:LOCALAPPDATA\Programs\GRYN CRM\GRYN.CRM.exe"
           if (!(Test-Path $app)) { throw "Installed app missing" }
@@ -43,7 +47,7 @@ jobs:
           Get-FileHash dist/*.exe -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: gryn-windows-1.0.0
+          name: gii-windows-1.0.1
           path: dist/*.exe
   android:
     runs-on: ubuntu-latest
@@ -60,17 +64,46 @@ jobs:
         with:
           packages: "platform-tools"
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Prepare GII launcher icon
+        run: |
+          mkdir -p native/android/app/src/main/res/drawable-nodpi
+          base64 -d native/branding/gii.png.b64 > native/android/app/src/main/res/drawable-nodpi/gii.png
       - run: gradle -p native/android lintRelease assembleRelease assembleDebug
       - name: Inspect packages and verify test signature
         run: |
           mkdir -p dist
-          cp native/android/app/build/outputs/apk/release/app-release-unsigned.apk dist/GRYN-CRM-1.0.0-unsigned.apk
-          cp native/android/app/build/outputs/apk/debug/app-debug.apk dist/GRYN-CRM-1.0.0-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/GRYN-CRM-1.0.0-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/GRYN-CRM-1.0.0-unsigned.apk | head -12
+          cp native/android/app/build/outputs/apk/release/app-release-unsigned.apk dist/GII-CRM-1.0.1-unsigned.apk
+          cp native/android/app/build/outputs/apk/debug/app-debug.apk dist/GII-CRM-1.0.1-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/GII-CRM-1.0.1-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/GII-CRM-1.0.1-unsigned.apk | head -12
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 dist/GII-CRM-1.0.1-unsigned.apk
           cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" dist/apksigner.jar
           sha256sum dist/*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: gryn-android-1.0.0
+          name: gii-android-1.0.1
           path: dist/*
+      - name: Enable emulator acceleration
+        run: |
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+      - name: Android emulator install, launch and fold-size smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: |
+            adb install -r dist/GII-CRM-1.0.1-test.apk
+            adb shell dumpsys package com.grynindex.crm | grep 'versionCode=10001'
+            adb shell am start -W -n com.grynindex.crm/.MainActivity
+            sleep 5
+            adb shell pidof com.grynindex.crm
+            adb shell wm size 904x2316
+            sleep 2
+            adb shell pidof com.grynindex.crm
+            adb shell wm size 1812x2176
+            sleep 2
+            adb shell pidof com.grynindex.crm
+            adb shell wm size reset

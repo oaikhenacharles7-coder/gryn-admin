@@ -23,11 +23,12 @@ public class MainActivity extends Activity {
   web=new WebView(this);
   LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
   layout.setOnApplyWindowInsetsListener((v,i)->{if(Build.VERSION.SDK_INT>=30){android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(in.left,in.top,in.right,in.bottom);}return i;});
-  LinearLayout bar=new LinearLayout(this); Button home=new Button(this);home.setText("Home");home.setOnClickListener(v->web.loadUrl(HOME));bar.addView(home);
-  Button refresh=new Button(this);refresh.setText("Refresh");refresh.setOnClickListener(v->web.reload());bar.addView(refresh);
-  Button version=new Button(this);version.setText("Updates");version.setOnClickListener(v->check(true));bar.addView(version);
+  TextView brand=new TextView(this);brand.setText("GII CRM");brand.setTextSize(18);brand.setTextColor(android.graphics.Color.WHITE);brand.setBackgroundColor(0xff421f68);brand.setGravity(Gravity.CENTER);brand.setPadding(0,8,0,8);layout.addView(brand);
+  LinearLayout bar=new LinearLayout(this); Button home=new Button(this);home.setText("Home");home.setOnClickListener(v->web.loadUrl(HOME));bar.addView(home,new LinearLayout.LayoutParams(0,-2,1));
+  Button refresh=new Button(this);refresh.setText("Refresh");refresh.setOnClickListener(v->web.reload());bar.addView(refresh,new LinearLayout.LayoutParams(0,-2,1));
+  Button version=new Button(this);version.setText("Updates");version.setOnClickListener(v->check(true));bar.addView(version,new LinearLayout.LayoutParams(0,-2,1));
   layout.addView(bar);layout.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(layout);
-  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSafeBrowsingEnabled(true);s.setUserAgentString(s.getUserAgentString()+" GRYNCRM/1.0.0 (Android)");
+  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSafeBrowsingEnabled(true);s.setUserAgentString(s.getUserAgentString()+" GRYNCRM/1.0.1 (Android)");
   CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
   web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(!r.isForMainFrame())return false;if(trusted(r.getUrl()))return false;if(r.hasGesture())external(r.getUrl());return true;}});
   web.setWebChromeClient(new WebChromeClient(){@Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> cb,FileChooserParams p){if(files!=null)files.onReceiveValue(null);files=cb;try{startActivityForResult(p.createIntent(),20);}catch(Exception e){files.onReceiveValue(null);files=null;}return true;}});
@@ -41,7 +42,7 @@ public class MainActivity extends Activity {
   if(c.getResponseCode()!=200)throw new IOException("Update unavailable");
   byte[] data;try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){out.write(buf,0,n);if(out.size()>65536)throw new IOException("Manifest too large");}data=out.toByteArray();}finally{c.disconnect();}
   JSONObject release=new JSONObject(new String(data,StandardCharsets.UTF_8)).getJSONObject("android");
-  if(release.getBoolean("published")&&release.getInt("versionCode")>10000)runOnUiThread(()->new AlertDialog.Builder(this).setTitle("GRYN CRM update available").setMessage("Review the official download page to install the newer version.").setNegativeButton("Later",null).setPositiveButton("Review",(d,w)->external(Uri.parse(HOME+"/install.html"))).show());
+  if(release.getBoolean("published")&&release.getInt("versionCode")>10001)runOnUiThread(()->new AlertDialog.Builder(this).setTitle("GII CRM update available").setMessage("Review the official download page to install the newer version.").setNegativeButton("Later",null).setPositiveButton("Review",(d,w)->external(Uri.parse(HOME+"/install.html"))).show());
   else if(manual)runOnUiThread(()->Toast.makeText(this,"No newer published Android release",Toast.LENGTH_LONG).show());
  }catch(Exception e){if(manual)runOnUiThread(()->Toast.makeText(this,"Update check unavailable; try again later.",Toast.LENGTH_LONG).show());}}).start();}
 }

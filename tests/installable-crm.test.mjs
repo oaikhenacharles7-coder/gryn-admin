@@ -65,3 +65,14 @@ test('installed gate redirects browser visits before requesting workspace and al
   assert.equal(marked,installed);assert.equal(Boolean(window.loaded),installed);assert.equal(Boolean(window.moduleLoaded),installed);
  }
 });
+
+test('GII branding is consistent and both installed app releases reach the login shell',()=>{
+ assert.equal(manifest.short_name,'GII CRM');
+ const shell=protectInstalledShell('<html><head><script>window.loaded=true;</script></head><body></body></html>');
+ for(const agent of ['Mozilla/5.0 GRYNCRM/1.0.0 (Windows)','Mozilla/5.0 GRYNCRM/1.0.1 (Windows)','Mozilla/5.0 GRYNCRM/1.0.1 (Android)','Mozilla/5.0']){
+  const expected=agent.includes('GRYNCRM/');let redirect='';const window={};
+  const ctx={window,matchMedia:()=>({matches:false}),navigator:{standalone:false,userAgent:agent},document:{documentElement:{setAttribute(){}}},location:{replace:v=>redirect=v}};
+  for(const [,code] of shell.matchAll(/<script(?: type="module")?>([\s\S]*?)<\/script>/g))vm.runInNewContext(code,ctx);
+  assert.equal(Boolean(window.loaded),expected);assert.equal(redirect,expected?'':'/install.html');
+ }
+});
