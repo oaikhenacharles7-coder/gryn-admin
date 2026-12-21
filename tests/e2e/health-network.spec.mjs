@@ -84,7 +84,7 @@ test('ordinary browser opens installation page without reading protected CRM sta
    for(const path of ['/','/admin_login','/staff_login','/dashboard.html','/staff.html']){
     await page.goto('https://install.test'+path);
     await expect(page).toHaveURL('https://install.test/install.html');
-    await expect(page.getByRole('heading',{name:'Install GRYN CRM'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Install GII CRM'})).toBeVisible();
     await expect(page.locator('#email')).toHaveCount(0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
    }
