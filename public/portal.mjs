@@ -2622,6 +2622,8 @@ watchInbox(
   () => !signingOut && !leaving && !blocked() && pages(state, actor).includes('email'),
   () => {
     if (route !== 'email') { go('email'); return route === 'email'; }
+    const chooser=document.querySelector('#staffEmailWorkspace select[aria-label="Choose mailbox"]');
+    if(chooser?.value){chooser.value='';chooser.dispatchEvent(new Event('change'));return chooser.value==='';}
     const inbox = document.querySelector('#staffEmailWorkspace [data-folder="inbox"]');
     if (!inbox || inbox.disabled) return false;
     inbox.click();

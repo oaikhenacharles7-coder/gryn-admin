@@ -174,9 +174,10 @@ let info,busy=false,draft=null,folder='inbox',query='',history=[],cursor=null,ep
 let unreadCount=null,lastMutationAt=0,unreadSeq=0,unreadTimer,pollTimer;
 const countBadge=$('[data-inbox-unread]');
 function setUnread(value){unreadCount=Number.isSafeInteger(value)&&value>=0?value:null;countBadge.textContent=unreadCount===null?'—':String(unreadCount);countBadge.setAttribute('aria-label',unreadCount===null?'Unread count unavailable':unreadCount+' unread inbox messages');}
-async function refreshUnread(){if(!root.isConnected||!info?.connected||!info?.networkEnabled||document.hidden||navigator.onLine===false)return;const seq=++unreadSeq,box=mailboxId;try{const d=await requestMail('unread');if(root.isConnected&&box===mailboxId&&seq===unreadSeq&&Number.isSafeInteger(d.unreadCount))setUnread(d.unreadCount);}catch{}}
+function publishInboxState(detail={}){document.dispatchEvent(new CustomEvent('gryn-mail-inbox-state',{detail:{mailboxId,unreadCount,...detail}}));}
+async function refreshUnread(){if(!root.isConnected||!info?.connected||!info?.networkEnabled||document.hidden||navigator.onLine===false)return;const seq=++unreadSeq,box=mailboxId;try{const d=await requestMail('unread');if(root.isConnected&&box===mailboxId&&seq===unreadSeq){setUnread(d.unreadCount);publishInboxState();}}catch{if(root.isConnected&&box===mailboxId&&seq===unreadSeq)setUnread(null);}}
 function scheduleUnread(){clearTimeout(unreadTimer);unreadTimer=setTimeout(refreshUnread,500);}
-function confirmedChange(m,action,openedFolder,result){lastMutationAt=Date.now();unreadSeq++;if(Number.isSafeInteger(result?.unreadCount)){setUnread(result.unreadCount);return;}if(unreadCount!==null){let delta=0;if(openedFolder==='inbox'){if(action==='read'&&!m.seen)delta=-1;if(action==='unread'&&m.seen)delta=1;if(['archive','spam','trash'].includes(action)&&!m.seen)delta=-1;}else if(action==='inbox'&&!m.seen)delta=1;if(delta)setUnread(Math.max(0,unreadCount+delta));}scheduleUnread();}
+function confirmedChange(m,action,openedFolder,result){lastMutationAt=Date.now();unreadSeq++;const removed=openedFolder==='inbox'&&['read','archive','spam','trash'].includes(action);const change={uid:m.uid,uidValidity:m.uidValidity,removed};if(Number.isSafeInteger(result?.unreadCount)){setUnread(result.unreadCount);publishInboxState(change);return;}if(unreadCount!==null){let delta=0;if(openedFolder==='inbox'){if(action==='read'&&!m.seen)delta=-1;if(action==='unread'&&m.seen)delta=1;if(['archive','spam','trash'].includes(action)&&!m.seen)delta=-1;}else if(action==='inbox'&&!m.seen)delta=1;if(delta)setUnread(Math.max(0,unreadCount+delta));}publishInboxState(change);scheduleUnread();}
 const countEvents=new AbortController();
 document.addEventListener('gryn-inbox-total',event=>{const d=event.detail;if(!mailboxId&&root.isConnected&&d?.startedAt>=lastMutationAt&&Number.isSafeInteger(d.unreadCount)){unreadSeq++;setUnread(d.unreadCount);}}, {signal:countEvents.signal});
 function pollUnread(){if(root.isConnected&&mailboxId&&!busy)refreshUnread();if(root.isConnected)pollTimer=setTimeout(pollUnread,60000);}
@@ -221,7 +222,7 @@ function messageRow(m){
 }
 async function list(before=null,trail=[],pending=null,advance=false,useRecent=false){
  ready();status.textContent='Loading '+folders[folder]+'…';
- const request=++epoch,options=params();
+ const request=++epoch,options=params(),startedAt=Date.now();
  if(before)options.set('before',before);
  if(!advance)pane.replaceChildren();
  const result=pending?await pending:await folderPage(options,useRecent).then(data=>({data}),error=>({error}));
@@ -231,7 +232,7 @@ async function list(before=null,trail=[],pending=null,advance=false,useRecent=fa
   throw result.error;
  }
  const data=result.data;
- if(Number.isSafeInteger(data.unreadCount)){unreadSeq++;setUnread(data.unreadCount);}else if(unreadCount===null)scheduleUnread();
+ if(startedAt>=lastMutationAt&&Number.isSafeInteger(data.unreadCount)){unreadSeq++;setUnread(data.unreadCount);publishInboxState();}else if(unreadCount===null)scheduleUnread();
  if(data.folder!==source())throw Error('Install the matching mail service update to enable folders and search.');
  cursor=before;history=trail;highlight();
  const actions=['archive','spam','trash',...(source()==='inbox'?[]:['inbox'])].filter(a=>a!==source());
@@ -495,7 +496,7 @@ try{info=await requestMail('status');if(!root.isConnected)return;$('[data-accoun
  select.innerHTML='<option value="">'+E(home.email)+'</option>'+home.shared.map(x=>'<option value="'+E(x.id)+'">'+E(x.email)+'</option>').join('');
  const line=document.createElement('label');line.style.cssText='display:flex;gap:8px;align-items:center;padding:8px;flex-wrap:wrap';line.append('Mailbox',select);root.querySelector('.gm-top').after(line);
  select.onchange=()=>{if(busy||draft){select.value=mailboxId;status.textContent='Finish the current action or discard your draft before switching.';return;}
- mailboxId=select.value;const shared=home.shared.find(x=>x.id===mailboxId);info=shared?{...home,...shared,connected:true,configured:true}:home;epoch++;summaries.clear();folder='inbox';query='';search.value='';cursor=null;history=[];pane.replaceChildren();highlight();$('[data-account]').textContent=info.email;guard(()=>list());};
+ mailboxId=select.value;unreadSeq++;clearTimeout(unreadTimer);setUnread(null);const shared=home.shared.find(x=>x.id===mailboxId);info=shared?{...home,...shared,connected:true,configured:true}:home;epoch++;summaries.clear();folder='inbox';query='';search.value='';cursor=null;history=[];pane.replaceChildren();highlight();$('[data-account]').textContent=info.email;guard(()=>list());};
  }
  if(Array.isArray(info.sampleMessages)){
   isSample=true;
@@ -554,3 +555,4 @@ export async function openStaffMailSetup(initialId=''){
  };
  render();el.showModal();
 }
+

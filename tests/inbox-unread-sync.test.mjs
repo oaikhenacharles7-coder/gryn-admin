@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {advance} from '../public/inbox-alerts.mjs';
+const snapshot={validity:'42',high:101,pending:[101]};
+test('an authoritative zero unread count clears a previously queued new-email banner',()=>{const next=advance(snapshot,{folder:'inbox',uidValidity:'42',messages:[{uid:'101',seen:false}],unreadCount:0});assert.deepEqual(next.pending,[]);});
+test('a new positive unread snapshot does not duplicate an existing pending email',()=>{const page={folder:'inbox',uidValidity:'42',messages:[{uid:'102',seen:false},{uid:'101',seen:false}],unreadCount:2};const first=advance(snapshot,page);assert.deepEqual(first.pending,[101,102]);assert.deepEqual(advance(first,page).pending,[101,102]);});
+import {reconcilePending} from '../public/inbox-alerts.mjs';
+test('read or move immediately removes the matching notification',()=>assert.deepEqual(reconcilePending({validity:'42',high:102,pending:[101,102]},{uidValidity:'42',uid:'101',removed:true,unreadCount:1}).pending,[102]));
+test('shared mailbox count cannot clear own-mail alerts',()=>assert.equal(reconcilePending(snapshot,{mailboxId:'shared',unreadCount:0}),snapshot));
+test('a different validity cannot remove unrelated messages',()=>assert.equal(reconcilePending(snapshot,{uidValidity:'43',uid:'101',removed:true,unreadCount:1}),snapshot));
+test('confirmed zero from own mailbox clears all pending alerts',()=>assert.deepEqual(reconcilePending(snapshot,{unreadCount:0}).pending,[]));
