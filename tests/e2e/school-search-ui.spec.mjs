@@ -30,7 +30,7 @@ test.beforeEach(async({page})=>{
 });
 test('search form renders with optional intake, academic profile and budget', async({page})=>{
  await page.goto(base);
- await expect(page.getByText('Find the right course. Build the right future.')).toBeVisible();
+ await expect(page.getByText('Instant Student Enquiry')).toBeVisible();
  await page.locator('[data-open-enquiry]').click();
  await expect(page.locator('[name="intake"]')).toHaveCount(1);
  await expect(page.locator('[name="budget"]')).toHaveCount(1);
@@ -55,7 +55,7 @@ test('no verified matches is explicitly reported, not fabricated',async({page})=
  await page.locator('[name="nationality"]').selectOption({label:'Nigerian'});
  await page.locator('[name="country"]').selectOption({label:'United Kingdom'});
  await page.locator('[data-enquiry-form] button[type="submit"]').click();
- await expect(page.getByRole('heading',{name:'No published courses match this search'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'No current course match'})).toBeVisible();
 });
 
 test('research leads stay separate from published course recommendations',async({page})=>{
@@ -66,7 +66,7 @@ test('research leads stay separate from published course recommendations',async(
  await page.locator('[name="nationality"]').selectOption({label:'Nigerian'});
  await page.locator('[name="country"]').selectOption({label:'United Kingdom'});
  await page.locator('[data-enquiry-form] button[type="submit"]').click();
- await expect(page.getByRole('heading',{name:'No published courses match this search'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'No current course match'})).toBeVisible();
  await expect(page.getByRole('heading',{name:/Institutions for further research/})).toBeVisible();
  await expect(page.locator('.enquiry-research-leads a')).toHaveAttribute('href','https://www.example.edu/');
  await expect(page.locator('.smart-compare')).toHaveCount(0);
@@ -90,3 +90,11 @@ test.describe('mobile browser @mobile',()=>{
   expect(sizes.table).toBeGreaterThan(0);
  });
 });
+
+ test('instant preliminary email is visible and clearly labelled without a published record',async({page})=>{
+ const option={schoolName:'Example University — synthetic fixture',course:'MSc Management',courseUrl:'https://www.example.edu/management',status:'Official course identity checked; outstanding fields awaiting confirmation',provisional:true};
+ const draft={version:1,mode:'instant',ready:false,provisional:true,subject:'Preliminary study enquiry',body:'Example University — Deposit: Awaiting confirmation',expiresAt:new Date(Date.now()+86400000).toISOString()};
+ await page.route('**/api/crm/school-enquiries',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(route.request().method()==='GET'?fixture:{view:fixture,shortlist:{mode:'instant',country:'United Kingdom',course:'MSc Management',options:[option],studentInquiry:draft}})}));
+ await page.goto(base);await page.locator('[data-open-enquiry]').click();await page.locator('[name="course"]').fill('MSc Management');await page.locator('[name="nationality"]').selectOption({label:'Nigerian'});await page.locator('[name="country"]').selectOption({label:'United Kingdom'});await page.locator('[data-enquiry-form] button[type="submit"]').click();
+ await expect(page.locator('[data-enquiry-results]').getByRole('heading',{name:'Instant Student Enquiry'})).toBeVisible();await expect(page.locator('[data-enquiry-editor]')).toHaveValue(/Deposit: Awaiting confirmation/);await expect(page.locator('[data-inquiry-verification]')).toContainText('Preliminary enquiry');await expect(page.locator('.smart-compare')).toHaveCount(0);
+ });
