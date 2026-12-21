@@ -6,7 +6,8 @@ import android.net.Uri;
 import android.webkit.*;
 import android.widget.*;
 import android.view.*;
-import java.net.*;
+import java.net.URL;
+import java.net.HttpURLConnection;
 import org.json.JSONObject;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -30,7 +31,7 @@ public class MainActivity extends Activity {
   CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
   web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(!r.isForMainFrame())return false;if(trusted(r.getUrl()))return false;if(r.hasGesture())external(r.getUrl());return true;}});
   web.setWebChromeClient(new WebChromeClient(){@Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> cb,FileChooserParams p){if(files!=null)files.onReceiveValue(null);files=cb;try{startActivityForResult(p.createIntent(),20);}catch(Exception e){files.onReceiveValue(null);files=null;}return true;}});
-  web.setDownloadListener((url,ua,disposition,mime,length)->{Uri u=Uri.parse(url);if(!trusted(u)){Toast.makeText(this,"This download requires the external browser or desktop app.",Toast.LENGTH_LONG).show();return;}new AlertDialog.Builder(this).setTitle("Download file?").setMessage("Save this CRM document to your device?").setNegativeButton("Cancel",null).setPositiveButton("Download",(d,w)->{try{DownloadManager.Request req=new DownloadManager.Request(u);String cookie=CookieManager.getInstance().getCookie(url);if(cookie!=null)req.addRequestHeader("Cookie",cookie);req.addRequestHeader("User-Agent",ua);req.setMimeType(mime);req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(req);}catch(Exception e){Toast.makeText(this,"Download unavailable",Toast.LENGTH_SHORT).show();}}).show();});
+  web.setDownloadListener((url,ua,disposition,mime,length)->{Uri u=Uri.parse(url);if(!trusted(u)){Toast.makeText(this,"This download requires the external browser or desktop app.",Toast.LENGTH_LONG).show();return;}new AlertDialog.Builder(this).setTitle("Download file?").setMessage("Save this CRM document to your device?").setNegativeButton("Cancel",null).setPositiveButton("Download",(d,w)->{try{DownloadManager.Request req=new DownloadManager.Request(u);req.addRequestHeader("User-Agent",ua);req.setMimeType(mime);req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(req);}catch(Exception e){Toast.makeText(this,"Download unavailable",Toast.LENGTH_SHORT).show();}}).show();});
   web.loadUrl(HOME+"/");check(false);
  }
  @Override protected void onActivityResult(int r,int c,Intent data){super.onActivityResult(r,c,data);if(r==20&&files!=null){files.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,data));files=null;}}
