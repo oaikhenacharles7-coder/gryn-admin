@@ -1,0 +1,73 @@
+name: GRYN native installers
+on:
+  push:
+    branches: ['release/gryn-native-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build Windows app
+        shell: pwsh
+        run: dotnet publish native/windows/GRYN.CRM.csproj -c Release -r win-x64 --self-contained true -o out/windows
+      - name: Test origin validation
+        shell: pwsh
+        run: |
+          $p=Start-Process -FilePath "$pwd/out/windows/GRYN.CRM.exe" -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Origin policy test failed" }
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $iscc="${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & $iscc "/DSourceDir=$pwd\out\windows" "/DOutputDir=$pwd\dist" native/windows/setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "Installer compile failed" }
+      - name: Verify silent install and uninstall
+        shell: pwsh
+        run: |
+          $p=Start-Process -FilePath "$pwd/dist/GRYN-CRM-Setup-1.0.0.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=""' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Install failed" }
+          $app="$env:LOCALAPPDATA\Programs\GRYN CRM\GRYN.CRM.exe"
+          if (!(Test-Path $app)) { throw "Installed app missing" }
+          $p=Start-Process -FilePath $app -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installed app test failed" }
+          $p=Start-Process -FilePath "$env:LOCALAPPDATA\Programs\GRYN CRM\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstall failed" }
+          Get-FileHash dist/*.exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gryn-windows-1.0.0
+          path: dist/*.exe
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: gradle -p native/android lintRelease assembleRelease assembleDebug
+      - name: Inspect packages and verify test signature
+        run: |
+          mkdir -p dist
+          cp native/android/app/build/outputs/apk/release/app-release-unsigned.apk dist/GRYN-CRM-1.0.0-unsigned.apk
+          cp native/android/app/build/outputs/apk/debug/app-debug.apk dist/GRYN-CRM-1.0.0-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/GRYN-CRM-1.0.0-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/GRYN-CRM-1.0.0-unsigned.apk | head -12
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" dist/apksigner.jar
+          sha256sum dist/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gryn-android-1.0.0
+          path: dist/*

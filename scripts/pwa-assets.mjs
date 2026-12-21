@@ -9,7 +9,7 @@ export const manifest = {
 };
 // Apply this only to production-packaged internal workspace shells, not API or recovery pages.
 export function protectInstalledShell(source){
- const boot='<style>html:not([data-gryn-installed]) body{visibility:hidden!important}</style><script>window.grynInstalled=matchMedia("(display-mode: standalone)").matches||matchMedia("(display-mode: window-controls-overlay)").matches||navigator.standalone===true;if(window.grynInstalled)document.documentElement.setAttribute("data-gryn-installed","");else location.replace("/install.html");</script>';
+ const boot='<style>html:not([data-gryn-installed]) body{visibility:hidden!important}</style><script>window.grynInstalled=matchMedia("(display-mode: standalone)").matches||matchMedia("(display-mode: window-controls-overlay)").matches||navigator.standalone===true||/GRYNCRM\\/\\d+\\.\\d+\\.\\d+ \\(Windows|Android\\)$/.test(navigator.userAgent);if(window.grynInstalled)document.documentElement.setAttribute("data-gryn-installed","");else location.replace("/install.html");</script>';
  // Guard classic inline scripts, including the initial state request, before they execute.
  // The external dashboard module is itself triggered from an inline script.
  const guarded=source.replace(/<script>([\s\S]*?)<\/script>/g,(_,code)=>'<script>if(window.grynInstalled){'+code+'}</script>');
