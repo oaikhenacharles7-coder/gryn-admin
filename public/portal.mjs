@@ -1895,7 +1895,7 @@ async function submit(form, submitter) {
       }
       const visible = state.referrals?.some(r => r.id === saved.accountId);
       toast(visible
-        ? 'Account saved. Pending approval by Operations or the Owner.'
+        ? 'Account saved. Open Referrals to activate it if assigned to you; otherwise contact Operations.'
         : 'Account saved. Refresh the list or ask Operations to check the assignment.');
     }, 0);
     return;

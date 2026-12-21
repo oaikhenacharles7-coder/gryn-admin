@@ -100,10 +100,14 @@ export function admissionProcessingScope(s,actor,l){
  return l.relationshipId===actor||l.staffId===actor||ids.filter(id=>id!==l.relationshipId).some(id=>id&&(s.staff||[]).some(x=>x.id===id&&x.managerId===actor))||
  (s.visas||[]).some(v=>v.leadId===l.id&&(v.assigneeId===actor||(s.staff||[]).some(x=>x.id===v.assigneeId&&x.managerId===actor)));
 }
+// Marketing owns referral activation, not global account access or application editing.
+export function canActivateReferral(s,actor,r){
+ return teamWorkflow(s)&&isMarketing(s,actor)&&!!r&&r.accessRole==='Referral'&&r.accountType!=='student'&&!r.parentAgentId&&!r.frozen&&r.accessStatus==='Pending'&&r.marketingId===actor;
+}
 export function canAssignAdmissions(s,actor,l,target){
  const u=(s.staff||[]).find(x=>x.id===actor);
- if(!l||!u||u.frozen||u.loggedOut||u.disabledMenus?.includes('applications'))return false;
- const marketing=u.accessRole==='Marketing Team'&&([l.staffId,l.marketingId,l.relationshipId].includes(actor)||marketingContacts(s,l).includes(actor));
+ if(!l||!u||u.frozen||u.loggedOut||u.disabledMenus?.includes('applications')&&!(teamWorkflow(s)&&u.accessRole==='Marketing Team'))return false;
+ const marketing=u.accessRole==='Marketing Team'&&(teamWorkflow(s)&&l.referralId?marketingContacts(s,l).includes(actor):([l.staffId,l.marketingId,l.relationshipId].includes(actor)||marketingContacts(s,l).includes(actor)));
  if(workflowActive(s)?!marketing:!marketing&&!['Owner','Operations'].includes(u.accessRole)&&!(u.accessRole==='Relationship Management'&&(admissionProcessingScope(s,actor,l)||!admissionOfficer(s,l)&&admissionTeamScope(s,actor,l))))return false;
  if(target===undefined)return true;
  const t=(s.staff||[]).find(x=>x.id===target);
@@ -129,4 +133,5 @@ export function assignAdmissionOwner(s,l,target,actor,at){
  l.applicationAssignedBy=actor;l.assignedAt=at;
  return t;
 }
+
 
