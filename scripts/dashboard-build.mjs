@@ -8,11 +8,9 @@ const screens = {
   email: 'staff-email',
   enquiries: 'school-enquiries',
   'study-cost': 'study-cost',
-  social: 'social-workspace',
   security: 'security-panel',
   summaries: 'module-lists',
   emailSetup: 'email-setup',
-  socialSetup: 'social-setup',
   coridr: 'coridr',
   quarterly: 'quarterly-commission',
   tools: 'workspace-tool-dialog',
@@ -177,3 +175,4 @@ export async function packageDashboards(output) {
     );
   }
 }
+

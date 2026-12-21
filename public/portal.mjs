@@ -172,7 +172,6 @@ const NAV = [
   ['reports', 'Reports', '▥'],
   ['chat', 'Chat', '✉'],
   ['email', 'Email', '📧'],
-  ['social', 'Social Media', '🌐'],
   ['staff', 'Staff records', '♧'],
   ['users', 'All users', '♙'],
   ['admin', 'Admin Management', '⚙'],
@@ -698,7 +697,7 @@ function render() {
     alerts();
     return;
   }
-  if ((route === 'email' && $('#staffEmailWorkspace')) || (route === 'social' && $('#socialMediaWorkspace'))) {
+  if (route === 'email' && $('#staffEmailWorkspace')) {
     if (route === 'email') positionMailNotices($('#staffEmailWorkspace'));
     recordPresence();
     alerts();
@@ -707,7 +706,6 @@ function render() {
   const view = {
     enquiries: () => placeholder('enquiries'),
     email: () => placeholder('email'),
-    social: () => placeholder('social'),
     dashboard: dashboard,
     leads: leadsView,
     applications: applicationsView,
@@ -1283,7 +1281,6 @@ async function act(action, id, operation) {
     );
   }
   if (action === 'quarterlyCommission') return (await feature('quarterly')).openQuarterlyCommission();
-  if (action === 'socialSetup') return (await feature('socialSetup')).openSocialSetup();
   if (action === 'manageStaffMail') {
     if (!['Owner','Operations'].includes(me().accessRole) || !pages(state,actor).includes('admin')) throw Error('Admin Management access required.');
     return (await feature('email')).openStaffMailSetup(id || '');
@@ -2539,7 +2536,6 @@ const ops = createOperations({
 });
 function chatView() {
   return (
-    panel('Organisation social accounts', `${button('Social media accounts', 'socialSetup')}`) +
     serviceDesk(state) +
     ops.chat() +
     addon.inbox()
@@ -3075,3 +3071,4 @@ document.addEventListener('change',e=>{
  const show=e.target.value==='Referral';field.hidden=!show;select.disabled=!show;select.required=show;
  field.style.display=show?'':'none';
 });
+
