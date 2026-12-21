@@ -5,7 +5,7 @@ import {unreadChat} from './chat-unread.mjs';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const base=['Owner','Operations','Management','Relationship Management','Admission Team','Marketing Team'];
 export function installWorkspaceUpdates(ctx){
-  let cache=[],seen=new Set((ctx.state().notifications||[]).map(n=>n.id));
+  let cache=[],seen=new Set((ctx.state().notifications||[]).filter(n=>n.read||n.kind!=='message'||Date.now()-Date.parse(n.at)>86400000).map(n=>n.id));
   const confirmed=new Set(),pending=new Set();
   const isRead=id=>confirmed.has(id)||pending.has(id);
   let latest=[];
@@ -41,7 +41,7 @@ export function installWorkspaceUpdates(ctx){
     for(const row of document.querySelectorAll('.notification[data-open-notification]')){
       const read=isRead(row.dataset.openNotification);
       row.classList.toggle('read',read);
-      row.querySelector('[data-read-status]').textContent=read?'Read':'Unread';
+      const status=row.querySelector('[data-read-status]');if(status)status.textContent=read?'Read':'Unread';
     }
     const all=document.querySelector('[data-enhance="readAll"]');
     if(all)all.disabled=count===0;
@@ -54,7 +54,7 @@ export function installWorkspaceUpdates(ctx){
       const n=byThread.get(b.closest('.thread').dataset.id)||0;b.textContent=n;b.hidden=!n;
     }
     for(const p of popups.children)if(!activeIds.has(p.querySelector('[data-open-notification]')?.dataset.openNotification)||isRead(p.querySelector('[data-open-notification]')?.dataset.openNotification))p.hidden=true;
-    box.innerHTML='<div class="panel-head"><h2>Notifications</h2><button type="button" data-read-everything '+(count?'':'disabled')+'>Mark all as read</button><button data-dismiss-notifications aria-label="Close notifications">×</button></div>'+items();document.querySelectorAll('[data-route="chat"]').forEach(button=>{let badge=button.querySelector('.chat-unread-badge');if(!badge){badge=document.createElement('span');badge.className='chat-unread-badge';button.append(badge);}badge.textContent=unread.length;badge.hidden=!unread.length;badge.setAttribute('aria-label',unread.length+' unread messages');});for(const n of list){if(n.read||seen.has(n.id))continue;seen.add(n.id);const p=document.createElement('article');p.className='notification-popup';p.innerHTML=`<button data-open-notification="${esc(n.id)}">${notificationAvatar(ctx.state(),n)}<strong>${esc(n.title)}</strong><span>${esc(n.body)}</span><small>${n.route==='chat'?'Open chat':n.kind==='overdue'||n.kind==='issue'?'Open issue':'Open record'} →</small></button><button data-dismiss-popup aria-label="Dismiss notification">×</button>`;popups.append(p);setTimeout(()=>p.remove(),5000);}}
+    box.innerHTML='<div class="panel-head"><h2>Notifications</h2><button type="button" data-read-everything '+(count?'':'disabled')+'>Mark all as read</button><button data-dismiss-notifications aria-label="Close notifications">×</button></div>'+items();document.querySelectorAll('[data-route="chat"]').forEach(button=>{let badge=button.querySelector('.chat-unread-badge');if(!badge){badge=document.createElement('span');badge.className='chat-unread-badge';button.append(badge);}badge.textContent=unread.length;badge.hidden=!unread.length;badge.setAttribute('aria-label',unread.length+' unread messages');});for(const n of list){if(n.read||seen.has(n.id))continue;seen.add(n.id);const p=document.createElement('article');p.className='notification-popup';p.innerHTML=`<button data-open-notification="${esc(n.id)}">${notificationAvatar(ctx.state(),n)}<strong>${esc(n.title)}</strong><span>${esc(n.body)}</span><small>${n.route==='chat'?'Open chat':n.kind==='overdue'||n.kind==='issue'?'Open issue':'Open record'} →</small></button><button data-dismiss-popup aria-label="Dismiss notification">×</button>`;popups.append(p);while(popups.children.length>5)popups.firstElementChild.remove();setTimeout(()=>p.remove(),n.kind==='message'?15000:5000);}}
   async function post(path,body){await ctx.flush();if(ctx.failed())throw Error('Resolve unsaved changes before continuing.');const r=await fetch('/api/gryn/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),data=await r.json();if(!r.ok){const error=Error(data.error);Object.assign(error,{status:r.status,reauthRequired:data.reauthRequired,mfaRequired:data.mfaRequired});throw error;}ctx.apply(data);return data;}
   async function openNotification(id){const n=cache.find(n=>n.id===id)||ctx.state().notifications.find(n=>n.id===id);if(!n)return;box.hidden=true;
     document.querySelector('[data-notification-toggle]')?.setAttribute('aria-expanded','false');

@@ -2646,6 +2646,29 @@ syncController = startSync({
   route: () => route,
   idle: () => Date.now() - lastInteraction > 120000,
 });
+// Notification polling stays independent of workspace syncing, edits and idle mode.
+let alertPollRunning=false,alertPollTimer;
+async function pollMessageAlerts(){
+ if(alertPollRunning)return;
+ clearTimeout(alertPollTimer);
+ if(signingOut||leaving||blocked())return;
+ alertPollRunning=true;
+ try{
+  if(!document.hidden&&navigator.onLine!==false){
+   const response=await fetch('/api/gryn/notifications',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000)});
+   if(response.ok&&!signingOut&&!leaving&&!blocked()){
+    const data=await response.json();
+    if(Array.isArray(data.notifications))updates.notify(data.notifications);
+   }
+  }
+ }catch{}finally{
+  alertPollRunning=false;
+  if(!signingOut&&!leaving)alertPollTimer=setTimeout(pollMessageAlerts,20000);
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollMessageAlerts();});
+window.addEventListener('online',pollMessageAlerts);
+alertPollTimer=setTimeout(pollMessageAlerts,5000);
 window.addEventListener('offline', () => syncLabel('● Offline — keep this tab open'));
 
 document.addEventListener('change', (e) => {
