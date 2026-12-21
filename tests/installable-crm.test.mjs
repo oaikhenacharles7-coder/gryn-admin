@@ -55,14 +55,14 @@ test('social routes, navigation shortcuts, permission grants, and feature bundle
  assert.doesNotMatch(read('scripts/dashboard-build.mjs'),/social-workspace|social-setup/);
 });
 
-test('installed gate redirects browser visits before requesting workspace and allows standalone app',()=>{
+test('browser and standalone both execute the login shell',()=>{
  const shell=protectInstalledShell('<html><head><script>window.loaded=true;</script></head><body><script type="module">window.moduleLoaded=true;</script></body></html>');
  for(const installed of [true,false]){
   let redirect='',marked=false;const window={};
   const ctx={window,matchMedia:()=>({matches:installed}),navigator:{standalone:false},document:{documentElement:{setAttribute:()=>marked=true}},location:{replace:v=>redirect=v}};
   for(const [,code] of shell.matchAll(/<script(?: type="module")?>([\s\S]*?)<\/script>/g))vm.runInNewContext(code,ctx);
-  assert.equal(redirect,installed?'':'/install.html');
-  assert.equal(marked,installed);assert.equal(Boolean(window.loaded),installed);assert.equal(Boolean(window.moduleLoaded),installed);
+  assert.equal(redirect,'');
+  assert.equal(marked,installed);assert.equal(Boolean(window.loaded),true);assert.equal(Boolean(window.moduleLoaded),true);
  }
 });
 
@@ -73,6 +73,6 @@ test('GII branding is consistent and both installed app releases reach the login
   const expected=agent.includes('GRYNCRM/');let redirect='';const window={};
   const ctx={window,matchMedia:()=>({matches:false}),navigator:{standalone:false,userAgent:agent},document:{documentElement:{setAttribute(){}}},location:{replace:v=>redirect=v}};
   for(const [,code] of shell.matchAll(/<script(?: type="module")?>([\s\S]*?)<\/script>/g))vm.runInNewContext(code,ctx);
-  assert.equal(Boolean(window.loaded),expected);assert.equal(redirect,expected?'':'/install.html');
+  assert.equal(window.grynInstalled,expected);assert.equal(Boolean(window.loaded),true);assert.equal(redirect,'');
  }
 });
