@@ -35,7 +35,7 @@ import { installAssistant } from './gii-assistant.mjs';
 import { exportChartPDF } from './report-charts.mjs?v=start2';
 import { installMetaverseUI } from './metaverse-ui.mjs';
 import { setAvatarDirectory } from './avatars.mjs';
-import { reviewQueue } from './quality-queue.mjs';
+import { reviewQueue, pendingReviewApps } from './quality-queue.mjs';
 import { workflowPanel, installWorkflowReview } from './workflow-review.mjs';
 import { workflowActive, teamWorkflow, canAssignAdmissions, hasOpenAdmissionsCase } from './workflow-policy.mjs';
 import { mountOfficeOverview } from './payment-overview.mjs';
@@ -600,7 +600,7 @@ function positionMailNotices(mail) {
     $('#content').before(warning);
   }
 }
-function updateMobileDock(allowed) {
+function updateMobileDock(allowed, reviewCount=0) {
   if (!capabilities.focus) return;
   let dock = $('[data-mobile-dock]');
   if (!dock) {
@@ -612,8 +612,14 @@ function updateMobileDock(allowed) {
   const shortcuts = [['dashboard','▦','Today'], ['tasks','✓','Tasks'], ['applications','▤','Cases'], ['email','✉','Mail']];
   dock.innerHTML = shortcuts.filter(([key]) => allowed.includes(key)).map(([key, icon, label]) =>
     `<button type="button" data-route="${key}" aria-current="${route === key ? 'page' : 'false'}"><span aria-hidden="true">${icon}</span>${label}</button>`).join('') +
-    '<button type="button" data-dock-tools><span aria-hidden="true">≡</span>Tools</button>';
+    '<button type="button" data-dock-tools><span aria-hidden="true">≡</span>Tools'+(reviewCount?' <b aria-label="'+reviewCount+' pending compliance reviews">'+reviewCount+'</b>':'')+'</button>';
   dock.querySelector('[data-dock-tools]').onclick = () => $('#menu').click();
+}
+function visibleComplianceApps(){
+  return state.applications.filter(a=>{
+    const l=leadOf(a);
+    return l&&visibleLead(state,actor,l)&&(isApplication(a)||l.caseDocuments?.some(d=>d.id&&!d.internal));
+  });
 }
 function render() {
   mountDeviceAlerts({root:'/api/gryn',actor,anchor:$('#signout'),toast});
@@ -632,13 +638,15 @@ function render() {
   $('#rolecaption').innerHTML = esc(me().accessRole) + '<br><span class="fine">' + esc(me().name) + '</span>';
   const available = pages(state, actor);
   const navRoot = $('#nav');
+  const reviewCount = available.includes('compliance') ? pendingReviewApps(state,visibleComplianceApps()).length : 0;
+  const counts = {compliance:reviewCount};
   navRoot.innerHTML = capabilities.focus
-    ? renderFocusNavigation(NAV, available, route, actor, !!navRoot.querySelector('.focus-all-tools[open]'))
-    : renderNavigation(NAV, available, route, actor);
+    ? renderFocusNavigation(NAV, available, route, actor, !!navRoot.querySelector('.focus-all-tools[open]'), counts)
+    : renderNavigation(NAV, available, route, actor, counts);
   const nav = NAV.find((n) => n[0] === route);
   const pageLabel = capabilities.focus ? ({ applications:'Applications', dashboard:'Today', email:'Mail' }[route] || nav?.[1]) : nav?.[1];
   $('#crumb').textContent = pageLabel || 'Dashboard';
-  updateMobileDock(available);
+  updateMobileDock(available,reviewCount);
   $('#eyebrow').textContent = me().accessRole.toUpperCase();
   $('#title').textContent = route === 'dashboard' ? 'Welcome, ' + me().name + '.' : pageLabel || 'Dashboard';
   $('#description').textContent = '';
@@ -709,19 +717,7 @@ function render() {
     dashboard: dashboard,
     leads: leadsView,
     applications: applicationsView,
-    compliance: () =>
-      reviewQueue(
-        state,
-        state.applications.filter((a) => {
-          const l = leadOf(a);
-          return (
-            l &&
-            visibleLead(state, actor, l) &&
-            (isApplication(a) || l.caseDocuments?.some((d) => d.id && !d.internal))
-          );
-        }),
-        true,
-      ),
+    compliance: () => reviewQueue(state, visibleComplianceApps(), true),
     visa: visaView,
     payments: paymentsView,
     reports: reportsView,
