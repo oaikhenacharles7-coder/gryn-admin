@@ -84,6 +84,7 @@ test('ordinary browser opens normal login on desktop and mobile',async({browser}
    for(const path of ['/','/admin_login','/staff_login']){
     await page.goto('https://install.test'+path);
     await expect(page).not.toHaveURL('https://install.test/install.html');
+    if(path==='/')await page.locator('[data-role="Admin"]').click();
     await expect(page.locator('#email')).toBeVisible();
     await expect(page.locator('#password')).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
