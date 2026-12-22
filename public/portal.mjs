@@ -1,3 +1,4 @@
+import {installSessionLocation} from './session-location.mjs';
 import {smartInbox,installInbox} from './smart-inbox.mjs';
 import {createLiveInbox} from './live-inbox-client.mjs';
 import {applicationReference,applicationSearchTerms,studentIdLabel} from './application-identifiers.mjs';
@@ -152,6 +153,7 @@ let state = boot.state,
   pendingConflict = null;
 let fromStorage = false;
 let launchEstimator = new URLSearchParams(location.search).get('tool')==='study-cost';
+let reportMailKey='',reportMailLoading=false;
 let route = launchEstimator?'dashboard':location.hash.slice(1) || 'dashboard',
   sub = route === 'payments' ? 'overview' : 'register',
   q = '',
@@ -1032,7 +1034,7 @@ function appDialog(id) {
   let body =
     button('Student 360°', 'student360', l.id, 'secondary') +
     button('Coridr document review', 'coridrReview', a.id, 'secondary') +
-    `<section class="info"><strong>GII Bot · statement & interview preparation</strong><a href="/charlin.html?app=${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Open GII Bot for this application ↗</a></section>` +
+    `<section class="info"><strong>Application preparation</strong><a href="/charlin.html?app=${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Open statement and interview tools ↗</a></section>` +
     (a.documentsInheritedFrom
       ? '<p class="info">Unchanged approved documents retain their approval for up to five applications for this student. Add a separate personal statement for this course. New or changed documents require review.</p>'
       : '') +
@@ -1209,6 +1211,7 @@ async function act(action, id, operation) {
     return;
   }
   if (action === 'printReport') {
+    if(reportCfg.type==='mail'&&reportCfg.mailStatus!=='ready')throw Error('Wait for email activity to load before printing.');
     window.print();
     return;
   }
@@ -1682,8 +1685,10 @@ async function act(action, id, operation) {
     return toast('Messages marked read.');
   }
   if (action === 'reportExport') {
+    if(reportCfg.type==='mail'&&reportCfg.mailStatus!=='ready')throw Error('Wait for email activity to load before exporting.');
     const r = buildReport(state, actor, reportCfg);
-    if (id === 'pdf') return exportChartPDF(r);
+    if (id === 'pdf-summary') return exportChartPDF(r);
+    if (id === 'pdf') return exportReport('pdf', r.title, r.headers, r.rows);
     return exportReport(id, r.title, r.headers, r.rows);
   }
   if (action === 'financeExport') {
@@ -2459,8 +2464,9 @@ document.addEventListener('change', (e) => {
       return refreshResults();
     }
     if (e.target.dataset.report) {
-      if (e.target.dataset.report === 'type') Object.assign(reportCfg, { school: '', country: '', agent: '' });
+      if (e.target.dataset.report === 'type') Object.assign(reportCfg, { school: '', country: '', agent: '', source: '', status: '', staffId: '' });
       reportCfg[e.target.dataset.report] = e.target.value;
+      if(['from','to','year','type'].includes(e.target.dataset.report)){reportCfg.mailStatus='loading';reportMailKey='';}
       return render();
     }
     if (e.target.id === 'paymentChartCurrency') {
@@ -2642,6 +2648,7 @@ function resumePresence(){
 document.addEventListener('visibilitychange',resumePresence);
 window.addEventListener('pageshow',resumePresence);
 window.addEventListener('online',()=>{recordPresence(true);refreshActivity()});
+const sessionLocation=installSessionLocation({actor,active:()=>!signingOut&&!leaving&&!blocked(),anchor:$('#signout'),toast});
 const heartbeat = setInterval(() => {
   if (!signingOut && !blocked() && !document.hidden) {
     recordPresence(activityAvailable);
@@ -2742,6 +2749,7 @@ document.querySelector('#signout').onclick = async () => {
     }
     await requestSignOut('/api/gryn/logout');
     leaving = true;
+    sessionLocation.stop(false);
     realtime.stop();
     clearTimeout(retryTimer);
     clearTimeout(syncTimer);
@@ -3120,8 +3128,24 @@ function visaDialog(...args) {
 function reportsScreen() {
   return reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, staffOptions });
 }
+async function refreshReportMail(){
+ if(reportCfg.type!=='mail'||reportMailLoading)return;
+ const today=new Date().toISOString().slice(0,10),year=String(reportCfg.year||'');
+ const from=reportCfg.from||(year?year+'-01-01':new Date(Date.now()-30*86400000).toISOString().slice(0,10));
+ const to=reportCfg.to||(year?year+'-12-31':today),key=from+'|'+to;
+ if(key===reportMailKey&&reportCfg.mailStatus==='ready')return;
+ const start=Date.parse(from+'T00:00:00Z'),end=Date.parse(to+'T00:00:00Z')+86400000;
+ reportCfg.mailStatus='loading';reportCfg.mailRows=[];reportMailLoading=true;
+ try{
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start>367*86400000)throw Error('Choose a date period no longer than one year.');
+  const res=await fetch('/api/gryn/modules/activity?from='+start+'&to='+end,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+  if(!res.ok)throw Error('Email activity unavailable');
+  const data=await res.json();reportCfg.mailRows=data.mail||[];reportCfg.mailStatus='ready';reportMailKey=key;
+ }catch{reportCfg.mailStatus='error';reportMailKey=key;}finally{reportMailLoading=false;if(route==='reports'&&reportCfg.type==='mail')render();}
+}
 function reportsView(...args) {
-  return reportsScreen().reportsView(...args);
+ if(reportCfg.type==='mail'&&!reportMailLoading&&reportCfg.mailStatus!=='error')queueMicrotask(refreshReportMail);
+ return reportsScreen().reportsView(...args);
 }
 
 document.addEventListener('change',event=>{if(event.target.matches('form[data-form="createExternalAccount"] [name="accountType"]')){const panel=event.target.form.querySelector('[data-agent-team]');if(panel)panel.hidden=event.target.value==='student';}});
@@ -3136,3 +3160,5 @@ document.addEventListener('change',e=>{
  field.style.display=show?'':'none';
 });
 
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-report-group]');if(!b)return;const select=document.querySelector('[data-report="type"]');if(select){select.value=b.dataset.reportGroup;select.dispatchEvent(new Event('change',{bubbles:true}));}});

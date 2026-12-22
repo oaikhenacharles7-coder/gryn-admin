@@ -28,7 +28,7 @@ export function mountWorkspaceTools({ root, apiRoot, cases, context }) {
       ? 'Funding plans & reconciliation'
       : context === 'reports'
         ? 'Application & source insights'
-        : 'GII Bot & application support';
+        : 'Application Support Centre';
   button.addEventListener('click', async () => {
     button.disabled = true;
     try {

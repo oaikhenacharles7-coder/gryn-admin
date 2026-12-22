@@ -340,12 +340,12 @@ export async function openTools({ apiRoot, cases, context }) {
     const k = data.suite;
     return (
       section(
-        'GII Bot guidance and preparation',
-        `<p>${E(data.providerStatus.bot.notice)}</p><p>AI provider: ${data.providerStatus.bot.modelConfigured ? 'connected' : 'awaiting configuration'}. No automatic application or visa decisions.</p>${form('botGuide', '', 'Show my workflow guide')}${form('botCaseHelp', appSelect() + area('Where do you need help?', 'question') + consent(), 'Get case guidance')}${form('botChecklist', appSelect() + area('Statement text for topic checklist', 'statement'), 'Check statement topics')}${form('botStatement', appSelect() + area('Personal statement text to review', 'statement') + `<label>Optional reviewed comparison programmes (choose up to three different universities)<select name="comparisonProgramIds" multiple>${data.programs.map((x) => `<option value="${E(x.id)}">${E(data.schools.find((y) => y.id === x.schoolId)?.name)} · ${E(x.name)}</option>`).join('')}</select></label>` + consent(), 'Review against official course evidence')}<p><a href="/charlin-student-guide.txt" download>Download the Gryn personal statement guide and illustrative sample</a></p>`,
+        '1. Get guidance and review a statement',
+        `<p>${E(data.providerStatus.bot.notice)}</p><p>AI guidance availability: ${data.providerStatus.bot.modelConfigured ? 'connected' : 'awaiting configuration'}. The bot explains workflows and assists preparation; staff review all decisions.</p>${form('botGuide', '', 'Show my next steps')}${form('botCaseHelp', appSelect() + area('What do you need help with?', 'question') + consent(), 'Ask about this case')}${form('botChecklist', appSelect() + area('Statement text for topic checklist', 'statement'), 'Check statement topics')}${form('botStatement', appSelect() + area('Personal statement text to review', 'statement') + `<label>Optional reviewed comparison programmes (choose up to three different universities)<select name="comparisonProgramIds" multiple>${data.programs.map((x) => `<option value="${E(x.id)}">${E(data.schools.find((y) => y.id === x.schoolId)?.name)} · ${E(x.name)}</option>`).join('')}</select></label>` + consent(), 'Review against official course evidence')}<p><a href="/charlin-student-guide.txt" download>Download the Gryn personal statement guide and illustrative sample</a></p>`,
         true,
       ) +
       section(
-        'Credibility interview room',
+        '2. Prepare for credibility interview',
         form('interviewQuestions', appSelect(), 'Open interview questions') + '<div data-interview></div>',
       ) +
       section(
@@ -366,7 +366,7 @@ export async function openTools({ apiRoot, cases, context }) {
           '<p>Referral-owned cases continue to communicate through the referral; direct-student preparation emails do not bypass that rule.</p>',
       ) +
       section(
-        'Application readiness',
+        '3. Check application readiness',
         k.readiness
           .map((x) =>
             article(
@@ -377,11 +377,11 @@ export async function openTools({ apiRoot, cases, context }) {
           .join('') || '<p>No accessible applications.</p>',
       ) +
       section(
-        'Reviewed course matching',
+        '4. Find suitable programmes',
         `${form('match', input('Destination (exact directory country)', 'country', 'text', false) + input('Programme level', 'level', 'text', false) + input('Academic grade', 'grade', 'number', false) + input('Grade scale', 'gradeScale', 'text', false) + input('Tuition budget', 'budget', 'number', false) + input('Currency', 'currency', 'text', false), 'Find options')}`,
       ) +
       section(
-        'Document corrections and case actions',
+        '5. Documents and actions',
         (k.canReview
           ? form(
               'raiseIssue',
@@ -852,3 +852,4 @@ export async function openTools({ apiRoot, cases, context }) {
     dialog.querySelector('[role=status]').textContent = e.message;
   }
 }
+

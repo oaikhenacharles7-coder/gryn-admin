@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildReport,REPORTS} from '../public/reports.mjs';
+const s={staff:[{id:'owner',accessRole:'Owner',name:'Owner'},{id:'staff',accessRole:'Admission Team',name:'Staff'}],leads:[{id:'l',staffId:'staff',name:'Sample'}],applications:[{id:'a',leadId:'l',documents:[{category:'Offer',at:'2026-12-22'}]}],activityLog:[{actorId:'staff',kind:'application',recordId:'a',action:'Updated application',at:'2026-12-22T10:00:00Z'}],audit:[],tasks:[{staffId:'staff',day:'2026-12-22',text:'Call student',done:true}],issues:[],quickMessages:[{from:'staff',to:'owner',id:'m',at:'2026-12-22',body:'Private message'}],conversations:[],meetings:[],work:{'2026-12-22-staff':{elapsed:60000}}};
+test('report catalogue keeps existing reports and supports activity, task, message, document and work records',()=>{assert(Object.keys(REPORTS).length>=27);for(const type of ['activity','tasks','communication','documents','work']){let r=buildReport(s,'owner',{type,from:'2026-12-22',to:'2026-12-22'});assert.equal(r.rows.length,1,type);assert(r.headers.length);assert.equal(r.rows[0].length,r.headers.length);assert(!JSON.stringify(r).includes('Private message'));}});
+test('report filters date and staff',()=>{assert.equal(buildReport(s,'owner',{type:'activity',from:'2026-12-23'}).rows.length,0);assert.equal(buildReport(s,'owner',{type:'activity',staffId:'owner'}).rows.length,0);});
+
+test('mail report uses recorded metadata, not message bodies',()=>{const r=buildReport(s,'owner',{type:'mail',mailRows:[{actor:'staff',kind:'Email opened',at:Date.parse('2026-12-22T10:00:00Z')}]});assert.equal(r.rows.length,1);assert.equal(r.rows[0][2],'Email opened');});

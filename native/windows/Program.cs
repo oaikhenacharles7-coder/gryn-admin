@@ -6,12 +6,18 @@ using System.Windows.Forms;
 
 static class Program {
  const string Home = "https://gryn-admin-cyan.vercel.app";
- const string Version = "1.0.1";
+ const string Version = "1.0.2";
  static bool Trusted(string value) => Uri.TryCreate(value, UriKind.Absolute, out var u) && u.Scheme == "https" && u.Host == "gryn-admin-cyan.vercel.app" && u.Port == 443 && u.UserInfo.Length == 0;
  static void External(string url) {
   if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == "https" && u.UserInfo.Length == 0 &&
      MessageBox.Show("Open this link in your browser?\n"+u.Host,"GII CRM",MessageBoxButtons.YesNo)==DialogResult.Yes)
    Process.Start(new ProcessStartInfo(u.AbsoluteUri){UseShellExecute=true});
+ }
+ static string LaunchTarget(string[] args) {
+  if(args.Length!=1||!Uri.TryCreate(args[0],UriKind.Absolute,out var uri)||uri.Scheme!="giicrm"||uri.Host!="open"||uri.UserInfo.Length!=0||!uri.IsDefaultPort)return Home+"/";
+  var route=uri.AbsolutePath.Trim('/');
+  if(!new[]{"dashboard","leads","applications","chat","visa","payments","tasks","notifications","reports","email","staff","enquiries"}.Contains(route))return Home+"/";
+  return Home+(uri.Query=="?portal=staff"?"/staff.html":"/dashboard.html")+"#"+route;
  }
  [STAThread] static void Main(string[] args) {
   if (args.Contains("--self-test")) { Environment.ExitCode=Trusted(Home)&&!Trusted("http://gryn-admin-cyan.vercel.app")&&!Trusted(Home+".evil.net")&&!Trusted("https://evil.net@gryn-admin-cyan.vercel.app")?0:1; return; }
@@ -22,7 +28,7 @@ static class Program {
   var toolbar=new ToolStrip{Dock=DockStyle.Top,GripStyle=ToolStripGripStyle.Hidden};
   toolbar.Items.Add("Home",null,(_,_)=>view.CoreWebView2?.Navigate(Home+"/"));
   toolbar.Items.Add("Refresh",null,(_,_)=>view.CoreWebView2?.Reload());
-  toolbar.Items.Add("Version 1.0.1",null,async (_,_)=>await CheckUpdates(form,true));
+  toolbar.Items.Add("Version 1.0.2",null,async (_,_)=>await CheckUpdates(form,true));
   form.Controls.Add(view); form.Controls.Add(toolbar);
   form.Shown+=async (_,_)=>{
    try {
@@ -35,7 +41,7 @@ static class Program {
     core.Settings.IsWebMessageEnabled=false;
     core.NavigationStarting+=(_,e)=>{if(!Trusted(e.Uri)){e.Cancel=true;if(e.IsUserInitiated)External(e.Uri);}};
     core.NewWindowRequested+=(_,e)=>{e.Handled=true;if(e.IsUserInitiated){if(Trusted(e.Uri))core.Navigate(e.Uri);else External(e.Uri);}};
-    core.Navigate(Home+"/");
+    core.Navigate(LaunchTarget(args));
     await CheckUpdates(form,false);
    } catch(Exception) { MessageBox.Show("Unable to start GII CRM. Check your internet connection and install Microsoft Edge WebView2 Runtime if missing.","GII CRM"); }
   };
@@ -56,3 +62,4 @@ static class Program {
   } catch {if(manual)MessageBox.Show("Update check unavailable. Please try again later.","GII CRM");}
  }
 }
+

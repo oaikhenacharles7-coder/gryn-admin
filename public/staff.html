@@ -7,7 +7,7 @@
    .catch(()=>null);
 })();
 </script><link rel="stylesheet" href="workspace.css?v=start2"><link rel="stylesheet" href="portal.css"><link rel="stylesheet" href="operations.css"><meta name="description" content="Gryn Index admissions, visa and finance management system."><link rel="stylesheet" href="premium-workspace.css?v=start2"><link rel="stylesheet" href="dashboard-graphics.css"><link rel="stylesheet" href="communications.css"><link rel="stylesheet" href="/glossy-workspace.css"><link rel="stylesheet" href="/metaverse-workspace.css"><link rel="stylesheet" href="report-charts.css"><link rel="stylesheet" href="/immersive-workspace.css?v=20261201">
-<link rel="stylesheet" href="/mailbox.css?v=desk1"><link rel="modulepreload" href="/portal.mjs?v=start2"><link rel="stylesheet" href="/focus-dashboard.css"><link rel="stylesheet" href="/crm-interface.css"></head><body><style>
+<link rel="stylesheet" href="/mailbox.css?v=desk1"><link rel="modulepreload" href="/portal.mjs?v=ops1222"><link rel="stylesheet" href="/focus-dashboard.css"><link rel="stylesheet" href="/crm-interface.css"></head><body><style>
 html:has(#grynBoot){background:#21132f}
 body:has(#grynBoot)>:is(.shell,#sidebar){visibility:hidden!important}
 #grynBoot{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at 80% 0%,#652351,transparent 60%),radial-gradient(ellipse at 0% 100%,#483065,transparent 65%),#1d102c;color:white;text-align:center;font:500 16px/1.5 system-ui,sans-serif}
@@ -35,7 +35,7 @@ body:has(#grynBoot)>:is(.shell,#sidebar){visibility:hidden!important}
    button.disabled=false;button.textContent='Try again';
    note.textContent=error+' ';
    const login=document.createElement('a');
-   login.href='/index.html?portal='+(location.pathname.includes('staff')?'staff':'admin');
+   login.href='/index.html?portal='+(location.pathname.includes('staff')?'staff':'admin')+'&route='+encodeURIComponent(location.hash.slice(1));
    login.textContent='Sign in again';note.append(login);
  };
 })();
@@ -47,14 +47,14 @@ const startupTimer=setTimeout(()=>{
  msg.textContent='Waiting for your staff profile. You can wait or ';
  const retry=document.createElement('button');retry.textContent='Retry loading';retry.onclick=()=>location.reload();msg.append(retry);
 },15000);
-import('./portal.mjs?v=start2').catch(error=>{
+import('./portal.mjs?v=ops1222').catch(error=>{
  if(error.status===401)return;
  const status=document.querySelector('.savestate'),content=document.querySelector('#content');
  status.textContent=error.status===403?'Access unavailable':'Unable to load CRM';
  const message=document.createElement('p');message.setAttribute('role','alert');
  message.textContent=error.status===403?'This account does not have access to this page.':navigator.onLine===false?'You are offline. Reconnect, then try again.':error.name==='AbortError'?'The staff profile request timed out. Check your connection and try again.':error.status?'CRM request failed (HTTP '+error.status+'). Please try again.':'The dashboard could not start. Please retry or sign in again.';
  const retry=document.createElement('button');retry.textContent='Try again';retry.onclick=()=>location.reload();
- const login=document.createElement('a');login.href='/index.html?portal='+ (location.pathname.includes('staff')?'staff':'admin');login.textContent='Sign in again';
+ const login=document.createElement('a');login.href='/index.html?portal='+ (location.pathname.includes('staff')?'staff':'admin')+'&route='+encodeURIComponent(location.hash.slice(1));login.textContent='Sign in again';
  startupFailure=message.textContent;
  content.replaceChildren(message,retry,document.createTextNode(' · '),login);
 }).finally(()=>{clearTimeout(startupTimer);window.grynFinish(startupFailure)});

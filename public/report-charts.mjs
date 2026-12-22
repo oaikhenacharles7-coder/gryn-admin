@@ -1,7 +1,7 @@
 import {documentLibrary} from './document-libraries.mjs';
 import {E,barChart,donutChart,lineChart} from './visual-charts.mjs';
 import {downloadBlob} from './report-export.mjs';
-const options={leads:[4,2,5],platform:[2,3,5],staff:[3,2,5],converted:[3,2,5],closed:[4,2,5],unattended:[3,2,5],applications:[4,2,5],visa:[3,1,5],queries:[4,0,3],appraisals:[4,0,3]};
+const options={mail:[2,1,0],activity:[2,1,0],audit:[1,2,0],tasks:[3,1,0],issues:[3,1,0],followups:[5,2,3],communication:[2,1,0],documents:[2,4,3],meetings:[3,2,0],work:[1,1,0],leads:[4,2,5],platform:[2,3,5],staff:[3,2,5],converted:[3,2,5],closed:[4,2,5],unattended:[3,2,5],applications:[4,2,5],visa:[3,1,5],queries:[4,0,3],appraisals:[4,0,3]};
 const money={payments:{currency:3,amount:4,date:5,group:2,label:'Recorded payments'},revenue:{currency:1,amount:4,date:0,group:2,label:'Net service revenue'},payroll:{currency:2,amount:5,date:1,group:0,label:'Net payroll'},vouchers:{currency:4,amount:5,date:6,group:2,label:'Vouchers'},invoices:{currency:3,amount:4,date:5,group:6,label:'Invoices'},budgets:{currency:2,amount:3,date:0,group:1,label:'Budgets'},ledger:{currency:1,amount:4,date:0,group:3,label:'Ledger debits'}};
 const label=x=>String(x??'').trim()||'Unspecified';
 const month=x=>/^\d{4}-(0[1-9]|1[0-2])(?:-|$)/.test(String(x||''))?String(x).slice(0,7):'';

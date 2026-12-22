@@ -3,11 +3,18 @@ import { renderReportCharts } from './report-charts.mjs?v=start2';
 import { APP_STATUSES, VISA_STATUSES, scoped } from './enterprise.mjs';
 import { REPORTS, buildReport } from './reports.mjs';
 
+export const REPORT_GROUPS={
+ 'Admissions & recruitment':['leads','platform','staff','converted','closed','unattended','applications','visa','followups','documents'],
+ 'Activity & communication':['activity','audit','tasks','issues','communication','meetings','work','mail'],
+ 'Payments & finance':['payments','revenue','vouchers','invoices','budgets','ledger'],
+ 'People & HR':['payroll','queries','appraisals']
+};
+const activityTypes=REPORT_GROUPS['Activity & communication'];
 export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, staffOptions }) {
   function permittedReports() {
-    if (isHR()) return ['payroll', 'queries', 'appraisals', 'vouchers', 'budgets', 'ledger'];
+    if (isHR()) return ['payroll', 'queries', 'appraisals', 'vouchers', 'budgets', 'ledger',...activityTypes];
     if (me().accessRole === 'Marketing Team')
-      return ['leads', 'platform', 'staff', 'converted', 'closed', 'unattended', 'applications', 'visa'];
+      return ['leads', 'platform', 'staff', 'converted', 'closed', 'unattended', 'applications', 'visa','followups','documents',...activityTypes];
     if (isLeadership()) return Object.keys(REPORTS);
     return [
       'leads',
@@ -19,7 +26,7 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
       'applications',
       'visa',
       'payments',
-      'revenue',
+      'revenue','followups','documents',...activityTypes,
     ];
   }
   function reportsView() {
@@ -28,14 +35,10 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
       staffs =
         isHR() || isLeadership()
           ? state.staff
-          : state.staff.filter((u) => scoped(state, actor).some((l) => l.staffId === u.id));
+          : state.staff.filter((u) => u.id===actor||u.managerId===actor||scoped(state, actor).some((l) => l.staffId === u.id));
     return panel(
-      isLeadership() ? 'Analysis centre' : 'My reports',
-      `<div class="report-tools"><label>Report type<select data-report="type">${permittedReports()
-        .map((k) => `<option value="${k}" ${k === reportCfg.type ? 'selected' : ''}>${REPORTS[k]}</option>`)
-        .join(
-          '',
-        )}</select></label><label>Assigned / revenue staff<select data-report="staffId"><option value="">All accessible staff</option>${staffOptions(reportCfg.staffId, staffs)}</select></label><label>Status<select data-report="status"><option value="">All statuses</option>${selectOptions([...new Set([...APP_STATUSES, ...VISA_STATUSES])], reportCfg.status)}</select></label><label>Source<select data-report="source"><option value="">All sources</option>${selectOptions([...new Set(state.leads.map((l) => l.source))], reportCfg.source)}</select></label>${
+      isLeadership() ? 'Reporting Centre' : 'My reports',
+      `<div class="report-catalogue"><p>Choose a report group, then filter and download the detailed records. Figures reflect your account permissions and the data recorded in CRM.</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">${Object.entries(REPORT_GROUPS).map(([label,types])=>{const available=types.filter(k=>permittedReports().includes(k));return available.length?`<button type="button" data-report-group="${available[0]}" aria-pressed="${types.includes(reportCfg.type)}">${esc(label)} (${available.length})</button>`:''}).join('')}</div></div><div class="report-tools"><label>Report type<select data-report="type">${Object.entries(REPORT_GROUPS).map(([label,types])=>{const available=types.filter(k=>permittedReports().includes(k));return available.length?`<optgroup label="${esc(label)}">${available.map(k=>`<option value="${k}" ${k===reportCfg.type?'selected':''}>${esc(REPORTS[k])}</option>`).join('')}</optgroup>`:''}).join('')}</select></label><label>Assigned / revenue staff<select data-report="staffId"><option value="">All accessible staff</option>${staffOptions(reportCfg.staffId, staffs)}</select></label><label>Status<select data-report="status"><option value="">All statuses</option>${selectOptions([...new Set([...APP_STATUSES, ...VISA_STATUSES])], reportCfg.status)}</select></label><label>Source<select data-report="source"><option value="">All sources</option>${selectOptions([...new Set(state.leads.map((l) => l.source))], reportCfg.source)}</select></label>${
         ['applications', 'leads', 'visa', 'converted', 'closed', 'unattended', 'platform', 'staff'].includes(
           reportCfg.type,
         )
@@ -59,7 +62,7 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
               })
               .join('')
           : ''
-      }<label>Year<input type="number" min="2000" max="2100" data-report="year" value="${esc(reportCfg.year || '')}"></label><label>From<input type="date" data-report="from"  value="${reportCfg.from}"></label><label>To<input type="date" data-report="to" value="${reportCfg.to}"></label></div><div class="panel-head"><h2>${esc(r.title)} · ${r.rows.length} records</h2><div class="exports">${button('Print', 'printReport')}${['pdf', 'docx', 'xlsx', 'csv'].map((f) => button(f.toUpperCase(), 'reportExport', f)).join('')}</div></div>${renderReportCharts(r)}<details class="bi-records"><summary>View detailed records (${r.rows.length})</summary>${table(
+      }<label>Year<input type="number" min="2000" max="2100" data-report="year" value="${esc(reportCfg.year || '')}"></label><label>From<input type="date" data-report="from"  value="${reportCfg.from}"></label><label>To<input type="date" data-report="to" value="${reportCfg.to}"></label></div><div class="panel-head"><h2>${esc(r.title)} · ${r.rows.length} records</h2><div class="exports">${button('Print', 'printReport')}${button('PDF summary', 'reportExport','pdf-summary')}${['pdf', 'docx', 'xlsx', 'csv'].map((f) => button(f.toUpperCase(), 'reportExport', f)).join('')}</div></div>${reportCfg.type==='mail'&&reportCfg.mailStatus!=='ready'?'<p role="status">'+esc(reportCfg.mailStatus==='error'?'Email activity unavailable. Select the report again to retry.':'Loading recorded email activity (last 30 days if no dates selected)…')+'</p>':renderReportCharts(r)}<details class="bi-records" open><summary>View detailed records (${r.rows.length})</summary>${table(
         r.headers,
         r.rows.map((row) => row.map(esc)),
       )}</details>`,
@@ -67,3 +70,4 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
   }
   return { reportsView };
 }
+
