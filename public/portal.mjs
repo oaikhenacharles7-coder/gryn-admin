@@ -3,6 +3,7 @@ import {smartInbox,installInbox} from './smart-inbox.mjs';
 import {createLiveInbox} from './live-inbox-client.mjs';
 import {applicationReference,applicationSearchTerms,studentIdLabel} from './application-identifiers.mjs';
 import { caseStatus, verifyCaseStatus } from './case-status-save.mjs';
+import {caseFormValues,rebaseCaseForm} from './case-form-intent.mjs';
 import {mountDeviceAlerts} from './device-alerts.mjs';
 import {serviceDesk} from './client-replies.mjs';
 import { watchInbox } from './inbox-alerts.mjs';
@@ -24,8 +25,7 @@ const writeState = stateWriter(),
     return response;
   });
 let activityAvailable = Boolean(capabilities.modules);
-let confirmationBlocked = false,
-  recentPresence = {},
+let recentPresence = {},
   lastActivityRead = 0,
   lastMenu = '',
   quickList = false;
@@ -150,7 +150,7 @@ let state = boot.state,
   syncFailed = false,
   retryTimer,
   retryAttempt = 0,
-  pendingConflict = null;
+  pendingConflict = null, saveAttempt = null, retryableSave = false;
 let fromStorage = false;
 let launchEstimator = new URLSearchParams(location.search).get('tool')==='study-cost';
 let reportMailKey='',reportMailLoading=false;
@@ -213,7 +213,6 @@ function persist() {
   syncTimer = setTimeout(flush, 300);
 }
 function retrySave(delay) {
-  if (confirmationBlocked) return;
   clearTimeout(retryTimer);
   if (navigator.onLine === false) return;
   retryTimer = setTimeout(() => {
@@ -309,30 +308,35 @@ async function flush(activityRetry = false) {
     await new Promise((resolve) => setTimeout(resolve, 100));
     return flush();
   }
-  if (syncFailed) return;
-  const snapshot = structuredClone(state),
-    changes = changesBetween(baseline, snapshot);
+  if (syncFailed && (pendingConflict || !retryableSave)) return;
+  if (syncFailed && retryableSave) {syncFailed=false;clearTimeout(retryTimer);}
+  // The same submitted snapshot and request ID remain in flight until a definite server result.
+  const attempt=saveAttempt||{snapshot:structuredClone(state),base:baseline,version:revision,blocks:baseline===fingerprintBase?fingerprints:''};
+  const snapshot=attempt.snapshot,changes=changesBetween(attempt.base,snapshot);
   if (!changes.length) {
+    saveAttempt=null;retryableSave=false;
     syncLabel('● All changes synced');
     return;
   }
   if (navigator.onLine === false) {
-    syncFailed = true;
+    syncFailed = true;retryableSave=true;
     saveWarning('Offline. Keep this tab open. Your pending edits will retry when you reconnect.');
     syncLabel('● Offline — changes pending');
     return;
   }
-  syncing = true;
+  syncing = true;saveAttempt=attempt;
   try {
     const { response, result } = await writeState({
       actor,
-      version: revision,
+      version: attempt.version,
       changes,
-      baseline,
+      baseline:attempt.base,
       compact: capabilities.saves,
-      blocks: baseline === fingerprintBase ? fingerprints : '',
+      blocks:attempt.blocks,
     });
     if (!response.ok) {
+      // A definite conflict did not commit; a subsequent rebase may use a new snapshot.
+      if(response.status===409)saveAttempt=null;
       if (response.status === 409 && result.conflict && result.state) {
         const recovered = recoverActivityCollision(baseline, state, result, actor);
         if (recovered) {
@@ -357,7 +361,7 @@ async function flush(activityRetry = false) {
             retry: true,
           });
         }
-        syncFailed = true;
+        syncFailed = true;retryableSave=false;saveAttempt=null;
         conflictWarning(result);
         return;
       }
@@ -367,7 +371,12 @@ async function flush(activityRetry = false) {
       });
     }
     const pending = changesBetween(snapshot, state);
-    state = applyChanges(result.state, pending);
+    const rebasedPending=rebaseChanges(result.state,pending);
+    if(rebasedPending.conflicts.length){
+      saveAttempt=null;retryableSave=false;baseline=structuredClone(snapshot);syncFailed=true;conflictWarning({state:result.state,version:result.version,conflicts:rebasedPending.conflicts});return;
+    }
+    state = applyChanges(result.state, rebasedPending.changes);
+    saveAttempt=null;retryableSave=false;
     baseline = structuredClone(result.state);
     revision = result.version;
     fingerprints = result.blocks || '';
@@ -376,22 +385,24 @@ async function flush(activityRetry = false) {
     clearTimeout(retryTimer);
     pendingConflict = null;
     $('#storagewarning').hidden = true;
-    syncLabel('● All changes synced');
+    const more=changesBetween(baseline,state).length>0;
+    syncLabel(more?'● Saving latest changes…':'● All changes synced');
     addon.update();
+    if(more&&!activityRetry){syncing=false;return await flush(true);}
   } catch (err) {
     document.dispatchEvent(new Event('gryn-save-error'));
     syncFailed = true;
-    confirmationBlocked = !!err.accepted;
-    const temporary = err.retry || !err.status;
+    const temporary = !!(err.retry || !err.status);retryableSave=temporary;
+    if(!temporary)saveAttempt=null;
     saveWarning(
       err.status === 409
         ? 'CRM records are being updated. Keep this tab open while your changes retry.'
         : temporary
-          ? 'Connection interrupted. Your changes are retained in this tab and will retry automatically.'
+          ? 'Save confirmation delayed. Your submitted edits will retry automatically; keep this window connected until saved.'
           : err.status === 401
             ? 'Your session expired. Your entries remain in this tab. Sign in again in another tab, then choose Retry now.'
             : err.message,
-      !err.accepted,
+      true,
     );
     syncLabel(temporary ? '● Retrying save automatically' : '● Save needs attention');
     if (temporary) retrySave(Math.min(30000, 1000 * 2 ** Math.min(retryAttempt++, 5)));
@@ -546,6 +557,8 @@ function dialog(title, body, form = '', id = '') {
   $('#dialogbody').innerHTML = form
     ? `<form data-form="${form}" data-id="${esc(id)}"><div class="feedback" id="formerror"></div>${body}<div class="form-actions">${button('Cancel', 'close')}<button class="primary" type="submit">Save changes</button>${me().accessRole !== 'Marketing Team' && ['app', 'visa'].includes(form) && !(form === 'app' && appBy(id)?.visaId) ? `<button class="primary" type="submit" data-submit-case ${form === 'app' ? 'hidden' : ''}>${form === 'app' ? 'Confirm submitted in portal' : 'Submit visa'}</button>` : ''}</div></form>`
     : body;
+  const openedCase=$('#dialogbody').querySelector('form[data-form="app"],form[data-form="visa"]');
+  if(openedCase)openedCase.grynInitial={input:Object.fromEntries(new FormData(openedCase)),record:caseFormValues(state,openedCase.dataset.form,openedCase.dataset.id)};
   if (!$('#dialog').open) $('#dialog').showModal();
   formNav.decorate();
   syncTopUpRoute($('#dialogbody'));
@@ -1947,14 +1960,14 @@ async function submit(form, submitter) {
   const savingCase = ['app','visa'].includes(form.dataset.form);
   if (savingCase) {
     await flush();
-    if (syncFailed) throw Error('Resolve pending changes before changing this status.');
+    if(syncFailed&&retryableSave&&navigator.onLine!==false){await new Promise(resolve=>setTimeout(resolve,850));await flush();}
+    if (syncFailed) throw Error(pendingConflict?'Another staff member changed the same field. Review the latest saved value before updating the status.':retryableSave?'The CRM is reconnecting and will save the submitted changes automatically. Please wait for confirmation.':'A previous save could not be accepted. Review the specific error above.');
   }
   uploadFailures = [];
   uploadSaved = 0;
-  const d = Object.fromEntries(new FormData(form)),
-    kind = form.dataset.form,
-    id = form.dataset.id,
-    before = structuredClone(state);
+  const kind = form.dataset.form,id = form.dataset.id,raw=Object.fromEntries(new FormData(form));
+  const d=savingCase&&form.grynInitial?rebaseCaseForm(form.grynInitial.input,form.grynInitial.record,caseFormValues(state,kind,id),raw):raw,
+    before=structuredClone(state);
   if (kind === 'visa' && route !== 'visa') throw Error('Submit visas from the Visa menu only.');
   if (submitter?.hasAttribute('data-submit-case')) {
     if (kind === 'app' && appBy(id)?.visaId) throw Error('Use the linked Visa form to update this case.');
