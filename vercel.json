@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "GRYN_FOCUS_DASHBOARD=true GRYN_STAFF_MODULES=true GRYN_WORKFLOW_AUTOMATION=true GRYN_COMPACT_SAVES=true GRYN_SECURITY_V2=true node scripts/build.mjs",
-  "installCommand": "npm install --no-audit --no-fund",
+  "buildCommand": "node scripts/build-v2-lab.mjs",
+  "installCommand": "echo Static test lab – no dependencies",
   "outputDirectory": ".vercel/output"
 }
