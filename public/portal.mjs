@@ -693,6 +693,7 @@ function render() {
     alerts();
     return;
   }
+  if (!capabilities.readOnlyPreview && state.staff.some(p=>p.id===actor)) $('#pageactions').insertAdjacentHTML('beforeend',button('Assign referral','assignHistoricalReferral'));
   if (route === 'payments' && sub === 'office' && $('#officeFinanceContent')) {
     recordPresence();
     alerts();
@@ -1165,7 +1166,39 @@ function canEstimate(){
   state.staff.some(person=>person.id===actor) && !me().disabledMenus?.includes('study-cost') &&
   ['Owner','Operations','Management','Relationship Management','Admission Team','Marketing Team'].includes(me().accessRole);
 }
+async function openHistoricReferralAssignment(){
+  await flush();
+  if(syncFailed)throw Error('Save pending CRM changes first.');
+  dialog('Assign existing applications to a referral',`<div id="historicReferralAssignment"><p>Enter the exact GII application reference. The assignment applies to every existing application under this student case.</p><label>Application reference<input id="historicReference" autocomplete="off" maxlength="150"></label><button type="button" class="primary" id="historicLookup">Find application</button><div id="historicResult" aria-live="polite"></div></div>`);
+  const root=$('#historicReferralAssignment'), result=root.querySelector('#historicResult'),lookup=root.querySelector('#historicLookup');
+  lookup.onclick=async()=>{
+    const q=root.querySelector('#historicReference').value.trim();if(!q){result.textContent='Enter an application reference.';return;}
+    lookup.disabled=true;result.textContent='Searching…';
+    try{
+      const r=await fetch('/api/gryn/referral-assignment?q='+encodeURIComponent(q),{credentials:'same-origin',cache:'no-store'}), data=await r.json();
+      if(!r.ok)throw Error(data.error||'Search failed.');
+      const a=data.applications.length===1?data.applications[0]:null;
+      if(!a){result.textContent='No unique application matches that reference.';return;}
+      if(a.studentPortalLinked){result.textContent='A student portal is already linked to this case. Contact Operations.';return;}
+      const old=data.agents.find(p=>p.id===a.referralId)?.name|| (a.referralId?'Existing referral':'Unassigned');
+      result.innerHTML='<p><strong>'+esc(a.student)+'</strong> · '+esc(a.reference)+'</p><p>'+esc(a.school)+' · '+esc(a.course)+'</p><p>Current referral: '+esc(old)+' · '+a.applicationIds.length+' linked application(s)</p><label>New referral<select id="historicTarget"><option value="">Choose referral</option>'+data.agents.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+esc(p.accessStatus)+'</option>').join('')+'</select></label><label><input type="checkbox" id="historicConfirm"> I have verified the student belongs to this referral and confirm sharing all '+a.applicationIds.length+' linked applications and permitted case details.</label><button type="button" class="primary" id="historicSave">Save referral assignment</button><p id="historicFeedback" role="status"></p>';
+      const saveButton=result.querySelector('#historicSave'), feedback=result.querySelector('#historicFeedback');
+      saveButton.onclick=async()=>{
+        const referralId=result.querySelector('#historicTarget').value;
+        if(!referralId||!result.querySelector('#historicConfirm').checked){feedback.textContent='Choose a referral and confirm the student and linked cases.';return;}
+        saveButton.disabled=true;
+        try{
+          await flush();if(syncFailed)throw Error('Save pending CRM changes first.');
+          const response=await requestJSON('/api/gryn/referral-assignment',{appId:a.id,referralId,expectedApplicationIds:a.applicationIds,expectedReferralId:a.referralId,identityConfirmed:true});
+          state=response.state;baseline=structuredClone(state);revision=response.version;
+          $('#dialog').close();render();toast(response.status==='Pending'?'Referral assigned. Portal access begins after activation.':'Referral assigned. Existing applications are now visible to the referral.');
+        }catch(e){feedback.textContent=e.message||'Assignment failed. Refresh and retry.';}finally{saveButton.disabled=false;}
+      };
+    }catch(e){result.textContent=e.message||'Search failed. Try again.';}finally{lookup.disabled=false;}
+  };
+}
 async function act(action, id, operation) {
+  if(action==='assignHistoricalReferral')return openHistoricReferralAssignment();
   if(action==='openStudyCosts'){
     if(!canEstimate())return;
     const owner=actor,mod=await feature('study-cost');
