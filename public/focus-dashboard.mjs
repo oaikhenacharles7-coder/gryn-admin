@@ -20,14 +20,15 @@ export function focusDashboard({ metrics, name, queue, allowed, tasks, actor }) 
   const priorities = [
     ['Due today', 'My open tasks', taskCount, 'tasks', 'today'],
     ['Overdue', 'Application follow-ups', metrics.overdue, 'applications', 'overdue'],
-    ['Unattended', 'Enquiries to review', metrics.unattended, 'leads', 'unattended'],
+    ['Unattended leads','Enquiries to review',metrics.unattended,'leads','unattended'],
+    ['Unattended cases','Applications to review',metrics.unworked,'applications','cases'],
   ].filter(([, , , route]) => allowed.includes(route));
   const queueButton = '<button class="focus-action" type="button" data-focus-open-queue>Open work queue →</button>';
   const heading = '<section class="focus-hero"><div><p class="focus-date">' + esc(date) + '</p>' +
     '<h1>Today’s work</h1><p>' + esc(name) + '</p></div>' + (queue ? queueButton : '') + '</section>';
   const agenda = priorities.length ? '<section class="focus-agenda" aria-label="Work priorities">' +
     priorities.map(([label, description, count, route, kind]) =>
-      '<button class="focus-priority focus-' + kind + '" type="button" data-route="' + route + '">' +
+      '<button class="focus-priority focus-' + kind + '" type="button" ' + (kind==='overdue'?'data-act="attention" data-id="followups"':kind==='cases'?'data-act="attention" data-id="cases"':kind==='unattended'?'data-act="attention" data-id="leads"':'data-route="'+route+'"') + '>' +
       '<span><b>' + label + '</b><small>' + description + '</small></span><strong>' + count +
       '</strong><span class="focus-arrow" aria-hidden="true">→</span></button>',
     ).join('') + '</section>' : '';
