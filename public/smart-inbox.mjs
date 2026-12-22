@@ -1,13 +1,15 @@
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const list=x=>Array.isArray(x)?x:[];
 const unread=n=>!n.read&&!n.readAt;
+// Legacy broadcasts were stored as message notifications. Do not turn old messages into new mandatory acknowledgements.
+const broadcast=n=>n.kind==='broadcast'||n.requiresAck||/^(team|leadership) broadcast$/i.test(String(n.title||'').trim());
 const at=x=>Date.parse(x)||Number(x)||0;
 export function inboxRows(state,actor,{external=false}={}){
  const notes=list(state.notifications).filter(n=>!n.recipient||n.recipient===actor),staff=list(state.staff),team=list(state.team);
  const rows=[],used=new Set();
  const append=(row,ns=[])=>{const active=ns.filter(unread);for(const n of ns)used.add(n.id);rows.push({...row,count:active.length,required:active.some(n=>n.requiresAck||n.requiresResponse),at:Math.max(at(row.at),...ns.map(n=>at(n.at)),0)});};
  for(const c of list(state.conversations)){
-  const m=list(c.messages).at(-1),ns=notes.filter(n=>!n.requiresAck&&!n.followupId&&(n.recordId===c.id||c.queryId&&n.recordId===c.queryId||c.noticeId&&n.recordId===c.noticeId));
+  const m=list(c.messages).at(-1),ns=notes.filter(n=>!broadcast(n)&&!n.followupId&&(n.recordId===c.id||c.queryId&&n.recordId===c.queryId||c.noticeId&&n.recordId===c.noticeId));
   const p=list(c.participants).filter(id=>id!==actor).map(id=>[...staff,...team,...list(state.referrals)].find(x=>x.id===id)?.name).filter(Boolean);
   const l=[...list(state.leads),...list(state.cases)].find(x=>x.id===c.leadId);
   append({id:c.id,kind:external||c.kind==='referral'?'agents':c.noticeId?'broadcast':'staff',title:c.subject||'Conversation',detail:[...p,l?.name].filter(Boolean).join(' · '),preview:m?.body||'No messages yet',at:m?.at,action:'thread'},ns);
@@ -18,11 +20,11 @@ export function inboxRows(state,actor,{external=false}={}){
    if(m.broadcast||m.from!==actor&&m.to!==actor)continue;
    const id=m.from===actor?m.to:m.from;if(!groups.has(id))groups.set(id,[]);groups.get(id).push(m);
   }
-  for(const [id,ms] of groups){const latest=ms.slice().sort((a,b)=>at(b.at)-at(a.at))[0],ids=new Set(ms.map(m=>m.id));append({id,kind:'staff',title:staff.find(x=>x.id===id)?.name||'Team chat',detail:'Quick chat',preview:latest.body,at:latest.at,action:'quick'},notes.filter(n=>ids.has(n.recordId)&&!n.requiresAck));}
+  for(const [id,ms] of groups){const latest=ms.slice().sort((a,b)=>at(b.at)-at(a.at))[0],ids=new Set(ms.map(m=>m.id));append({id,kind:'staff',title:staff.find(x=>x.id===id)?.name||'Team chat',detail:'Quick chat',preview:latest.body,at:latest.at,action:'quick'},notes.filter(n=>ids.has(n.recordId)&&!broadcast(n)));}
  }
  for(const n of notes){
-  if(used.has(n.id)||!(n.kind==='broadcast'||n.requiresAck||n.requiresResponse||n.followupId||n.kind==='query'||n.kind==='message'||n.kind==='announcement'))continue;
-  append({id:n.id,kind:n.kind==='broadcast'||n.requiresAck?'broadcast':n.requiresResponse||n.followupId?'followup':'staff',title:n.title||'Message',detail:n.requiresAck?'Leadership broadcast':n.requiresResponse?'Response required':'Notification',preview:n.body||'',at:n.at,action:n.requiresAck?(unread(n)?'ack':'read'):'notice'},[n]);
+  if(used.has(n.id)||!(broadcast(n)||n.requiresResponse||n.followupId||n.kind==='query'||n.kind==='message'||n.kind==='announcement'))continue;
+  append({id:n.id,kind:broadcast(n)?'broadcast':n.requiresResponse||n.followupId?'followup':'staff',title:n.title||'Message',detail:broadcast(n)?'Leadership broadcast':n.requiresResponse?'Response required':'Notification',preview:n.body||'',at:n.at,action:n.requiresAck?(unread(n)?'ack':'read'):'notice'},[n]);
  }
  if(!external)for(const d of list(state.drafts))append({id:d.id,kind:'draft',title:d.subject||'Untitled draft',detail:'Unsent message',preview:d.body||'',at:d.updatedAt,action:'draft'});
  return rows.sort((a,b)=>Number(b.required)-Number(a.required)||Number(!!b.count)-Number(!!a.count)||b.at-a.at);
