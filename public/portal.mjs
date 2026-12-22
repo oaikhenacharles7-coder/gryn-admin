@@ -1548,15 +1548,14 @@ async function act(action, id, operation) {
     return paymentDialog(p.id);
   }
   if (action === 'followup') {
-    const a = appBy(id);
-    requireEdit(state, actor, 'applications', leadOf(a));
-    a.lastFollowUpAt = new Date().toISOString();
-    a.lastWorkedAt = a.lastFollowUpAt;
-    leadOf(a).attendedAt = a.lastWorkedAt;
-    audit(state, actor, 'Recorded application follow-up', id);
-    persist();
-    render();
-    return toast('Follow-up recorded. Five-day reminder reset.');
+    const a=appBy(id),l=leadOf(a);
+    requireEdit(state,actor,'applications',l);
+    const note=prompt('Record the follow-up update and next action:');
+    if(!note?.trim())return;
+    await flush();if(syncFailed)throw Error('Save pending changes before recording follow-up.');
+    const result=await requestJSON('/api/gryn/action',{action:'caseFollowup',appId:a.id,leadId:l.id,note:note.trim(),shared:false});
+    state=result.state;baseline=structuredClone(state);revision=result.version;render();toast('Follow-up recorded. Assigned team notified.');
+    return appDialog(a.id);
   }
   if (action === 'handoff') {
     const l = leadBy(id);
