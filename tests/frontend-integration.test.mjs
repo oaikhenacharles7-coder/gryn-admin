@@ -31,7 +31,9 @@ test('features require explicit configuration and the original endpoint still su
     assert.equal(url, '/api/gryn/state');
     assert.equal(options.method, 'POST');
     assert.equal(options.headers['X-Gryn-Blocks'], undefined);
-    assert.deepEqual(JSON.parse(options.body), { version: 1, changes: draft.changes });
+    const { _requestId, ...payload } = JSON.parse(options.body);
+    assert.match(_requestId, /^[a-zA-Z0-9-]{20,100}$/);
+    assert.deepEqual(payload, { version: 1, changes: draft.changes });
     return Response.json({ state: baseline, version: 2 });
   });
   assert.deepEqual((await write({ ...draft, compact: false })).result.state, baseline);
@@ -58,16 +60,18 @@ test('repeat only identical save requests under the same ID and reconstruct from
   await write({ ...draft, version: 2 });
   assert.deepEqual(ids, ['1', '1', '2']);
 });
-test('invalid accepted save triggers an authorised read only and rejects account changes', async () => {
-  for (const actor of ['one', 'two']) {
+test('invalid accepted save rejects unrelated snapshots and retries only the same request', async () => {
+  for (const invalid of [{ version: 2, patch: {} }, { version: 2, actor: 'two', state: baseline }]) {
     const calls = [];
     const save = stateWriter(async (url, opts) => {
-      calls.push(opts.method || 'GET');
-      return Response.json(opts.method ? { version: 2, patch: {} } : { version: 2, actor, state: baseline });
+      calls.push({ method: opts.method, body: opts.body });
+      return Response.json(calls.length === 1 ? invalid : { version: 2, actor: 'one', state: baseline, replayed: true });
     });
-    if (actor === 'one') assert.deepEqual((await save(draft)).result.state, baseline);
-    else await assert.rejects(save(draft), (e) => e.accepted && e.status === 422);
-    assert.deepEqual(calls, ['POST', 'GET']);
+    await assert.rejects(save(draft), (e) => e.accepted && e.retry && e.status === 503);
+    assert.deepEqual((await save(draft)).result.state, baseline);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].method, 'POST');
+    assert.deepEqual(calls[0], calls[1]);
   }
 });
 test('list cursor includes the revision and old permissions cannot be applied', async () => {
@@ -104,13 +108,15 @@ test('activity coalesces bursts on its own endpoint without changing application
   await first;
   assert.deepEqual(posted, ['leads', 'applications']);
 });
-test('an unreadable success never replays the mutation on reconnect', async () => {
-  const methods = [];
-  const write = stateWriter(async (url, { method = 'GET' }) => {
-    methods.push(method);
+test('an unreadable success retries with the identical idempotency key', async () => {
+  const requests = [];
+  const write = stateWriter(async (url, { method, body }) => {
+    requests.push({ method, body });
     return new Response('truncated');
   });
   await assert.rejects(write(draft), (e) => e.accepted);
   await assert.rejects(write(draft), (e) => e.accepted);
-  assert.deepEqual(methods, ['POST', 'GET']);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].method, 'POST');
+  assert.deepEqual(requests[0], requests[1]);
 });
