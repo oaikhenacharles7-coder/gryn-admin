@@ -926,7 +926,7 @@ function chatAlert(list) {
   const target = $('#alerttrack [data-live-messages]');
   if (!target) return;
   const msgs = unreadChat(list);
-  const summary = `${myNotices().length} mandatory messages · ${msgs.length} unread messages`;
+  const summary = `${myNotices().length+list.filter(n=>!n.read&&n.requiresAck).length} mandatory messages · ${msgs.length} unread messages`;
   target.textContent = msgs.length ? summary + ' · ' + String(msgs[0].body || '').slice(0, 90) : summary;
 }
 function alerts() {
@@ -937,7 +937,7 @@ function alerts() {
     `<span>Signed in: <b data-clock>${timeFor()}</b></span><button data-route="applications">${m.pending} pending cases</button>
     <button data-act="attention" data-id="cases">${queue.cases.length} unattended cases</button>
     <button data-act="attention" data-id="leads">${queue.leads.length} unattended leads</button>
-    <button data-route="reports">${m.overdue} overdue follow-ups</button>
+    <button data-act="attention" data-id="followups">${m.overdue} overdue follow-ups</button>
     <button data-route="tasks">${tasks.length} unfinished daily tasks</button>
     <button data-route="chat"><span data-live-messages></span></button>
     <button data-act="attention" data-id="unseen">${queue.unseen.length} unattended issues</button>
@@ -1837,15 +1837,17 @@ async function act(action, id, operation) {
     );
   }
   if (action === 'attention') {
-    const labels = {leads:'Unattended leads', cases:'Unattended cases', unseen:'Unattended issues', issues:'Unresolved issues'};
+    const labels = {leads:'Unattended leads', cases:'Cases requiring attention', followups:'Overdue follow-ups', unseen:'Unattended issues', issues:'Unresolved issues'};
     if (!Object.hasOwn(labels, id)) return;
     const queue = liveAttention(state, actor, metrics(state, actor));
-    if (queue[id].length === 1) {
+    if (id==='followups') return dialog(labels[id],attentionList(queue,id,staffName));
+    if (queue[id].length === 1 && id!=='cases') {
       const action = id === 'cases' ? 'attendCase' : id === 'leads' ? 'reviewLead' : 'reviewIssue';
       return act(action, queue[id][0].id);
     }
     return dialog(labels[id], attentionList(queue, id, staffName));
   }
+  if(action==='openAttentionCase'){return appDialog(id);}
   if (['reviewIssue', 'attendCase', 'reviewLead'].includes(action)) {
     const queue = liveAttention(state, actor, metrics(state, actor));
     const kind = {reviewIssue:'issues', reviewLead:'leads', attendCase:'cases'}[action];
@@ -2307,7 +2309,7 @@ async function submit(form, submitter) {
         from: actor,
         recipientIds: recipients,
         acknowledgedBy: [],
-        mandatory: me().accessRole === 'Owner',
+        mandatory: true,
         createdAt: new Date().toISOString(),
       });
       audit(state, actor, 'Published team announcement');
@@ -2593,6 +2595,7 @@ updates = installWorkspaceUpdates({
   dialog,
   open: act,
   thread: (id) => addon.openThread(id),
+  quickThread: id=>ops.openQuick(id),
 });
 design = installWorkspaceDesign({
   state: () => state,
