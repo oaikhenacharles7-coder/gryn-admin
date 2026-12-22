@@ -9,15 +9,19 @@ export function installWorkspaceUpdates(ctx){
   let cache=[],seen=initialSeen(ctx.state().notifications||[]);
   const confirmed=new Set(),pending=new Set();
   const isRead=id=>confirmed.has(id)||pending.has(id);
+  // A chat read receipt never counts as a reply or a broadcast acknowledgement.
+  const readable=n=>!n.requiresAck&&(!n.requiresResponse||n.route==='chat');
   let latest=[];
   async function markRead(ids){
-    const wanted=[...new Set(ids)].filter(id=>id&&!isRead(id)&&!latest.find(n=>n.id===id&&(n.requiresAck||n.requiresResponse)));
+    const wanted=[...new Set(ids)].filter(id=>id&&!isRead(id)&&!latest.some(n=>n.id===id&&!readable(n)));
     if(!wanted.length)return;
     wanted.forEach(id=>pending.add(id));notify(latest);
     try{
       for(let pos=0;pos<wanted.length;pos+=500){
         const batch=wanted.slice(pos,pos+500);
-        await requestJSON('/api/gryn/action',{action:'read',ids:batch});
+        const result=await requestJSON('/api/gryn/action',{action:'read',ids:batch});
+        const saved=result.state?.notifications;
+        if(saved?.some(n=>batch.includes(n.id)&&!n.read))throw Error('Read receipt was not saved. Please retry.');
         batch.forEach(id=>confirmed.add(id));
         for(const n of ctx.state().notifications||[])if(confirmed.has(n.id))n.read=true;
       }
@@ -28,7 +32,7 @@ export function installWorkspaceUpdates(ctx){
  const style=document.createElement('style');style.textContent='#persistentAttention{position:fixed;left:auto!important;inset-inline-start:auto!important;right:16px!important;top:calc(76px + env(safe-area-inset-top));z-index:1150;width:min(360px,calc(100vw - 32px));max-height:44vh;overflow:auto;background:Canvas;color:CanvasText;border:1px solid #a18abf;border-radius:14px;padding:12px;box-shadow:0 8px 24px #0003}#persistentAttention[hidden]{display:none}#notificationPopups{top:auto!important;right:16px!important;bottom:70px!important;max-height:28vh!important}#persistentAttention article{padding:9px;border-top:1px solid #a18abf55}#persistentAttention button{margin:4px 4px 0 0}#persistentAttention p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0} .conversation-popout .enhance-messages,.conversation-popout .quick-history{max-height:45vh;overflow:auto} .conversation-popout textarea{width:100%;box-sizing:border-box} @media(max-width:600px){#notificationPopups{bottom:76px!important;right:8px!important}#persistentAttention{top:120px;max-height:28vh;right:8px!important;width:calc(100vw - 16px)}.conversation-popout .enhance-messages,.conversation-popout .quick-history{max-height:34vh}}';document.head.append(style);
  const popups=document.createElement('div');popups.id='notificationPopups';popups.setAttribute('aria-live','polite');document.body.append(popups);
   const roles=()=>[...base.map(name=>({name,baseRole:name})),...(ctx.state().roleProfiles||[])];
-  const items=()=>cache.filter(n=>!n.read).reverse().map(n=>`<article class="notification-item"><div>${notificationAvatar(ctx.state(),n)}<strong>${esc(n.title)}</strong><p>${esc(n.body)}</p><small>${new Date(n.at).toLocaleString()}</small></div><div class="inline-actions">${n.requiresAck?`<button type="button" class="primary" data-ack-broadcast="${esc(n.id)}">Mark as read</button>`:`<button type="button" data-open-notification="${esc(n.id)}">${n.requiresResponse?'Open and respond':'Open'}</button>${n.requiresResponse?'':`<button type="button" data-mark-notification="${esc(n.id)}">Mark as read</button>`}`}</div></article>`).join('')||'<p>No unread notifications.</p>';
+  const items=()=>cache.filter(n=>!n.read).reverse().map(n=>`<article class="notification-item"><div>${notificationAvatar(ctx.state(),n)}<strong>${esc(n.title)}</strong><p>${esc(n.body)}</p><small>${new Date(n.at).toLocaleString()}</small></div><div class="inline-actions">${n.requiresAck?`<button type="button" class="primary" data-ack-broadcast="${esc(n.id)}">Mark as read</button>`:`<button type="button" data-open-notification="${esc(n.id)}">${n.requiresResponse?'Open and respond':'Open'}</button>${!readable(n)?'':`<button type="button" data-mark-notification="${esc(n.id)}">Mark as read</button>`}`}</div></article>`).join('')||'<p>No unread notifications.</p>';
   function notify(list){
     latest=list;for(const n of list)if(n.read)confirmed.add(n.id);
     cache=list.map(n=>isRead(n.id)?{...n,read:true}:n);list=cache;
@@ -37,17 +41,18 @@ export function installWorkspaceUpdates(ctx){
       if(!activeIds.has(row.dataset.openNotification))row.remove();
     }
     const unreadItems=list.filter(n=>!n.read);
-    const count=unreadItems.length;const required=unreadItems.filter(n=>n.requiresAck||n.requiresResponse||unreadChat([n]).length);sticky.hidden=!required.length;sticky.innerHTML=required.length?'<strong>Action required · '+required.length+'</strong>'+required.map(n=>'<article><b>'+esc(n.title)+'</b><p>'+esc(n.body)+'</p><button type="button" '+(n.requiresAck?'data-ack-broadcast':'data-open-notification')+'="'+esc(n.id)+'">'+(n.requiresAck?'Mark as read':n.requiresResponse?'Open and respond':'Open chat')+'</button>'+(!n.requiresAck&&!n.requiresResponse?'<button type="button" data-mark-notification="'+esc(n.id)+'">Mark as read</button>':'')+'</article>').join(''):'';
+    const count=unreadItems.length;const required=unreadItems.filter(n=>n.requiresAck||n.requiresResponse||unreadChat([n]).length);sticky.hidden=!required.length;sticky.innerHTML=required.length?'<strong>Action required · '+required.length+'</strong>'+required.map(n=>'<article><b>'+esc(n.title)+'</b><p>'+esc(n.body)+'</p><button type="button" '+(n.requiresAck?'data-ack-broadcast':'data-open-notification')+'="'+esc(n.id)+'">'+(n.requiresAck?'Mark as read':n.requiresResponse?'Open and respond':'Open chat')+'</button>'+(readable(n)?'<button type="button" data-mark-notification="'+esc(n.id)+'">Mark as read</button>':'')+'</article>').join(''):'';
     ctx.chatAlert?.(list);
     for(const stat of document.querySelectorAll('[data-unread-kind]'))
       stat.textContent=String(unreadItems.filter(n=>n.kind===stat.dataset.unreadKind).length);
     for(const row of document.querySelectorAll('.notification[data-open-notification]')){
       const read=isRead(row.dataset.openNotification);
       row.classList.toggle('read',read);
+      for(const b of row.querySelectorAll('[data-mark-notification],[data-ack-broadcast]'))b.hidden=read;
       const status=row.querySelector('[data-read-status]');if(status)status.textContent=read?'Read':'Unread';
     }
     const all=document.querySelector('[data-enhance="readAll"]');
-    if(all)all.disabled=count===0;
+    if(all)all.disabled=!unreadItems.some(readable);
     const unread=unreadChat(list);
     const byThread=new Map();
     for(const n of unread)byThread.set(n.recordId,(byThread.get(n.recordId)||0)+1);
@@ -56,13 +61,13 @@ export function installWorkspaceUpdates(ctx){
     for(const b of document.querySelectorAll('.thread[data-id] .chat-unread-badge')){
       const n=byThread.get(b.closest('.thread').dataset.id)||0;b.textContent=n;b.hidden=!n;
     }
-    for(const p of popups.children)if(!activeIds.has(p.querySelector('[data-open-notification]')?.dataset.openNotification)||isRead(p.querySelector('[data-open-notification]')?.dataset.openNotification))p.remove();
-    box.innerHTML='<div class="panel-head"><h2>Notifications</h2><button type="button" data-read-everything '+(count?'':'disabled')+'>Mark all as read</button><button data-dismiss-notifications aria-label="Close notifications">×</button></div>'+items();document.querySelectorAll('[data-route="chat"]').forEach(button=>{let badge=button.querySelector('.chat-unread-badge');if(!badge){badge=document.createElement('span');badge.className='chat-unread-badge';button.append(badge);}badge.textContent=unread.length;badge.hidden=!unread.length;badge.setAttribute('aria-label',unread.length+' unread messages');});pumpPopups();}
+    for(const p of [...popups.children])if(!activeIds.has(p.querySelector('[data-open-notification]')?.dataset.openNotification)||isRead(p.querySelector('[data-open-notification]')?.dataset.openNotification))p.remove();
+    box.innerHTML='<div class="panel-head"><h2>Notifications</h2><button type="button" data-read-everything '+ (unreadItems.some(readable)?'':'disabled')+'>Mark all as read</button><button data-dismiss-notifications aria-label="Close notifications">×</button></div>'+items();document.querySelectorAll('[data-route="chat"]').forEach(button=>{let badge=button.querySelector('.chat-unread-badge');if(!badge){badge=document.createElement('span');badge.className='chat-unread-badge';button.append(badge);}badge.textContent=unread.length;badge.hidden=!unread.length;badge.setAttribute('aria-label',unread.length+' unread messages');});pumpPopups();}
   function pumpPopups(){for(const n of nextPopups(cache.filter(n=>!n.requiresAck&&!n.requiresResponse),seen,5-popups.children.length)){seen.add(n.id);const p=document.createElement('article');p.className='notification-popup';p.innerHTML=`<button data-open-notification="${esc(n.id)}">${notificationAvatar(ctx.state(),n)}<strong>${esc(n.title)}</strong><span>${esc(n.body)}</span><small>${n.route==='chat'?'Open chat':n.kind==='overdue'||n.kind==='issue'?'Open issue':'Open record'} →</small></button><button type="button" data-mark-notification="${esc(n.id)}" aria-label="Mark as read">Mark as read</button><button type="button" data-dismiss-popup aria-label="Dismiss notification">×</button>`;popups.append(p);setTimeout(()=>{p.remove();pumpPopups();},popupDuration(n));}}
   async function post(path,body){await ctx.flush();if(ctx.failed())throw Error('Resolve unsaved changes before continuing.');const r=await fetch('/api/gryn/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),data=await r.json();if(!r.ok){const error=Error(data.error);Object.assign(error,{status:r.status,reauthRequired:data.reauthRequired,mfaRequired:data.mfaRequired});throw error;}ctx.apply(data);return data;}
   async function openNotification(id){const n=cache.find(n=>n.id===id)||ctx.state().notifications.find(n=>n.id===id);if(!n)return;box.hidden=true;sticky.style.visibility='';
     document.querySelector('[data-notification-toggle]')?.setAttribute('aria-expanded','false');
-    popups.querySelectorAll('.notification-popup').forEach(p=>{if(p.querySelector('[data-open-notification]')?.dataset.openNotification===id)p.remove();});if(n.requiresAck){box.hidden=false;return;} if(!n.requiresResponse)markRead([id]).catch(err=>ctx.toast('Opened notification, but could not mark it as read: '+err.message));const s=ctx.state();document.querySelector('#dialog').close();
+    popups.querySelectorAll('.notification-popup').forEach(p=>{if(p.querySelector('[data-open-notification]')?.dataset.openNotification===id)p.remove();});if(n.requiresAck){box.hidden=false;return;} if(readable(n))markRead([id]).catch(err=>ctx.toast('Opened notification, but could not mark it as read: '+err.message));const s=ctx.state();document.querySelector('#dialog').close();
     if(s.issues?.some(i=>i.id===n.recordId&&!i.resolvedAt))return ctx.open('reviewIssue',n.recordId);
     const taskRecord=s.tasks?.find(t=>t.id===n.recordId);if(taskRecord){ctx.go('tasks');return ctx.open('taskFollowup',taskRecord.id);}
     const conversation=s.conversations?.find(c=>c.id===n.recordId||c.queryId===n.recordId||c.noticeId===n.recordId);
@@ -86,12 +91,15 @@ export function installWorkspaceUpdates(ctx){
   document.addEventListener('click',e=>{if(!e.target.closest('[data-workspace-cancel]'))return;const f=e.target.closest('form');if(f){f.reset();document.dispatchEvent(new CustomEvent('gryn:form-saved',{detail:f}));}document.querySelector('#dialog').close();});
   document.querySelector('#dialog').addEventListener('close',()=>{const f=document.querySelector('[data-workspace-form="staff"]');if(f){f.reset();document.dispatchEvent(new CustomEvent('gryn:form-saved',{detail:f}));}});
   const visible=new IntersectionObserver(entries=>{
-    for(const entry of entries)if(entry.isIntersecting&&!document.hidden&&entry.target.isConnected&&!entry.target.hidden){
+    for(const entry of entries)if(entry.isIntersecting&&!document.hidden&&!entry.target.closest("dialog:not([open])")&&entry.target.isConnected&&!entry.target.hidden){
       markRead(entry.target.dataset.readChat.split(',')).catch(err=>ctx.toast('Could not mark chat as read: '+err.message));
     }
   });
-  const observeChat=()=>{visible.disconnect();for(const b of document.querySelectorAll('#content [data-read-chat]'))visible.observe(b);};
+  const observeChat=()=>{visible.disconnect();for(const b of document.querySelectorAll('#content [data-read-chat],#dialog[open] .conversation-popout [data-read-chat]'))visible.observe(b);};
   new MutationObserver(observeChat).observe(document.querySelector('#content'),{childList:true});
+  new MutationObserver(observeChat).observe(document.querySelector('#dialog'),{
+    childList:true,subtree:true,attributes:true,attributeFilter:['open','data-read-chat']
+  });
   document.addEventListener('visibilitychange',observeChat);
   notify(ctx.state().notifications||[]);return{notify,roles,current:()=>cache};
 }

@@ -54,7 +54,7 @@ function notifications() {
   const rows = ns.map(n => `<article class="notification ${n.read ? 'read' : ''}" data-open-notification="${esc(n.id)}" style="cursor:pointer">
     ${notificationAvatar(state(),n)}<strong>${esc(n.title)}</strong><p>${esc(n.body)}</p>
     <small>${new Date(n.at).toLocaleString()} · <span data-read-status>${n.read ? 'Read' : 'Unread'}</span></small>
-    <div class="inline-actions">${n.requiresAck&&!n.read?`<button type="button" data-ack-broadcast="${esc(n.id)}">Mark as read</button>`:btn(n.requiresResponse?'Open and respond':n.route === 'chat' ? 'Open chat' : n.kind === 'overdue' || n.kind === 'issue' ? 'Open issue' : 'Open record','notification',n.id)}${!n.read&&!n.requiresAck&&!n.requiresResponse?`<button type="button" data-mark-notification="${esc(n.id)}">Mark as read</button>`:''}</div>
+    <div class="inline-actions">${n.requiresAck&&!n.read?`<button type="button" data-ack-broadcast="${esc(n.id)}">Mark as read</button>`:btn(n.respondedAt?'Open conversation':n.requiresResponse?'Open and respond':n.route === 'chat' ? 'Open chat' : n.kind === 'overdue' || n.kind === 'issue' ? 'Open issue' : 'Open record','notification',n.id)}${!n.read&&!n.requiresAck&&(!n.requiresResponse||n.route==='chat')?`<button type="button" data-mark-notification="${esc(n.id)}">Mark as read</button>`:''}</div>
   </article>`).join('');
   return `<section class="panel"><div class="panel-head"><h2>Notifications</h2>
     ${btn('Mark all read','readAll')}${btn('Enable sound','sound')}</div>
