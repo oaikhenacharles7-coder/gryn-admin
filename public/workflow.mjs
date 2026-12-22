@@ -15,9 +15,12 @@ export function staffSummary(state,staffId,now=Date.now()){const leads=state.lea
 
 export function applicationFollowupClock(app, lead, fallbackStamp, fallbackDays) {
   const day = 86400000;
+  if (['Rejected','Cancelled','Enrolled','Defer'].includes(app.status)) return {due:NaN,since:NaN};
   if (app.status !== 'Application submitted') {
-    const since = Date.parse(fallbackStamp);
-    return {due: since + fallbackDays * day, since, stamp: fallbackStamp};
+    // Older follow-up fields must never override a newer recorded work event or stage change.
+    const stamps=[fallbackStamp,app.lastFollowUpAt,app.lastWorkedAt,app.statusChangedAt,app.submittedAt,app.createdAt];
+    const since=Math.max(...stamps.map(Date.parse).filter(Number.isFinite));
+    return Number.isFinite(since)?{due:since+fallbackDays*day,since,stamp:new Date(since).toISOString()}:{due:NaN,since:NaN};
   }
   let first;
   for (const action of lead?.caseFollowups || []) {

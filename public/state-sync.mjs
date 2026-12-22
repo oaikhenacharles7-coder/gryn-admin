@@ -1,11 +1,21 @@
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b),object=x=>x&&typeof x==='object'&&!Array.isArray(x),unsafe=k=>['__proto__','prototype','constructor'].includes(k);
+const trackedTimes=new Set(['updatedAt','lastWorkedAt','lastFollowUpAt','attendedAt']);
+const appendRegisters=new Set(['documents','caseDocuments','staffNotes']);
+const keyed=rows=>Array.isArray(rows)&&rows.every(r=>object(r)&&typeof r.id==='string'&&r.id&&!unsafe(r.id))&&new Set(rows.map(r=>r.id)).size===rows.length;
 export function mergeFields(before,local,shared,path=[],conflicts=[],choose){
  if(equal(local,before))return structuredClone(shared);
  if(equal(shared,before)||equal(local,shared))return structuredClone(local);
  if(object(before)&&object(local)&&object(shared)){const result={};for(const key of new Set([...Object.keys(before),...Object.keys(local),...Object.keys(shared)])){if(unsafe(key))throw Error('Invalid field.');const v=mergeFields(before[key],local[key],shared[key],[...path,key],conflicts,choose);if(v!==undefined)result[key]=v;}return result;}
+ // Work timestamps are metadata: retain the latest recorded work, never the oldest stale stamp.
+ if(path.length===1&&trackedTimes.has(path[0])&&Number.isFinite(Date.parse(local))&&Number.isFinite(Date.parse(shared)))return Date.parse(local)>=Date.parse(shared)?local:shared;
+ // Separate attachments/notes added concurrently are independent, not conflicting replacements.
+ if(path.length===1&&appendRegisters.has(path[0])&&[before,local,shared].every(keyed)){
+  const old=new Map(before.map(r=>[r.id,r])), mine=new Map(local.map(r=>[r.id,r])), theirs=new Map(shared.map(r=>[r.id,r]));
+  if([...old.keys()].every(id=>mine.has(id)&&theirs.has(id))){const result=[];for(const id of new Set([...theirs.keys(),...mine.keys()])){const value=mergeFields(old.get(id),mine.get(id),theirs.get(id),[...path,id],conflicts,choose);if(value!==undefined)result.push(value);}return result;}
+ }
  const selected=choose?.(path,local,shared);if(selected==='local')return structuredClone(local);if(selected==='shared')return structuredClone(shared);conflicts.push({path,local,shared});return structuredClone(local);
 }
-export function rebaseChanges(shared,changes,choose){const output=[],conflicts=[];for(const change of changes){if(unsafe(change.key)||unsafe(change.id))throw Error('Invalid record.');const current=Array.isArray(shared[change.key])?shared[change.key].find(r=>r.id===change.id):shared[change.key]?.[change.id];const fields=[];const value=mergeFields(change.before??undefined,change.value,current,[],fields,choose?(path,local,remote)=>choose(change,path,local,remote):undefined);conflicts.push(...fields.map(f=>({...f,key:change.key,id:change.id})));if(value!==undefined&&!equal(value,current))output.push({...change,before:current??null,value});}return {changes:output,conflicts};}
+export function rebaseChanges(shared,changes,choose){const output=[],conflicts=[];for(const change of changes){if(unsafe(change.key)||unsafe(change.id))throw Error('Invalid record.');const current=Array.isArray(shared[change.key])?shared[change.key].find(r=>r.id===change.id):shared[change.key]?.[change.id];const fields=[];const presence=change.key==='presence'&&current&&change.value&&Number.isFinite(Date.parse(current.at))&&Number.isFinite(Date.parse(change.value.at));const value=presence?structuredClone(Date.parse(change.value.at)>Date.parse(current.at)?change.value:current):mergeFields(change.before??undefined,change.value,current,[],fields,choose?(path,local,remote)=>choose(change,path,local,remote):undefined);conflicts.push(...fields.map(f=>({...f,key:change.key,id:change.id})));if(value!==undefined&&!equal(value,current))output.push({...change,before:current??null,value});}return {changes:output,conflicts};}
 export function applyChanges(shared,changes){const result=structuredClone(shared);for(const c of changes){if(unsafe(c.key)||unsafe(c.id))throw Error('Invalid record.');if(Array.isArray(result[c.key])){const i=result[c.key].findIndex(r=>r.id===c.id);if(i<0)result[c.key].push(c.value);else result[c.key][i]=c.value;}else{result[c.key]??={};result[c.key][c.id]=c.value;}}return result;}
 
 // Only form-owned records belong in the general save endpoint. Other data uses dedicated actions.

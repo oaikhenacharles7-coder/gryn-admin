@@ -2,16 +2,16 @@ import { unpack } from './sync-view.mjs';
 export const capabilities = typeof __GRYN_FEATURES__ === 'undefined' ? {} : __GRYN_FEATURES__;
 function confirmationError() {
   return Object.assign(
-    Error('Save accepted but confirmation failed. Download a copy and check the record before editing again.'),
-    { status: 422, accepted: true },
+    Error('Save confirmation is delayed. The CRM will verify this request automatically.'),
+    { status: 503, accepted: true, retry: true },
   );
 }
 export function stateWriter(send = fetch, newId = () => crypto.randomUUID()) {
   let ticket;
   return async function write({ actor, version, changes, baseline, blocks, compact = true }) {
     const signature = JSON.stringify({ actor, version, changes });
-    if (ticket?.accepted) throw confirmationError();
-    if (ticket?.signature !== signature) ticket = { signature, id: compact ? newId() : null };
+    if (ticket?.signature !== signature) ticket = { signature, id: newId() };
+    // Every retry uses the original request ID, including when a response was lost. The server stores a receipt atomically with the save.
     const headers = { 'Content-Type': 'application/json' };
     if (compact && blocks) {
       headers['X-Gryn-Save'] = 'blocks-v1';
@@ -21,7 +21,7 @@ export function stateWriter(send = fetch, newId = () => crypto.randomUUID()) {
       method: 'POST',
       headers,
       signal: AbortSignal.timeout(20000),
-      body: JSON.stringify({ version, changes, ...(compact ? { _requestId: ticket.id } : {}) }),
+      body: JSON.stringify({ version, changes, _requestId: ticket.id }),
     });
     if (!response.ok) {
       const result = await response
@@ -44,27 +44,8 @@ export function stateWriter(send = fetch, newId = () => crypto.randomUUID()) {
       ticket = undefined;
       return { response, result };
     } catch {
-      // The server accepted the save. Recover with an authorised read, never a second POST.
-      try {
-        const fresh = await send('/api/gryn/state?sync=1', {
-          cache: 'no-store',
-          signal: AbortSignal.timeout(15000),
-        });
-        const data = await fresh.json();
-        if (
-          !fresh.ok ||
-          data.actor !== actor ||
-          !Number.isSafeInteger(data.version) ||
-          data.version < version ||
-          !data.state?.staff?.some((m) => m.id === actor)
-        )
-          throw Error();
-        ticket = undefined;
-        return { response, result: data };
-      } catch {
-        ticket.accepted = true;
-        throw confirmationError();
-      }
+      // Do not infer success from an unrelated newer snapshot. Retry this exact request ID.
+      throw confirmationError();
     }
   };
 }
