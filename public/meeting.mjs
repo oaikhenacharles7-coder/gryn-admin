@@ -1,25 +1,28 @@
+import {appointmentLabel,installAppointmentControls} from './interview-appointment.mjs';
 const $=x=>document.querySelector(x),id=new URL(location.href).searchParams.get('id');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let conference,actor,meeting,revision=0,dirty=false,initial=true;
+let conference,actor,meeting,revision=0,dirty=false,initial=true,cancelled=false;
 const validLink=url=>/^https:\/\/(?:meet\.jit\.si\/[A-Za-z0-9_-]{8,150}|8x8\.vc\/vpaas-magic-cookie-c723237c84fb41e0833377135d426cdf\/[A-Za-z0-9_-]{8,150})$/.test(url||'');
-async function action(action,extra={}){const r=await fetch('/api/gryn/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id,...extra})});const d=await r.json();if(!r.ok)throw Error(d.error);return d;}
+async function action(action,extra={}){const r=await fetch('/api/gryn/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id,...extra,_requestId:crypto.randomUUID()})});const d=await r.json();if(!r.ok)throw Error(d.error);return d;}
 function showError(e){$('#meetingStatus').textContent=e.message||e;}
 function revokeAccess(){
- conference?.dispose();conference=null;meeting=null;$('#conference').replaceChildren();$('#joinMeeting').disabled=true;$('#meetingNotes').hidden=true;$('#meetingNotes').reset();$('#meetLinkPanel').hidden=true;$('#meetLinkForm').reset();$('#endMeeting').hidden=true;$('#leaveMeeting').hidden=true;$('#meetingReport').replaceChildren();dirty=false;initial=true;
+ conference?.dispose();conference=null;renderAppointment(null);meeting=null;$('#conference').replaceChildren();$('#joinMeeting').disabled=true;$('#meetingNotes').hidden=true;$('#meetingNotes').reset();$('#meetLinkPanel').hidden=true;$('#meetLinkForm').reset();$('#endMeeting').hidden=true;$('#leaveMeeting').hidden=true;$('#meetingReport').replaceChildren();dirty=false;initial=true;
 }
 async function refresh(){
+ if(cancelled)return;
  const r=await fetch('/api/gryn/state');if(!r.ok){if([401,403].includes(r.status))revokeAccess();throw Error('Sign in to Gryn in another tab, then reload this meeting.');}
  const d=await r.json();actor=d.actor;meeting=d.state?.meetings.find(x=>x.id===id);
  if(!meeting){revokeAccess();throw Error('You are not invited to this meeting, or access has changed.');}
  const ended=meeting.status==='Ended',hasLink=validLink(meeting.meetUrl);
  $('#meetingTitle').textContent=meeting.title;
- $('#meetingStatus').textContent=meeting.status+' · '+meeting.mode+' meeting'+(!ended&&!hasLink?' · Waiting for the host to add a Jitsi link.':'');
+ $('#meetingStatus').textContent=meeting.status+' · '+meeting.mode+' meeting'+(meeting.scheduledAt?' · '+appointmentLabel(meeting.scheduledAt)+(meeting.canJoin===false?' · Joining opens 10 minutes before the appointment.':''):'')+(!ended&&!hasLink?' · Waiting for the host to add a Jitsi link.':'');
  $('#joinMeeting').disabled=ended||!hasLink||meeting.canJoin===false;
- $('#endMeeting').hidden=meeting.host!==actor||ended;
+ $('#endMeeting').hidden=meeting.host!==actor||ended||(meeting.scheduledAt&&meeting.canJoin===false);
+ renderAppointment(meeting);
  $('#meetLinkPanel').hidden=meeting.host!==actor||ended||!!meeting.leadId;
  $('#leaveMeeting').hidden=ended||!meeting.attendance.some(a=>a.actor===actor&&!a.leftAt);
  if(initial){for(const key of ['notes','decisions','actions'])$('#meetingNotes').elements[key].value=meeting[key]||'';$('#meetLinkForm').elements.meetUrl.value=meeting.meetUrl||'';revision=meeting.revision||0;initial=false;}
- $('#meetingNotes').hidden=ended;
+ $('#meetingNotes').hidden=ended||(meeting.kind==='studentInterview'&&meeting.host!==actor);
  if(meeting.canJoin===false&&conference){conference.dispose();conference=null;$('#conference').replaceChildren();$('#leaveMeeting').hidden=true;}
  if(ended){conference?.dispose();conference=null;const report=meeting.report;if(!report)return;$('#meetingReport').innerHTML=`<h3>Meeting report</h3><p>${esc(report.source)}</p><p>Ended: ${new Date(report.endedAt).toLocaleString()}</p><h3>Gryn participation records</h3>${report.attendance.map(x=>`<p>${esc(x.name)} · ${new Date(x.joinedAt).toLocaleString()} → ${new Date(x.leftAt).toLocaleString()}</p>`).join('')||'<p>No check-ins recorded.</p>'}${['notes','decisions','actions'].map(k=>`<h3>${k}</h3><p class="preserve">${esc(report[k]||'None saved.')}</p>`).join('')}`;}
 }
@@ -42,5 +45,6 @@ $('#joinMeeting').onclick=async()=>{
  }catch(e){showError(e);}finally{$('#joinMeeting').disabled=!!conference||!meeting||meeting.status==='Ended'||meeting.canJoin===false;}
 };
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+const renderAppointment=installAppointmentControls({form:$('#appointmentForm'),cancel:$('#cancelAppointment'),getMeeting:()=>meeting,action,refresh,status:showError,afterCancel:()=>{cancelled=true;revokeAccess();showError('Appointment cancelled.');}});
 refresh().catch(showError);setInterval(()=>refresh().catch(showError),10000);
 
