@@ -1,0 +1,14 @@
+.gryn-update-dialog{max-width:min(540px,calc(100vw - 28px));width:100%;max-height:calc(100dvh - 40px);overflow:auto;border:1px solid #79699f;border-radius:16px;background:#231c35;color:#fff;padding:20px;box-sizing:border-box;box-shadow:0 16px 55px #0006}
+.gryn-update-dialog::backdrop{background:#15101bc2}
+.gryn-update-dialog h2{font-size:20px;margin:0 0 14px;color:inherit}
+.gryn-update-dialog h3{font-size:15px;margin:0 0 5px;color:inherit}
+.gryn-update-dialog p{margin:6px 0;color:inherit;line-height:1.45}
+.gryn-update-platform{padding:10px 0;border-bottom:1px solid #ffffff29}
+.gryn-update-download{display:inline-block;margin:6px 0;color:#e9d8ff;text-decoration:underline;overflow-wrap:anywhere}
+.gryn-update-hash{font-size:11px;overflow-wrap:anywhere;color:#d1c8e1!important}
+.gryn-update-help{font-size:13px;color:#e2d9f0!important}
+.gryn-update-actions,.gryn-update-notice{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.gryn-update-actions{justify-content:flex-end;margin-top:16px}
+.gryn-update-dialog button,.gryn-update-notice button{width:auto;min-height:40px;padding:8px 12px;border:1px solid #aa91d7;border-radius:8px;background:#533875;color:white;font:inherit;cursor:pointer}
+.gryn-update-notice{margin:8px 12px;padding:10px 12px;border:1px solid #9275be;border-radius:10px;background:#312345;color:#f9f4ff}
+.gryn-update-notice span{flex:1 1 210px}

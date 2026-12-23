@@ -33,10 +33,24 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           & $iscc "/DSourceDir=$pwd\out\windows" "/DOutputDir=$pwd\dist" native/windows/setup.iss
           if ($LASTEXITCODE -ne 0) { throw "Installer compile failed" }
+      - name: Verify installer version metadata and reject unsigned distribution
+        shell: pwsh
+        run: |
+          $file="$pwd/dist/GII-CRM-Setup-1.0.3.exe"
+          $v=[System.Diagnostics.FileVersionInfo]::GetVersionInfo($file)
+          if("$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)" -ne '1.0.3'){throw 'Installer version metadata mismatch'}
+          try {
+            & ./native/verification/verify-windows.ps1 -InstallerPath $file -Version '1.0.3' -SignerSha256 ('0'*64) -SourceCommit $env:GITHUB_SHA -EvidencePath "$env:RUNNER_TEMP/unsigned-evidence.json"
+            throw 'Unsigned installer unexpectedly accepted'
+          } catch {
+            if($_.Exception.Message -notmatch 'valid embedded Authenticode signature is required'){throw}
+          }
+          if(Test-Path "$env:RUNNER_TEMP/unsigned-evidence.json"){throw 'Unsigned installer produced verification evidence'}
+          Write-Host 'Unsigned Windows distribution correctly rejected'
       - name: Verify silent install and uninstall
         shell: pwsh
         run: |
-          $p=Start-Process -FilePath "$pwd/dist/GII-CRM-Setup-1.0.2.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=""' -Wait -PassThru
+          $p=Start-Process -FilePath "$pwd/dist/GII-CRM-Setup-1.0.3.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=""' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Install failed" }
           $app="$env:LOCALAPPDATA\Programs\GRYN CRM\GRYN.CRM.exe"
           if (!(Test-Path $app)) { throw "Installed app missing" }
@@ -47,7 +61,7 @@ jobs:
           Get-FileHash dist/*.exe -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: gii-windows-1.0.2
+          name: gii-windows-1.0.3
           path: dist/*.exe
   android:
     runs-on: ubuntu-latest
@@ -72,16 +86,36 @@ jobs:
       - name: Inspect packages and verify test signature
         run: |
           mkdir -p dist
-          cp native/android/app/build/outputs/apk/release/app-release-unsigned.apk dist/GII-CRM-1.0.2-unsigned.apk
-          cp native/android/app/build/outputs/apk/debug/app-debug.apk dist/GII-CRM-1.0.2-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/GII-CRM-1.0.2-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/GII-CRM-1.0.2-unsigned.apk | head -12
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 dist/GII-CRM-1.0.2-unsigned.apk
+          cp native/android/app/build/outputs/apk/release/app-release-unsigned.apk dist/GII-CRM-1.0.3-unsigned.apk
+          cp native/android/app/build/outputs/apk/debug/app-debug.apk dist/GII-CRM-1.0.3-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/GII-CRM-1.0.3-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/GII-CRM-1.0.3-unsigned.apk | head -12
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 dist/GII-CRM-1.0.3-unsigned.apk
           cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" dist/apksigner.jar
           sha256sum dist/*.apk
+      - name: Reject unsigned and debuggable APKs from production verification
+        shell: bash
+        run: |
+          apk="$RUNNER_TEMP/GII-CRM-1.0.3.apk"
+          evidence="$RUNNER_TEMP/android-release-evidence.json"
+          cp dist/GII-CRM-1.0.3-unsigned.apk "$apk"
+          if node native/verification/verify-android.mjs "$apk" 1.0.3 10003 "$(printf '%064d' 0)" "$GITHUB_SHA" "$evidence" 2>"$RUNNER_TEMP/rejection.txt"; then
+            echo "Unsigned APK unexpectedly accepted"; exit 1
+          fi
+          grep -F "apksigner verification failed" "$RUNNER_TEMP/rejection.txt"
+          test ! -e "$evidence"
+          cp dist/GII-CRM-1.0.3-test.apk "$apk"
+          fingerprint=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          test "${#fingerprint}" -eq 64
+          if node native/verification/verify-android.mjs "$apk" 1.0.3 10003 "$fingerprint" "$GITHUB_SHA" "$evidence" 2>"$RUNNER_TEMP/rejection.txt"; then
+            echo "Debuggable APK unexpectedly accepted"; exit 1
+          fi
+          grep -F "Debuggable APK is not a production release" "$RUNNER_TEMP/rejection.txt"
+          test ! -e "$evidence"
+          echo "Unsigned and debuggable Android distribution correctly rejected"
       - uses: actions/upload-artifact@v4
         with:
-          name: gii-android-1.0.2
+          name: gii-android-1.0.3
           path: dist/*
       - name: Enable emulator acceleration
         run: |
@@ -95,8 +129,8 @@ jobs:
           profile: pixel_7
           disable-animations: true
           script: |
-            adb install -r dist/GII-CRM-1.0.2-test.apk
-            adb shell dumpsys package com.grynindex.crm | grep 'versionCode=10002'
+            adb install -r dist/GII-CRM-1.0.3-test.apk
+            adb shell dumpsys package com.grynindex.crm | grep 'versionCode=10003'
             adb shell am start -W -n com.grynindex.crm/.MainActivity
             sleep 5
             adb shell pidof com.grynindex.crm
