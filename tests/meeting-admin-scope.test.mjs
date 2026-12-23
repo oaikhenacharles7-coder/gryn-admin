@@ -10,6 +10,7 @@ test('staff meeting form distinguishes case review and general all-staff invitat
  assert.match(operations,/meetingOptions\.allStaff&&\(participants\.length\|\|d\.leadId\)/);
 });
 test('meeting page closes the embedded call when CRM access disappears and prevents public case links',()=>{
- assert.match(meeting,/if\(!meeting\)\{conference\?\.dispose\(\);conference=null;/);
+ assert.match(meeting,/if\(!meeting\)\{revokeAccess\(\);/);
+ assert.match(meeting,/function revokeAccess\(\)\{\s*conference\?\.dispose\(\);conference=null;/);
  assert.match(meeting,/\$\('#meetLinkPanel'\)\.hidden=meeting\.host!==actor\|\|ended\|\|!!meeting\.leadId/);
 });
