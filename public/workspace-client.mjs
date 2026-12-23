@@ -63,7 +63,7 @@ export function activityClient(send = fetch) {
         latest = null;
         const r = await send('/api/gryn/modules/activity', {
           method: 'POST',
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(25000),
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(next),
         });

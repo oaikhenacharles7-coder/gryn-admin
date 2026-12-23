@@ -283,10 +283,10 @@ async function list(before=null,trail=[],pending=null,advance=false,useRecent=fa
  // A page-local cache avoids another IMAP login on a quick revisit.
  const recent=new Map();
  async function readMessage(message){
-  const key=message.uid;
+  const key=mailboxId+':'+source()+':'+message.uidValidity+':'+message.uid;
   const hit=recent.get(key);
   if(hit&&Date.now()-hit.at<60000)return {...hit.data,starred:message.starred};
-  const data=await requestMail('message?folder='+source()+'&uid='+encodeURIComponent(key)+'&uidValidity='+encodeURIComponent(message.uidValidity));
+  const data=await requestMail('message?folder='+source()+'&uid='+encodeURIComponent(message.uid)+'&uidValidity='+encodeURIComponent(message.uidValidity));
   if(!data.attachments?.length){
    if(recent.size>=3)recent.delete(recent.keys().next().value);
    recent.set(key,{at:Date.now(),data});
@@ -469,7 +469,7 @@ function compose(reply,forward=false,copy=[]){
   b[name]=addresses.filter(v=>{const key=v.toLowerCase();if(unique.has(key))return false;unique.add(key);return true;}).join(', ');
  }
  if(unique.size>40){dock.querySelector('[data-send-status]').textContent='Choose up to 40 recipients across To, Cc and Bcc.';return;}
- dock.inert=true;try{if(draft.files.length>8||draft.files.reduce((n,file)=>n+file.size,0)>2097152)throw Error('This forward exceeds the CRM attachment limit. Remove individual files or use webmail to forward all of them.');const attachments=await encodeMailFiles(draft.files);summaries.clear();await requestMail('send',{...b,id,attachments,...(reply?{reply:{folder:reply.folder,uid:reply.uid,uidValidity:reply.uidValidity}}:{})});if(draft.forward&&!isSample)logMailWork('Email forwarded',id);draft=null;dock.hidden=true;dock.replaceChildren();status.textContent=isSample?'Test email saved to Sample Sent. No email was sent.':'Email accepted and work recorded.';}finally{dock.inert=false;}});};}
+ dock.inert=true;try{if(draft.files.length>8||draft.files.reduce((n,file)=>n+file.size,0)>2097152)throw Error('This forward exceeds the CRM attachment limit. Remove individual files or use webmail to forward all of them.');const attachments=await encodeMailFiles(draft.files);summaries.clear();const box=mailboxId,payload={...b,id,attachments,...(draft.forward?{forward:true}:{}),...(reply?{reply:{folder:reply.folder,uid:reply.uid,uidValidity:reply.uidValidity}}:{})};const result=await requestMail('send',payload);draft=null;dock.hidden=true;dock.replaceChildren();status.textContent=isSample?'Test email saved to Sample Sent. No email was sent.':result.sentCopySaved?'Email accepted, saved in Sent and work recorded.':'Email accepted and work recorded. Sent copy could not be saved. Do not resend.';if(!isSample&&!result.sentCopySaved){const retry=document.createElement('button');retry.type='button';retry.textContent='Retry saving Sent copy';status.append(' ',retry);retry.onclick=()=>guard(async()=>{retry.disabled=true;try{if(box!==mailboxId)throw Error('Switch to the original mailbox first.');const outcome=await requestMail('send',payload);status.textContent=outcome.sentCopySaved?'Sent copy saved. Email was not resent.':'Email already accepted. Sent copy still unavailable; check webmail.';if(!outcome.sentCopySaved){status.append(' ',retry);retry.disabled=false;}}catch(e){status.textContent='Sent copy retry unavailable. Email was already accepted; do not resend.';status.append(' ',retry);retry.disabled=false;}});}}finally{dock.inert=false;}});};}
 async function activity(){epoch++;const d=await requestMail('activity');pane.innerHTML=`<h3>Email work activity</h3><h4>Accessible team summary · last ${E(d.periodDays)} days</h4><div class="tablewrap"><table><thead><tr><th>Staff</th><th>Activity</th><th>Count</th></tr></thead><tbody>${(d.summary||[]).map(x=>`<tr><td>${E(x.name)}</td><td>${E(x.kind)}</td><td>${E(x.count)}</td></tr>`).join('')||'<tr><td colspan="3">No email work recorded.</td></tr>'}</tbody></table></div><h4>Your recent activity</h4>${d.activity.map(x=>`<p><strong>${E(x.kind)}</strong> · ${E(new Date(x.at).toLocaleString())}</p>`).join('')||'<p>No email work recorded yet.</p>'}`;status.textContent='Email activity loaded.';}
 
 function navigate(next,term=''){

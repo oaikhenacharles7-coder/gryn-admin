@@ -83,8 +83,8 @@ export function validateWorkflowChanges(s,n,actor,changes){if(!complianceRequire
 
 // One admissions owner for the student; legacy lead ownership is recognised without rewriting records.
 export function admissionOfficer(s,l){
- const valid=id=>(s.staff||[]).find(u=>u.id===id&&u.accessRole==='Admission Team'&&!u.frozen&&!u.loggedOut&&!u.disabledMenus?.includes('applications'));
- return valid(l?.admissionId)||valid(l?.staffId);
+ const valid=(id,roles)=>(s.staff||[]).find(u=>u.id===id&&roles.includes(u.accessRole)&&!u.frozen&&!u.loggedOut&&!u.disabledMenus?.includes('applications'));
+ return valid(l?.admissionId,teamWorkflow(s)?['Admission Team','Owner','Operations','Relationship Management']:['Admission Team'])||valid(l?.staffId,['Admission Team']);
 }
 export function admissionTeamScope(s,actor,l){
  if(!l)return false;
@@ -108,6 +108,12 @@ export function canAssignAdmissions(s,actor,l,target){
  const u=(s.staff||[]).find(x=>x.id===actor);
  if(!l||!u||u.frozen||u.loggedOut||u.disabledMenus?.includes('applications')&&!(teamWorkflow(s)&&u.accessRole==='Marketing Team'))return false;
  const marketing=u.accessRole==='Marketing Team'&&(teamWorkflow(s)&&l.referralId?marketingContacts(s,l).includes(actor):([l.staffId,l.marketingId,l.relationshipId].includes(actor)||marketingContacts(s,l).includes(actor)));
+ // Self-assignment does not expand record visibility or allow staff to take another officer's cases.
+ if(teamWorkflow(s)&&(target===actor||target===undefined)){
+  const role=u.accessRole,officer=admissionOfficer(s,l);
+  if(['Owner','Operations'].includes(role)||role==='Relationship Management'&&admissionProcessingScope(s,actor,l)||role==='Admission Team'&&(!officer||officer.id===actor)&&(l.staffId===actor||l.admissionId===actor))return true;
+  if(target===actor)return false;
+ }
  if(workflowActive(s)?!marketing:!marketing&&!['Owner','Operations'].includes(u.accessRole)&&!(u.accessRole==='Relationship Management'&&(admissionProcessingScope(s,actor,l)||!admissionOfficer(s,l)&&admissionTeamScope(s,actor,l))))return false;
  if(target===undefined)return true;
  const t=(s.staff||[]).find(x=>x.id===target);
@@ -126,10 +132,10 @@ export function assignAdmissionOwner(s,l,target,actor,at){
  if(!canAssignAdmissions(s,actor,l,target))throw Error('Choose an active Admission Officer within your assignment authority.');
  const own=(s.staff||[]).find(x=>x.id===l.staffId);
  // Retain the lead counsellor or Marketing contact. Transfer previous Admissions ownership.
- if(!own||own.accessRole==='Admission Team')l.staffId=t.id;
+ if(!own||own.accessRole==='Admission Team'||own.id===l.admissionId&&['Owner','Operations','Relationship Management'].includes(own.accessRole))l.staffId=t.id;
  l.admissionId=t.id;
  const m=(s.staff||[]).find(x=>x.id===l.relationshipId);
- if(m?.accessRole!=='Marketing Team')l.relationshipId=t.managerId||l.relationshipId||'';
+ if(m?.accessRole!=='Marketing Team'&&t.accessRole==='Admission Team')l.relationshipId=t.managerId||l.relationshipId||'';
  l.applicationAssignedBy=actor;l.assignedAt=at;
  return t;
 }

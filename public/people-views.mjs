@@ -2,6 +2,7 @@ import { panel, esc, empty, field, area, table, button, badge, choose, selectOpt
 import { photoUploader } from './avatars.mjs';
 import { entryDate } from './personal-workspace.mjs';
 import { leadStatus } from './workflow.mjs';
+import {isReconciliationTask} from './referral-reconciliation.mjs';
 import { ROLES, who, scoped, taskDay } from './enterprise.mjs';
 
 export function peopleViews({
@@ -55,9 +56,9 @@ export function peopleViews({
       return `<article class="taskitem ${t.done ? 'done' : ''}">
         <input aria-label="${t.done ? 'Reopen task' : 'Mark task complete'}" type="checkbox" data-task="${id}"
           ${t.staffId !== actor ? 'disabled' : ''} ${t.done ? 'checked' : ''}>
-        <div><strong>${esc(t.text)}</strong>
+        <div>${isReconciliationTask(t)&&!t.done?`<button type="button" class="secondary" data-act="taskFollowup" data-id="${id}"><strong>${esc(t.text)}</strong></button>`:`<strong>${esc(t.text)}</strong>`}
           <small>${esc(staffName(t.staffId))} · Due ${esc(t.day)} · ${t.done ? 'Completed' : 'Pending'}${t.assignedBy ? ' · Assigned by ' + esc(staffName(t.assignedBy)) : ''}</small>
-          <button type="button" data-act="taskFollowup" data-id="${id}">Follow up / view updates (${(t.followups || []).length})</button>
+          <button type="button" data-act="taskFollowup" data-id="${id}">${isReconciliationTask(t)&&!t.done?'Open unresolved referrals':'Follow up / view updates ('+(t.followups||[]).length+')'}</button>
           ${controls}
         </div>
       </article>`;
