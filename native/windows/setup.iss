@@ -7,7 +7,7 @@
 [Setup]
 AppId=GRYN-CRM-Admin-Staff
 AppName=GII CRM
-AppVersion=1.0.2
+AppVersion=1.0.3
 AppPublisher=Gryn Index Initiative
 DefaultDirName={localappdata}\Programs\GRYN CRM
 DefaultGroupName=GII CRM
@@ -15,7 +15,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
-OutputBaseFilename=GII-CRM-Setup-1.0.2
+OutputBaseFilename=GII-CRM-Setup-1.0.3
 SetupIconFile=gii.ico
 UninstallDisplayIcon={app}\GRYN.CRM.exe
 Compression=lzma2

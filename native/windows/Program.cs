@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 static class Program {
  const string Home = "https://gryn-admin-cyan.vercel.app";
- const string Version = "1.0.2";
+ const string Version = "1.0.3";
  static bool Trusted(string value) => Uri.TryCreate(value, UriKind.Absolute, out var u) && u.Scheme == "https" && u.Host == "gryn-admin-cyan.vercel.app" && u.Port == 443 && u.UserInfo.Length == 0;
  static void External(string url) {
   if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == "https" && u.UserInfo.Length == 0 &&
@@ -28,7 +28,7 @@ static class Program {
   var toolbar=new ToolStrip{Dock=DockStyle.Top,GripStyle=ToolStripGripStyle.Hidden};
   toolbar.Items.Add("Home",null,(_,_)=>view.CoreWebView2?.Navigate(Home+"/"));
   toolbar.Items.Add("Refresh",null,(_,_)=>view.CoreWebView2?.Reload());
-  toolbar.Items.Add("Version 1.0.2",null,async (_,_)=>await CheckUpdates(form,true));
+  toolbar.Items.Add("Check for updates",null,async (_,_)=>await CheckUpdates(form,true));
   form.Controls.Add(view); form.Controls.Add(toolbar);
   form.Shown+=async (_,_)=>{
    try {
@@ -42,7 +42,7 @@ static class Program {
     core.NavigationStarting+=(_,e)=>{if(!Trusted(e.Uri)){e.Cancel=true;if(e.IsUserInitiated)External(e.Uri);}};
     core.NewWindowRequested+=(_,e)=>{e.Handled=true;if(e.IsUserInitiated){if(Trusted(e.Uri))core.Navigate(e.Uri);else External(e.Uri);}};
     core.Navigate(LaunchTarget(args));
-    await CheckUpdates(form,false);
+
    } catch(Exception) { MessageBox.Show("Unable to start GII CRM. Check your internet connection and install Microsoft Edge WebView2 Runtime if missing.","GII CRM"); }
   };
   Application.Run(form);
@@ -55,10 +55,10 @@ static class Program {
    using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
    var release=json.RootElement.GetProperty("windows");
    var newer=release.GetProperty("version").GetString();
-   if(System.Version.TryParse(newer,out var v)&&v>System.Version.Parse(Version)&&release.GetProperty("published").GetBoolean()) {
+   if(System.Version.TryParse(newer,out var v)&&v>System.Version.Parse(Version)&&release.GetProperty("published").GetBoolean()&&release.TryGetProperty("signingVerified",out var signed)&&signed.ValueKind==JsonValueKind.True) {
     if(MessageBox.Show("GII CRM "+newer+" is available. Review the official download page?","GII CRM update",MessageBoxButtons.YesNo)==DialogResult.Yes)
-     Process.Start(new ProcessStartInfo(Home+"/install.html"){UseShellExecute=true});
-   } else if(manual)MessageBox.Show("No newer published Windows release.","GII CRM");
+     Process.Start(new ProcessStartInfo(Home+"/install.html?platform=windows&installed="+Version){UseShellExecute=true});
+   } else if(manual)MessageBox.Show("Installed version "+Version+". No newer verified, published Windows release.","GII CRM");
   } catch {if(manual)MessageBox.Show("Update check unavailable. Please try again later.","GII CRM");}
  }
 }

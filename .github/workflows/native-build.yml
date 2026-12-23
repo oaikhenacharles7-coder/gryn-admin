@@ -36,7 +36,7 @@ jobs:
       - name: Verify silent install and uninstall
         shell: pwsh
         run: |
-          $p=Start-Process -FilePath "$pwd/dist/GII-CRM-Setup-1.0.2.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=""' -Wait -PassThru
+          $p=Start-Process -FilePath "$pwd/dist/GII-CRM-Setup-1.0.3.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=""' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Install failed" }
           $app="$env:LOCALAPPDATA\Programs\GRYN CRM\GRYN.CRM.exe"
           if (!(Test-Path $app)) { throw "Installed app missing" }
@@ -47,7 +47,7 @@ jobs:
           Get-FileHash dist/*.exe -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: gii-windows-1.0.2
+          name: gii-windows-1.0.3
           path: dist/*.exe
   android:
     runs-on: ubuntu-latest
@@ -72,16 +72,16 @@ jobs:
       - name: Inspect packages and verify test signature
         run: |
           mkdir -p dist
-          cp native/android/app/build/outputs/apk/release/app-release-unsigned.apk dist/GII-CRM-1.0.2-unsigned.apk
-          cp native/android/app/build/outputs/apk/debug/app-debug.apk dist/GII-CRM-1.0.2-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/GII-CRM-1.0.2-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/GII-CRM-1.0.2-unsigned.apk | head -12
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 dist/GII-CRM-1.0.2-unsigned.apk
+          cp native/android/app/build/outputs/apk/release/app-release-unsigned.apk dist/GII-CRM-1.0.3-unsigned.apk
+          cp native/android/app/build/outputs/apk/debug/app-debug.apk dist/GII-CRM-1.0.3-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/GII-CRM-1.0.3-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/GII-CRM-1.0.3-unsigned.apk | head -12
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 dist/GII-CRM-1.0.3-unsigned.apk
           cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" dist/apksigner.jar
           sha256sum dist/*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: gii-android-1.0.2
+          name: gii-android-1.0.3
           path: dist/*
       - name: Enable emulator acceleration
         run: |
@@ -95,8 +95,8 @@ jobs:
           profile: pixel_7
           disable-animations: true
           script: |
-            adb install -r dist/GII-CRM-1.0.2-test.apk
-            adb shell dumpsys package com.grynindex.crm | grep 'versionCode=10002'
+            adb install -r dist/GII-CRM-1.0.3-test.apk
+            adb shell dumpsys package com.grynindex.crm | grep 'versionCode=10003'
             adb shell am start -W -n com.grynindex.crm/.MainActivity
             sleep 5
             adb shell pidof com.grynindex.crm
