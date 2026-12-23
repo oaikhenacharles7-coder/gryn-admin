@@ -111,7 +111,7 @@ export function mountAppUpdates(){
     if(notice&&noticeVersion===status.latest)return;
     clearNotice();
     const header=document.querySelector('.shell>header');if(!header)return;
-    notice=make('aside',null,'gryn-update-notice');notice.setAttribute('role','status');
+    notice=make('div',null,'gryn-update-notice');notice.setAttribute('role','status');
     noticeVersion=status.latest;
     const txt=make('span','GII CRM '+status.latest+' is available for '+label(app.platform)+'.');
     const dismiss=()=>{rememberNotice(app,status);clearNotice();};

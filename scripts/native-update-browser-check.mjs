@@ -9,10 +9,11 @@ import assert from 'node:assert/strict';
 const files = new Map([
   ['/app-updates.mjs', 'text/javascript'],
   ['/app-updates.css', 'text/css'],
+  ['/workspace.css', 'text/css'],
   ['/gryn-app.mjs', 'text/javascript'],
   ['/install.html', 'text/html'],
 ]);
-const shell = '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/app-updates.css"></head><body><div class="shell"><header><button type="button" data-gryn-check-updates>Check for updates</button></header><main>CRM synthetic workspace</main></div><script type="module" src="/gryn-app.mjs"></script></body></html>';
+const shell = '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/app-updates.css"></head><body><div class="shell"><header><button type="button" data-gryn-check-updates>Check for updates</button></header><main>CRM synthetic workspace</main></div><script type="module" src="/gryn-app.mjs"></script></body></html>';
 const hash = 'a'.repeat(64); // Deliberately synthetic; never used for distribution.
 function manifest(version='1.0.3', published=true) {
   const common={version,published,signingVerified:published,sha256:hash};
@@ -68,6 +69,8 @@ try{
       await page.goto(origin+path);
       const notice=page.locator('.gryn-update-notice');
       await expect(notice).toContainText('1.0.3 is available for '+platform);
+      assert.notEqual(await notice.evaluate(el=>getComputedStyle(el).position),'fixed','Update notice must not inherit the fixed CRM sidebar');
+      assert.equal(await notice.evaluate(el=>getComputedStyle(el).flexDirection),'row','Notice must be a horizontal or wrapped banner');
       await notice.getByRole('button',{name:'Review update'}).click();
       const dialog=page.getByRole('dialog',{name:'GII CRM updates'});
       await expect(dialog).toBeVisible();
