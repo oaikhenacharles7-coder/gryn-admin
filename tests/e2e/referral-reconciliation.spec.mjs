@@ -14,7 +14,7 @@ test('assigned task queue opens, validates selection, saves and refreshes',async
  });
  await expect(page.getByText('1 unresolved student case(s)')).toBeVisible();
  await page.getByRole('button',{name:'Save referral'}).click();
- await expect(page.getByText('Choose a registered referral')).toBeVisible();
+ await expect(page.getByText('Choose a registered referral and confirm ownership first.',{exact:true})).toBeVisible();
  await page.getByLabel('Verified referral').selectOption('r1');
  await page.getByRole('checkbox').check();
  await page.getByRole('button',{name:'Save referral'}).click();

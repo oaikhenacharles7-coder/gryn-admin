@@ -20,10 +20,10 @@ test('Monitoring cards, Staff 360 and role controls fit mobile and desktop',asyn
  await expect(page.locator('.gxCard').nth(1).getByRole('button',{name:'Compliance',exact:true})).toBeVisible();
  await expect(page.locator('.gxCard').nth(2).getByRole('button',{name:'Compliance',exact:true})).toHaveCount(0);
  await page.locator('.gxCard').nth(1).getByRole('button',{name:'Leads',exact:true}).click();
- await expect(page.getByText('Synthetic Lead')).toBeVisible();
- await page.getByRole('button',{name:'Compliance',exact:true}).last().click();
- await expect(page.getByText('Pending review · within assigned access')).toBeVisible();
- await expect(page.getByText('Synthetic Institution')).toBeVisible();
+ await expect(page.locator('dialog[open]').getByText('Synthetic Lead')).toBeVisible();
+ await page.locator('dialog[open]').getByRole('button',{name:'Compliance',exact:true}).click();
+ await expect(page.locator('dialog[open]').getByText('Pending review · within assigned access')).toBeVisible();
+ await expect(page.locator('dialog[open]').getByText('Synthetic Institution')).toBeVisible();
  await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'Manage Example Team Member 1'}).click();
  await expect(page.getByRole('button',{name:'Suspend',exact:true})).toBeVisible();
