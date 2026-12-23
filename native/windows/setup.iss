@@ -36,7 +36,7 @@ Type: files; Name: "{group}\GRYN CRM.lnk"
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\giicrm"; ValueType: string; ValueData: "URL:GII CRM link"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\giicrm"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKCU; Subkey: "Software\Classes\giicrm\shell\open\command"; ValueType: string; ValueData: """"{app}\GRYN.CRM.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\giicrm\shell\open\command"; ValueType: string; ValueData: """{app}\GRYN.CRM.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "GRYN CRM"; ValueData: """{app}\GRYN.CRM.exe"""; Tasks: startup; Flags: uninsdeletevalue
 [Run]
 Filename: "{app}\GRYN.CRM.exe"; Description: "Launch GII CRM"; Flags: nowait postinstall skipifsilent

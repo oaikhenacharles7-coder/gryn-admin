@@ -20,7 +20,7 @@ static class Program {
   return Home+(uri.Query=="?portal=staff"?"/staff.html":"/dashboard.html")+"#"+route;
  }
  [STAThread] static void Main(string[] args) {
-  if (args.Contains("--self-test")) { Environment.ExitCode=Trusted(Home)&&!Trusted("http://gryn-admin-cyan.vercel.app")&&!Trusted(Home+".evil.net")&&!Trusted("https://evil.net@gryn-admin-cyan.vercel.app")?0:1; return; }
+  if (args.Contains("--self-test")) { Environment.ExitCode=Trusted(Home)&&!Trusted("http://gryn-admin-cyan.vercel.app")&&!Trusted(Home+".evil.net")&&!Trusted("https://evil.net@gryn-admin-cyan.vercel.app")&&LaunchTarget(new[]{"giicrm://open/chat"})==Home+"/dashboard.html#chat"&&LaunchTarget(new[]{"giicrm://evil/chat"})==Home+"/"&&LaunchTarget(new[]{"giicrm://open/invalid"})==Home+"/"?0:1; return; }
   ApplicationConfiguration.Initialize();
   using var form=new Form{Text="GII CRM — Admin & Staff",Width=1360,Height=850,MinimumSize=new(360,500),StartPosition=FormStartPosition.CenterScreen};
   form.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
