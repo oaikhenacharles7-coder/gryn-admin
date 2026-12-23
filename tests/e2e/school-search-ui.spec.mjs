@@ -30,11 +30,14 @@ test.beforeEach(async({page})=>{
 });
 test('search form renders with optional intake, academic profile and budget', async({page})=>{
  await page.goto(base);
- await expect(page.getByText('Instant Student Enquiry')).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Smart School Search',exact:true})).toBeVisible();
  await page.locator('[data-open-enquiry]').click();
  await expect(page.locator('[name="intake"]')).toHaveCount(1);
  await expect(page.locator('[name="budget"]')).toHaveCount(1);
- await expect(page.locator('[name="qualification"]')).toHaveCount(1);
+ await expect(page.locator('[name="qualification"]')).toBeVisible();
+ await expect(page.locator('[name="directOnly"]')).toHaveValue('false');
+ await expect(page.getByLabel('Ask GII Bot — additional course research question')).toBeVisible();
+ await expect(page.getByText('Guided course research is available. General conversational AI is not yet activated.')).toBeVisible();
 });
 test('synthetic course search displays source-linked comparison',async({page})=>{
  await page.goto(base);
