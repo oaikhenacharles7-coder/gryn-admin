@@ -53,3 +53,12 @@ test('pending live-feed queue exactly matches scoped pending metric and includes
  assert.equal(queue(state).cases.length,0);
  assert.equal(queue(state,'staff').pending.length,0);
 });
+
+test('pending queue rows open their exact case and show its stage',async()=>{
+ const {attentionList}=await import('../public/live-attention.mjs');
+ const state=fixture();state.leads[0].name='Synthetic name';
+ const markup=attentionList(queue(state),'pending',()=> 'Synthetic staff');
+ assert.match(markup,/data-act="openAttentionCase" data-id="a"/);
+ assert.match(markup,/Application submitted/);
+ assert.doesNotMatch(markup,/data-id="old"|data-id="closed"/);
+});
