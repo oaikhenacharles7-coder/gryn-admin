@@ -18,3 +18,19 @@ test('connected, idle, away, interrupted, expired',()=>{
  assert.equal(presenceLabel(s,'a',now+80000),'Reconnecting');
  assert.equal(presenceLabel(s,'a',now+190000),'Offline');
 });
+
+import {connectedStatus,linkedMonitorLeads} from '../public/staff-monitor.mjs';
+test('mobile fresh foreground contact counts as connected without claiming active work; stale, revoked or expired do not',()=>{
+ const state={staff:[{id:'a'}],loginStarts:{a:now-900000},timerEnds:{a:now+3600000},presence:{a:{seen:now-1000,interaction:0,device:'Mobile',mode:'Idle'}},workReport:{liveSessions:{a:{started:now-900000,expires:now+3600000}},receivedAt:now}};
+ assert.equal(presenceLabel(state,'a',now),'Idle');assert.equal(connectedStatus(presenceLabel(state,'a',now)),true);
+ assert.equal(presenceLabel(state,'a',now+80000),'Reconnecting');
+ assert.equal(presenceLabel(state,'a',now+130000),'Connection unknown');
+ state.workReport.receivedAt=now+180000;assert.equal(presenceLabel(state,'a',now+190000),'Offline');
+ state.workReport.liveSessions={};assert.equal(presenceLabel(state,'a',now),'Offline');
+ state.workReport.liveSessions={a:{started:now-500,expires:now+1000}};assert.equal(presenceLabel(state,'a',now),'Awaiting activity');
+ assert.equal(presenceLabel(state,'a',now+1000),'Offline');
+});
+test('monitoring lead attribution includes marketing and creator, without duplicate rows',()=>{
+ const leads=[{id:'1',staffId:'a',marketingId:'a'},{id:'2',createdByStaffId:'a'},{id:'3',admissionId:'a'},{id:'4',relationshipId:'a'},{id:'5',staffId:'b'}];
+ assert.deepEqual(linkedMonitorLeads({leads},'a').map(x=>x.id),['1','2','3','4']);
+});
