@@ -1,6 +1,6 @@
 import {teamWorkflow,canAssignAdmissions,admissionOfficer} from './workflow-policy.mjs';
 import {lowData} from './sync-view.mjs';
-import {presenceLabel,staffSummary,downloadStaffReport} from './staff-monitor.mjs';
+import {presenceLabel,staffSummary,downloadStaffReport,connectedStatus,linkedMonitorLeads} from './staff-monitor.mjs';
 import {lagosDay,periodRange,workTotal,duration} from './time-summary.mjs';
 import {avatar} from './avatars.mjs';
 import {workflowActive,isMarketing} from './workflow-policy.mjs';
@@ -28,7 +28,7 @@ const gxBtn=(title,op,id='',css='',extra='')=>`<button type="button" class="${cs
 const gxPick=(title,key,values,value)=>`<select data-gx-filter="${key}" aria-label="${title}"><option value="">${title}</option>${[...new Set(values.filter(Boolean))].sort().map(x=>`<option ${x===value?'selected':''} value="${esc(x)}">${esc(x)}</option>`).join('')}</select>`;
 const gxDate=t=>t&&Number.isFinite(new Date(t).getTime())?new Date(t).toLocaleString('en-GB',{timeZone:'Africa/Lagos',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' WAT':'No timestamp';
 const gxStatusOf=(s,u)=>({remove:'Removed',archive:'Archived',suspend:'Suspended'}[u.monitorAccess?.kind]||(u.frozen?'Frozen':presenceLabel(s,u.id)));
-const gxPill=x=>`<span class="gxPill" data-gx-status="${esc(x)}">${esc(x)}</span>`;
+const gxPill=x=>`<span class="gxPill" data-gx-status="${esc(x)}">${esc(connectedStatus(x)&&x!=='Online'?'Online · '+x:x)}</span>`;
 const gxLine=(label,detail='',action='')=>`<div class="gxLine"><div>${esc(label)}<small>${esc(detail)}</small></div>${action}</div>`;
 const gxGrid=(items,css='')=>`<div class="gxMetric ${css}">${items.map(([k,v,attr='',bad=false])=>`<div class="${bad?'gxBad':''}"><b ${attr}>${esc(v??'—')}</b><small>${esc(k)}</small></div>`).join('')}</div>`;
 function gxWork(s,id){
@@ -51,13 +51,13 @@ function gxRows(s){
  return {u,p,status,device,country,work,overdue,unseen,ready,snapshot};
  }).filter(({u,device,country})=>(!staffFilter||u.id===staffFilter)&&(!gxTeam||u.accessRole===gxTeam)&&(!gxDevice||device===gxDevice)&&(!gxCountry||country===gxCountry)&&(!gxFind||u.name.toLowerCase().includes(gxFind.toLowerCase().trim())));
 }
-function gxVisible(all){return all.filter(x=>(!gxStatus||gxStatus===x.status)&&(!gxAlert||(gxAlert==='ready'?x.ready.length:gxAlert==='overdue'?x.overdue.length:gxAlert==='issues'?x.work.issues.length:gxAlert==='leads'?x.unseen.length:x.status==='Reconnecting')))}
+function gxVisible(all){return all.filter(x=>(!gxStatus||gxStatus===x.status||gxStatus==='Connected'&&connectedStatus(x.status))&&(!gxAlert||(gxAlert==='ready'?x.ready.length:gxAlert==='overdue'?x.overdue.length:gxAlert==='issues'?x.work.issues.length:gxAlert==='leads'?x.unseen.length:x.status==='Reconnecting')))}
 function gxCard(x,r,date){
  const {u,p,status,overdue,work}=x,id=u.id;
  const mail=k=>r.loaded?r.mail.filter(a=>a.action===k).length:'—';
  const title=`<div class="gxRow">${monitoringAvatar(u)}<button type="button" class="gxName" data-gx="overview" data-id="${esc(id)}">${esc(u.name)}<small>${esc(u.accessRole)}</small></button>${gxBtn('Manage','manage',id,'',`aria-label="Manage ${esc(u.name)}"`)}</div>`;
  const current=`<div class="gxBar" style="margin:13px 0 0">${gxPill(status)}<small>${esc(p.device||'Device unknown')} · ${esc(p.menu||'No page')}</small></div><p class="gxSub">Last interaction · ${gxDate(p.at)}</p>${(()=>{const loc=state().workReport?.locations?.[id];return loc?`<small>Approx. shared location: ${esc(loc.latitude.toFixed(2))}, ${esc(loc.longitude.toFixed(2))} · updated ${gxDate(new Date(loc.updated_at).toISOString())}</small>`:'<small>Work location not shared or stale</small>';})()}`;
- const actions=`<div class="gxActions">${gxBtn('Assignments','assignments',id,'gxMain')}${gxBtn('Activity','activity',id)}${gxBtn('Staff 360°','overview',id)}</div>`;
+ const actions=`<div class="gxActions">${gxBtn('Assignments','assignments',id,'gxMain')}${gxBtn('Leads','leads',id)}${ctx.menuAllowed?.(id,'compliance')?gxBtn('Compliance','compliance',id):''}${gxBtn('Activity','activity',id)}${gxBtn('Staff 360°','overview',id)}</div>`;
  const clock=`data-monitor-time="${esc(id)}" data-date="${esc(date)}" data-period="${monitorPeriod}"`;
  if(gxMode==='Table')return `<tr><td>${title}</td><td>${gxPill(status)}</td><td>${esc(p.device||'—')}</td><td ${clock}>${r.time}</td><td>${r.completedInPeriod}</td><td>${work.tasks.length}</td><td>${overdue.length}</td><td>${r.submitted}</td><td>${mail('Email opened')}</td><td>${actions}</td></tr>`;
  const mins=k=>r.loaded?duration((r.minutes[k]||0)*60000).slice(0,-3):'—';
@@ -70,15 +70,15 @@ function gxCard(x,r,date){
 function monitor(){
  const s=state(), date=monitorDate||lagosDay(),[start,end]=periodRange(date,monitorPeriod),all=gxRows(s),rows=gxVisible(all);
  const loaded=s.workReport?.key===monitorPeriod+date;
- const counts=['Active','Online','Idle','Away','Reconnecting','Offline','Frozen','Suspended','Awaiting activity','Archived','Removed'];
- const count=k=>all.filter(x=>x.status===k).length;
+ const counts=['Connected','Active','Online','Idle','Away','Reconnecting','Offline','Connection unknown','Frozen','Suspended','Awaiting activity','Archived','Removed'];
+ const count=k=>all.filter(x=>x.status===k||k==='Connected'&&connectedStatus(x.status)).length;
  const alert=(title,key,n)=>gxBtn(`${title} · ${n}`,'alert',key,n?'gxDanger':'',`aria-pressed="${gxAlert===key}"`);
  const cards=rows.map(x=>gxCard(x,staffSummary(s,x.u.id,monitorPeriod,date),date)).join('');
  const archived=s.staff.filter(u=>['archive','remove'].includes(u.monitorAccess?.kind)).length;
  const hist=admin()?s.applications.filter(a=>a.historical&&a.status==='Application submitted'&&(!a.submittedAt||!a.submittedBy)):[];
  const summary=rows.flatMap(x=>staffSummary(s,x.u.id,monitorPeriod,date).events).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
  return `<div class="gx" id="gxDesk"><section class="gxBoard"><div class="gxBar"><h2>Team overview</h2><small data-work-status>${loaded?'Updated '+gxDate(s.workReport.serverTime):'Loading live activity…'}</small></div>
- <div class="gxCounts">${['',...counts.filter(k=>count(k)||!gxShowArchive&&['Active','Online','Idle','Away','Offline'].includes(k))].map(k=>`<button type="button" data-gx="status" data-id="${esc(k)}" aria-pressed="${gxStatus===k}"><strong>${k?count(k):all.length}</strong>${k||'All staff'}</button>`).join('')}</div></section>
+ <div class="gxCounts">${['',...counts.filter(k=>count(k)||!gxShowArchive&&['Connected','Active','Online','Idle','Away','Offline'].includes(k))].map(k=>`<button type="button" data-gx="status" data-id="${esc(k)}" aria-pressed="${gxStatus===k}"><strong>${k?count(k):all.length}</strong>${k||'All staff'}</button>`).join('')}</div></section>
  <section class="gxPanel"><div class="gxBar"><h3>Attention required now</h3>${gxBtn('Clear filters','clear')}</div>
  <div class="gxActions">${alert('Overdue tasks','overdue',all.reduce((n,x)=>n+x.overdue.length,0))}${alert('Unattended leads','leads',all.reduce((n,x)=>n+x.unseen.length,0))}${alert('Open issues','issues',all.reduce((n,x)=>n+x.work.issues.length,0))}${alert('Ready to submit','ready',all.reduce((n,x)=>n+x.ready.length,0))}${alert('Reconnecting','connection',count('Reconnecting'))}</div></section>
  <section class="gxPanel"><div class="gxBar"><div class="gxActions" style="margin:0">${['day','week','month','year',monitorPeriod.startsWith('range:')?monitorPeriod:'range:'+date].map(p=>`<button type="button" data-monitor-period="${esc(p)}" aria-pressed="${p===monitorPeriod}">${p.startsWith('range:')?'Custom':p[0].toUpperCase()+p.slice(1)}</button>`).join('')}</div>
@@ -88,7 +88,7 @@ function monitor(){
  <div class="gxBar" style="margin-top:12px"><small>${rows.length} staff · ${lagosDay(start)} – ${lagosDay(end-1)} · Lagos</small><div class="gxRow">${['Cards','Table'].map(t=>gxBtn(t,'mode',t,'',`aria-pressed="${gxMode===t}"`)).join('')}${gxBtn('Export','export','','',loaded&&rows.length?'':'disabled')}</div></div>
  ${archived?gxBtn(gxShowArchive?'Return to team':'Archived & removed · '+archived,'archiveView'):''}</section>
  ${!cards?'<div class="gxPanel">No staff match these filters.</div>':gxMode==='Table'?`<div class="gxScroll gxPanel"><table><thead><tr>${['Staff','Status','Device','Signed in','Done','Open now','Overdue','Submitted','Opened','Actions'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${cards}</tbody></table></div>`:`<div class="gxGrid">${cards}</div>`}
- <p class="gxSub">¹ Sent includes forwards. Active and idle show sampled hours and minutes. Signed-in time includes inactivity. A dash means the data is unavailable.</p>
+ <p class="gxSub">¹ Sent includes forwards. Active and idle show sampled hours and minutes. Signed-in time includes inactivity. Connected includes active, idle and away. Connection status is based on recent server contact, not the timer. A dash means data is unavailable.</p>
  <details class="gxPanel"><summary>Activity timeline · ${summary.length}</summary>${timeline(summary)}</details>
  ${hist.length?`<details class="gxPanel"><summary>Historical submissions to verify · ${hist.length}</summary><p>Excluded from staff credit pending verified submission details.</p>${hist.map(a=>gxLine(s.leads.find(l=>l.id===a.leadId)?.name||a.id,a.school||'')).join('')}</details>`:''}</div>`;
 }
@@ -97,9 +97,9 @@ const gxRole=u=>u.id!==actor()&&u.accessRole!=='Owner'&&ctx.mayControl(u);
 const gxDialog=(title,body)=>ctx.dialog(title,`<div class="gx">${body}</div>`);
 function gxStaff(u,tab){
  const s=state(),id=u.id,w=gxWork(s,id),date=monitorDate||lagosDay(),r=staffSummary(s,id,monitorPeriod,date);
- const tabs={overview:'Overview',assignments:'Assignments',tasks:'Tasks',attendance:'Attendance',activity:'Activity',email:'Email',admissions:'Admissions',referrals:'Referrals',...(admin()?{finance:'Payments'}:{}),...(gxRole(u)||actor()===id?{hr:'HR & appraisal'}:{}),security:'Access'};
+ const tabs={overview:'Overview',assignments:'Assignments',tasks:'Tasks',attendance:'Attendance',activity:'Activity',email:'Email',leads:'Leads',admissions:'Admissions',...(ctx.menuAllowed?.(id,'compliance')?{compliance:'Compliance'}:{}),referrals:'Referrals',...(admin()?{finance:'Payments'}:{}),...(gxRole(u)||actor()===id?{hr:'HR & appraisal'}:{}),security:'Access'};
  if(!Object.hasOwn(tabs,tab))return;
- const leads=s.leads.filter(l=>[l.staffId,l.admissionId,l.relationshipId].includes(id)),ids=new Set(leads.map(l=>l.id));
+ const leads=linkedMonitorLeads(s,id),ids=new Set(leads.map(l=>l.id));
  const apps=s.applications.filter(x=>ids.has(x.leadId)),appIds=new Set(apps.map(x=>x.id));
  const tasks=s.tasks.filter(x=>x.staffId===id),payments=(s.payments||[]).filter(x=>appIds.has(x.appId)||x.staffId===id);
  const refs=(s.referrals||[]).filter(x=>x.createdBy===id||x.staffId===id||x.relationshipId===id);
@@ -124,6 +124,14 @@ function gxStaff(u,tab){
  if(tab==='tasks')body=section('Open tasks',w.tasks,task)+section('Completed assignments',tasks.filter(t=>t.done),task);
  if(tab==='activity')body=info+section('Activity',r.events.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)),event);
  if(tab==='email')body=info+(r.loaded?section('Mail events',r.mail,event):'Waiting for mail activity. Reopen after the next refresh.');
+ if(tab==='leads'){
+  const active=leads.filter(l=>!l.historical&&!l.archivedAt&&!l.archived&&!l.testRecord&&!['Rejected','Cancelled','Enrolled'].includes(l.status));
+  body=info+gxGrid([['Linked leads',leads.length],['Open leads',active.length],['Unattended',active.filter(l=>!l.attendedAt).length]])+section('Open leads',active,lead)+section('Other linked leads',leads.filter(l=>!active.includes(l)),lead);
+ }
+ if(tab==='compliance'){
+  const cases=ctx.complianceCases?.(id)||[];
+  body=info+gxGrid([['Pending compliance review',cases.length]])+section('Pending review · within assigned access',cases,x=>gxLine(s.leads.find(l=>l.id===x.leadId)?.name||x.id,x.school||x.status,gxOpen('Open','reviewCase',x.id)));
+ }
  if(tab==='admissions')body=section('Linked applications',apps,app)+section('Submitted by this person',s.applications.filter(x=>x.submittedBy===id),app);
  if(tab==='referrals')body=section('Linked referrals',refs,x=>gxLine(x.name||x.company||'Referral',x.accessStatus||x.status||''));
  if(tab==='finance')body='<p class="gxSub">Linked payments are not attributed revenue.</p>'+section('Linked payments',payments,x=>gxLine((x.currency||'')+' '+Number(x.amount||0).toLocaleString(),x.status,gxOpen('Open','payment',x.id)));

@@ -1,4 +1,5 @@
 import {installSessionLocation} from './session-location.mjs';
+import {isReconciliationTask,reconciliationMarkup,mountReferralReconciliation} from './referral-reconciliation.mjs';
 import {smartInbox,installInbox} from './smart-inbox.mjs';
 import {createLiveInbox} from './live-inbox-client.mjs';
 import {applicationReference,applicationSearchTerms,studentIdLabel} from './application-identifiers.mjs';
@@ -24,7 +25,7 @@ const writeState = stateWriter(),
     if (response.status === 404 || response.status === 405) activityAvailable = false;
     return response;
   });
-let activityAvailable = Boolean(capabilities.modules);
+let activityAvailable = capabilities.modules !== false && !capabilities.readOnlyPreview;
 let recentPresence = {},
   lastActivityRead = 0,
   lastMenu = '',
@@ -448,6 +449,9 @@ async function pullState(force) {
   const query = new URLSearchParams({ sync: '1' });
   if (!force && Date.now() - verified < 120000) query.set('since', String(version));
   const headers = base === fingerprintBase && fingerprints ? { 'X-Gryn-Blocks': fingerprints } : {};
+  if(!document.hidden&&!blocked()&&!capabilities.readOnlyPreview){
+   headers['X-Gryn-Foreground']='1';headers['X-Gryn-Page']=route;headers['X-Gryn-Device']=presenceDevice();
+  }
   const controller = new AbortController(),
     timer = setTimeout(() => controller.abort(), lowData() ? 90000 : 30000);
   try {
@@ -895,13 +899,15 @@ async function refreshActivity() {
   if (key === monitorKey && Date.now()-lastActivityRead < 25000) return;
   readingWork = true;
   try {
+    const requestTime=Date.now();
     const [from,to] = periodRange(date,period);
     const res = await fetch('/api/gryn/modules/activity?from='+from+'&to='+to,{cache:'no-store',signal:AbortSignal.timeout(lowData() ? 60000 : 18000)});
     if (!res.ok) throw Error();
     const result = await res.json();
     if (signingOut || route !== 'monitor') return;
     recentPresence = result.presence || {};
-    monitorData = {...result, key};
+    const receivedAt=Date.now();
+    monitorData = {...result, key, receivedAt,clockOffset:Number.isFinite(result.serverTime)?result.serverTime-Math.round((requestTime+receivedAt)/2):0};
     monitorKey = key;
     lastActivityRead = Date.now();
     if (!document.querySelector('dialog[open]') && !document.activeElement?.closest('#gxDesk input,#gxDesk select')) {
@@ -914,18 +920,19 @@ async function refreshActivity() {
     if(status) status.textContent='Live activity unavailable. Last saved records shown.';
   } finally {readingWork=false;}
 }
+function presenceDevice(){
+ return navigator.userAgentData?.mobile||matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad/i.test(navigator.userAgent)||(/Macintosh/i.test(navigator.userAgent)&&navigator.maxTouchPoints>1)?'mobile':'desktop';
+}
 function recordPresence(force=false) {
-  if (fromStorage || document.hidden || signingOut || blocked() || (!force && lastInteraction <= lastPublished)) return;
-  if (!force && Date.now() - lastPublished < (route === lastMenu ? 30000 : 4000)) return;
+  if (fromStorage || document.hidden || signingOut || blocked() || capabilities.readOnlyPreview || (!force && route===lastMenu && lastInteraction <= lastPublished)) return;
+  if (!force && Date.now() - lastPublished < (route === lastMenu ? 30000 : 1000)) return;
   lastMenu = route;
   if (activityAvailable) {
     if (navigator.onLine === false) return;
     lastPublished = Date.now();
-    activity.publish({ menu: route, away, device: matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'desktop', at: new Date(lastInteraction).toISOString() }).catch(() => {
-      if (!activityAvailable) {
-        lastPublished = 0;
-        recordPresence();
-      }
+    activity.publish({ menu: route, away, device: presenceDevice(), at: new Date(lastInteraction).toISOString() }).catch(() => {
+      lastPublished = 0;
+      if (!activityAvailable) recordPresence();
     });
     return;
   }
@@ -1323,10 +1330,18 @@ async function act(action, id, operation) {
   if (action === 'taskFollowup') {
     const t = state.tasks.find((t) => t.id === id);
     if (!t) throw Error('This task is no longer available.');
-    return dialog(
+    const reconciliation=isReconciliationTask(t)&&!t.done&&(t.staffId===actor||isLeadership());
+    dialog(
       'Task follow-up',
-      `<p><strong>${esc(t.text)}</strong></p><p>${esc(staffName(t.staffId))} · ${esc(t.day)} · ${t.done ? 'Completed' : 'Pending'}</p>${(t.followups || []).map((n) => `<article><strong>${esc(staffName(n.actorId))}</strong> <small>${esc(new Date(n.at).toLocaleString())}</small><p style="white-space:pre-wrap">${esc(n.note)}</p></article>`).join('') || '<p>No follow-up notes yet.</p>'}<form data-form="followDailyTask" data-id="${t.id}"><label>Progress update or follow-up request<textarea name="note" required maxlength="2000"></textarea></label><button class="primary">Save follow-up</button></form>`,
+      `<p><strong>${esc(t.text)}</strong></p><p>${esc(staffName(t.staffId))} · ${esc(t.day)} · ${t.done ? 'Completed' : 'Pending'}</p>${(t.followups || []).map((n) => `<article><strong>${esc(staffName(n.actorId))}</strong> <small>${esc(new Date(n.at).toLocaleString())}</small><p style="white-space:pre-wrap">${esc(n.note)}</p></article>`).join('') || '<p>No follow-up notes yet.</p>'}${reconciliation?reconciliationMarkup():''}<form data-form="followDailyTask" data-id="${t.id}"><label>Progress update or follow-up request<textarea name="note" required maxlength="2000"></textarea></label><button class="primary">Save follow-up</button></form>`,
     );
+    if(reconciliation)await mountReferralReconciliation($('#referralReconciliation'),t.id,{save:async payload=>{
+      await flush();if(syncFailed)throw Error('Save pending CRM changes first.');
+      const response=await requestJSON('/api/gryn/referral-assignment',payload);
+      state=response.state;baseline=structuredClone(state);revision=response.version;
+      render();toast('Verified referral assignment saved.');
+    }});
+    return;
   }
   if (action === 'quarterlyCommission') return (await feature('quarterly')).openQuarterlyCommission();
   if (action === 'manageStaffMail') {
@@ -2568,6 +2583,10 @@ const addon = createEnhancements({
 });
 const ops = createOperations({
   open: act, mayControl, readyCase: a=>a.status==='In review'&&approvalCurrent(state,a),
+  menuAllowed:(id,menu)=>pages(state,id).includes(menu),
+  complianceCases:id=>pages(state,id).includes('compliance')?pendingReviewApps(state,state.applications.filter(a=>{
+   const l=leadOf(a);return l&&visibleLead(state,id,l)&&(isApplication(a)||l.caseDocuments?.some(d=>d.id&&!d.internal));
+  })):[],
   state: () => (route === 'monitor' ? { ...state, workReport: monitorData, presence: {...state.presence,...recentPresence} } : state),
   actor: () => actor,
   flush,
@@ -2660,6 +2679,8 @@ function resumePresence(){
 }
 document.addEventListener('visibilitychange',resumePresence);
 window.addEventListener('pageshow',resumePresence);
+window.addEventListener('focus',resumePresence);
+window.addEventListener('gryn:native-resume',resumePresence);
 window.addEventListener('online',()=>{recordPresence(true);refreshActivity()});
 const sessionLocation=installSessionLocation({actor,active:()=>!signingOut&&!leaving&&!blocked(),anchor:$('#signout'),toast});
 const heartbeat = setInterval(() => {
@@ -2668,7 +2689,7 @@ const heartbeat = setInterval(() => {
     refreshActivity();
     alerts();
   }
-}, 30000);
+}, 25000);
 heartbeat.unref?.();
 watchInbox(
   () => !signingOut && !leaving && !blocked() && pages(state, actor).includes('email'),
@@ -2684,6 +2705,7 @@ watchInbox(
 );
 persist();
 render();
+resumePresence();
 syncController = startSync({
   pull: (force) => {
     refreshActivity();
