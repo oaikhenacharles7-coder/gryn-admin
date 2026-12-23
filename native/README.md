@@ -15,3 +15,6 @@ Record these checks against the exact release commit and exact package bytes bef
 - Verify the signed artifacts are available at the exact official download URLs and remotely served bytes have the recorded hashes. Then request approval to update the production manifest; only after approved publication may the in-app banner advertise the release.
 - Verify the live portal and installed app version indicator, confirm the backup/recovery point for the release, and record rollback reference. To withdraw availability, return published=false for that platform; do not remove an older supported release or force a downgrade. 
 No signing private keys, passwords, production personal data or device location should be included in the acceptance record.
+
+## First-time signing identities
+See [SIGNING_GUIDE.md](SIGNING_GUIDE.md) for owner-controlled Android key establishment, Windows trusted publisher selection and offline package signing. The staged manual verification workflow does not create or publish a release; unsigned and debuggable test artifacts are deliberately rejected.

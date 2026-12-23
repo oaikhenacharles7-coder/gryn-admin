@@ -8,6 +8,9 @@
 AppId=GRYN-CRM-Admin-Staff
 AppName=GII CRM
 AppVersion=1.0.3
+VersionInfoVersion=1.0.3.0
+VersionInfoProductVersion=1.0.3.0
+VersionInfoProductName=GII CRM
 AppPublisher=Gryn Index Initiative
 DefaultDirName={localappdata}\Programs\GRYN CRM
 DefaultGroupName=GII CRM
