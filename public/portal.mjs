@@ -959,7 +959,7 @@ function alerts() {
     tasks = state.tasks.filter((t) => t.staffId === actor && t.day === taskDay() && !t.done),
     queue = liveAttention(state, actor, m);
   $('#alerttrack').innerHTML =
-    `<span>Signed in: <b data-clock>${timeFor()}</b></span><button data-route="applications">${m.pending} pending cases</button>
+    `<span>Signed in: <b data-clock>${timeFor()}</b></span><button data-act="attention" data-id="pending">${queue.pending.length} pending cases</button>
     <button data-act="attention" data-id="cases">${queue.cases.length} unattended cases</button>
     <button data-act="attention" data-id="leads">${queue.leads.length} unattended leads</button>
     <button data-act="attention" data-id="followups">${m.overdue} overdue follow-ups</button>
@@ -1872,10 +1872,10 @@ async function act(action, id, operation) {
     );
   }
   if (action === 'attention') {
-    const labels = {leads:'Unattended leads', cases:'Cases requiring attention', followups:'Overdue follow-ups', unseen:'Unattended issues', issues:'Unresolved issues'};
+    const labels = {pending:'Pending cases requiring attention',leads:'Unattended leads', cases:'Cases requiring attention', followups:'Overdue follow-ups', unseen:'Unattended issues', issues:'Unresolved issues'};
     if (!Object.hasOwn(labels, id)) return;
     const queue = liveAttention(state, actor, metrics(state, actor));
-    if (id==='followups') return dialog(labels[id],attentionList(queue,id,staffName));
+    if (id==='followups'||id==='pending') return dialog(labels[id],attentionList(queue,id,staffName));
     if (queue[id].length === 1 && id!=='cases') {
       const action = id === 'cases' ? 'attendCase' : id === 'leads' ? 'reviewLead' : 'reviewIssue';
       return act(action, queue[id][0].id);
