@@ -75,7 +75,7 @@ export function mountAppUpdates(){
  const hint=location.pathname==='/install.html'?new URLSearchParams(location.search):null;
  const hintedPlatform=hint?.get('platform'),hintedVersion=hint?.get('installed');
  const chosen=app||(platforms.includes(hintedPlatform)&&versionParts(hintedVersion)?{platform:hintedPlatform,version:hintedVersion}:null);
- let dialog,content,notice,loading=false;
+ let dialog,content,notice,noticeVersion,loading=false;
  const open=async()=>{
   if(!dialog){
    dialog=make('dialog',null,'gryn-update-dialog');dialog.setAttribute('aria-label','GII CRM updates');
@@ -96,16 +96,34 @@ export function mountAppUpdates(){
  document.addEventListener('click',e=>{if(e.target.closest('[data-gryn-check-updates]')){e.preventDefault();open();}});
  // Never interrupt work with an automatic dialog. Show a dismissible, once-per-version notice.
  if(app&&/\/(dashboard|staff)\.html$/.test(location.pathname)){
-  fetchRelease().then(manifest=>{
-   const status=releaseStatus(app.platform,app.version,manifest);
-   let storage;try{storage=localStorage;}catch{}
-   if(!shouldNotify(app,status,storage)||notice)return;
-   const header=document.querySelector('.shell>header');if(!header)return;
-   notice=make('aside',null,'gryn-update-notice');notice.setAttribute('role','status');
-   const txt=make('span','GII CRM '+status.latest+' is available for '+label(app.platform)+'.');
-   const dismiss=()=>{rememberNotice(app,status);notice?.remove();notice=null;};
-   notice.append(txt,button('Review update',()=>{dismiss();open();}),button('Dismiss',dismiss));
-   header.after(notice);
-  }).catch(()=>{});
+  // Active sessions discover newly available releases without a forced reload.
+  // Background tabs do not poll; focus/visibility checks are rate-limited.
+  let lastCheck=-Infinity,checking=false;
+  const clearNotice=()=>{notice?.remove();notice=null;noticeVersion=null;};
+  const checkNotice=async()=>{
+   if(document.hidden||checking||Date.now()-lastCheck<60000)return;
+   lastCheck=Date.now();checking=true;
+   try{
+    const status=releaseStatus(app.platform,app.version,await fetchRelease());
+    let storage;try{storage=localStorage;}catch{}
+    // A withdrawn release or a newer version invalidates a previous banner.
+    if(!shouldNotify(app,status,storage)){clearNotice();return;}
+    if(notice&&noticeVersion===status.latest)return;
+    clearNotice();
+    const header=document.querySelector('.shell>header');if(!header)return;
+    notice=make('aside',null,'gryn-update-notice');notice.setAttribute('role','status');
+    noticeVersion=status.latest;
+    const txt=make('span','GII CRM '+status.latest+' is available for '+label(app.platform)+'.');
+    const dismiss=()=>{rememberNotice(app,status);clearNotice();};
+    notice.append(txt,button('Review update',()=>{dismiss();open();}),button('Dismiss',dismiss));
+    header.after(notice);
+   }catch{clearNotice();}
+   finally{checking=false;}
+  };
+  checkNotice();
+  window.addEventListener('focus',checkNotice);
+  document.addEventListener('visibilitychange',checkNotice);
+  window.addEventListener('storage',event=>{if(event.key&&event.key.startsWith('gii-update-notice:')){try{if(notice&&localStorage.getItem('gii-update-notice:'+app.platform+':'+noticeVersion)==='1')clearNotice();}catch{}}});
+  window.setInterval(checkNotice,15*60*1000);
  }
 }
