@@ -7,13 +7,13 @@ function showError(e){$('#meetingStatus').textContent=e.message||e;}
 async function refresh(){
  const r=await fetch('/api/gryn/state');if(!r.ok)throw Error('Sign in to Gryn in another tab, then reload this meeting.');
  const d=await r.json();actor=d.actor;meeting=d.state?.meetings.find(x=>x.id===id);
- if(!meeting)throw Error('You are not invited to this meeting, or it does not exist.');
+ if(!meeting){conference?.dispose();conference=null;$('#joinMeeting').disabled=true;$('#meetingNotes').hidden=true;$('#meetLinkPanel').hidden=true;$('#endMeeting').hidden=true;$('#leaveMeeting').hidden=true;$('#meetingReport').replaceChildren();throw Error('You are not invited to this meeting, or access has changed.');}
  const ended=meeting.status==='Ended',hasLink=validLink(meeting.meetUrl);
  $('#meetingTitle').textContent=meeting.title;
  $('#meetingStatus').textContent=meeting.status+' · '+meeting.mode+' meeting'+(!ended&&!hasLink?' · Waiting for the host to add a Jitsi link.':'');
  $('#joinMeeting').disabled=ended||!hasLink;
  $('#endMeeting').hidden=meeting.host!==actor||ended;
- $('#meetLinkPanel').hidden=meeting.host!==actor||ended;
+ $('#meetLinkPanel').hidden=meeting.host!==actor||ended||!!meeting.leadId;
  $('#leaveMeeting').hidden=ended||!meeting.attendance.some(a=>a.actor===actor&&!a.leftAt);
  if(initial){for(const key of ['notes','decisions','actions'])$('#meetingNotes').elements[key].value=meeting[key]||'';$('#meetLinkForm').elements.meetUrl.value=meeting.meetUrl||'';revision=meeting.revision||0;initial=false;}
  $('#meetingNotes').hidden=ended;
