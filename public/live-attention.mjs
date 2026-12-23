@@ -6,8 +6,8 @@ const reviewed = 'Reviewed live issue';
 export function liveAttention(state, actor, metrics) {
   const leads = metrics.leads.filter(l => !archivedWork(l));
   const byId = new Map(leads.map(l => [l.id, l]));
-  const cases = metrics.apps.filter(a => byId.has(a.leadId) && !archivedWork(a) &&
-    !TERMINAL.includes(a.status) && !a.lastWorkedAt);
+  const pending=metrics.pendingCases;
+  const cases = pending.filter(a => !a.lastWorkedAt);
   const followups=metrics.apps.filter(a=>byId.has(a.leadId)&&!archivedWork(a)&&!TERMINAL.includes(a.status)&&applicationFollowupClock(a,byId.get(a.leadId),a.lastFollowUpAt||a.updatedAt||a.createdAt,5).due<Date.now());
   const leadership = ['Owner', 'Operations'].includes(who(state, actor)?.accessRole);
   const team = new Set(state.staff.filter(u => u.managerId === actor).map(u => u.id));
@@ -20,19 +20,19 @@ export function liveAttention(state, actor, metrics) {
   }
   return {
     leads: leads.filter(l => !l.attendedAt),
-    cases, followups, byId, issues,
+    pending, cases, followups, byId, issues,
     unseen: issues.filter(i => !viewed.has(i.id) || (i.updatedAt || i.createdAt) > viewed.get(i.id)),
   };
 }
 
 export function attentionList(queue, kind, staffName) {
   return queue[kind].map(record => {
-    const lead = ['cases','followups'].includes(kind) ? queue.byId.get(record.leadId) : record;
-    const title = ['cases','followups'].includes(kind) ? [lead.name, record.school || lead.school, record.course].filter(Boolean).join(' · ')
+    const lead = ['pending','cases','followups'].includes(kind) ? queue.byId.get(record.leadId) : record;
+    const title = ['pending','cases','followups'].includes(kind) ? [lead.name, record.school || lead.school, record.course].filter(Boolean).join(' · ')
       : kind === 'leads' ? record.name : record.title;
-    const action = kind === 'leads' ? 'reviewLead' : ['cases','followups'].includes(kind) ? 'openAttentionCase' : 'reviewIssue';
+    const action = kind === 'leads' ? 'reviewLead' : ['pending','cases','followups'].includes(kind) ? 'openAttentionCase' : 'reviewIssue';
     return `<div class="issueitem">${button('Open', action, record.id)}
-      <strong>${esc(title)}</strong> <small>${esc(staffName(lead.staffId))}</small></div>`;
+      <strong>${esc(title)}</strong> <small>${esc(staffName(lead.staffId))}${kind==='pending'?' · '+esc(record.status||'Pending'):''}</small></div>`;
   }).join('') || empty('No items awaiting review.');
 }
 
