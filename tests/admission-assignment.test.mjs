@@ -12,7 +12,7 @@ test('legacy lead owner resolves without changing persisted fields',()=>{
  const {s,l}=setup();
  assert.equal(admissionLabel(s,l),'Admissions A');
  assert.equal(l.admissionId,undefined);
- assert.ok(canEdit(s,'ad','applications',l));assert.ok(!canAssignAdmissions(s,'ad',l,'ad'));
+ assert.ok(canEdit(s,'ad','applications',l));assert.ok(canAssignAdmissions(s,'ad',l,'ad'));
  assert.ok(!canEdit(s,'ad2','applications',l));
  assert.ok(visibleLead(s,'marketing',l));
  assert.ok(!canEdit(s,'marketing','applications',l));
@@ -63,3 +63,19 @@ test('CAS routes to the responsible manager, or Operations if no eligible manage
 });
 
 test('closed and historical records do not appear to await allocation',()=>{const {s,l}=setup();l.staffId='marketing';s.applications[0].status='Rejected';assert.equal(admissionLabel(s,l),'No Admissions officer recorded');s.applications[0].status='In review';s.applications[0].historical=true;assert.equal(admissionLabel(s,l),'No Admissions officer recorded');s.applications[0].historical=false;assert.equal(admissionLabel(s,l),'Awaiting Admissions allocation');});
+
+test('authorised self-assignment retains referral and supervisor, denies out-of-scope and blocked accounts',()=>{
+ const {s,l}=setup();l.staffId='marketing';
+ assert.ok(canAssignAdmissions(s,'owner',l,'owner'));
+ assert.ok(canAssignAdmissions(s,'ops',l,'ops'));
+ assert.ok(!canAssignAdmissions(s,'marketing',l,'marketing'));
+ assert.ok(!canAssignAdmissions(s,'rm2',l,'rm2'));
+ assert.ok(!canAssignAdmissions(s,'ad',l,'ad'));
+ assignAdmissionOwner(s,l,'owner','owner','2026-12-23T12:00:00Z');
+ assert.equal(admissionOfficer(s,l).id,'owner');
+ assert.equal(l.staffId,'marketing');
+ assert.equal(l.relationshipId,'marketing');
+ assert.ok(!canAssignAdmissions(s,'ad',l,'ad'));
+ s.staff.find(u=>u.id==='owner').disabledMenus=['applications'];
+ assert.ok(!canAssignAdmissions(s,'owner',l,'owner'));
+});
