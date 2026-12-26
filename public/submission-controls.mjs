@@ -25,7 +25,7 @@ export function bindHandoff(form,s,recordWork,mountPortal=(frame,url)=>{frame.sr
  const select=form.elements.submissionRoute,school=form.elements.school,launch=form.querySelector('[data-launch]'),confirm=form.querySelector('[data-submit-case]');
  if(!select||!launch||!confirm)return;
  const panel=form.querySelector('[data-portal]'),actions=form.querySelector('[data-work-actions]'),status=form.querySelector('[data-destination]');
- const savedSchool=school.value,options=platformList(s),useSchool=form.querySelector('[data-use-school]');
+ const savedSchool=form.grynInitial?.record?.school??school.value,options=platformList(s),useSchool=form.querySelector('[data-use-school]');
  if(!options.some(r=>r.kind==='Direct school'&&schoolKey(r.school)===schoolKey(savedSchool)))options.push({id:'catalogue-school:'+schoolKey(savedSchool),name:savedSchool,school:savedSchool,kind:'Direct school'});
  const link=form.querySelector('[data-manual-link]'),linkField=form.querySelector('[data-link-field]');
  const selected=()=>options.find(r=>r.id===select.value);

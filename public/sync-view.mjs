@@ -65,7 +65,7 @@ export function startSync({pull,status,route,idle}){
   try{
    const start=performance.now();
    const result=await pull(force);
-   if(!result){message='Waiting for unsaved changes';return;}
+   if(!result){message='Syncing changes';return;}
    failures=0;last=Date.now();duration=Math.round(performance.now()-start);
    checks++;bytes+=result.bytes||0;
    if(result.updated)changed++;
