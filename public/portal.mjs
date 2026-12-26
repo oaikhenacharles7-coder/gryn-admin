@@ -51,6 +51,7 @@ import { casePanel, installCaseWorkspace } from './case-workspace.mjs';
 import { mountWorkspaceTools } from './workspace-tools.mjs';
 import { requestJSON } from './network-retry.mjs?v=start2';
 import { recoverActivityCollision, rebaseChanges, applyChanges, changesBetween } from './state-sync.mjs';
+import {hasBusinessEdits} from './state-sync.mjs';
 import { requestSignOut } from './session-exit.mjs';
 import { assertVisaSubmission } from './visa-permissions.mjs';
 import { installDocumentPicker } from './document-picker.mjs';
@@ -419,10 +420,9 @@ window.addEventListener('online', () => {
 window.addEventListener('beforeunload', (e) => {
   if (
     !leaving &&
-    (syncing ||
-      syncFailed ||
-      document.querySelector('[data-mail-edited]') ||
-      changesBetween(baseline, state).length)
+    (document.querySelector('[data-mail-edited]') ||
+      hasBusinessEdits(baseline,state) ||
+      saveAttempt&&hasBusinessEdits(saveAttempt.base,saveAttempt.snapshot))
   ) {
     e.preventDefault();
     e.returnValue = '';
@@ -436,7 +436,7 @@ function editsPending() {
   if (document.querySelector('[data-owner-controls][open], [data-list-root]')) return true;
   return !!(
     $('#dialog').open ||
-    formNav.hasDrafts() ||
+    document.querySelector('#content form[data-unsaved]') ||
     document.activeElement?.matches('input,textarea,select,[contenteditable=true]') ||
     document.querySelector('form[data-submitting="true"],form[data-dirty]') ||
     document.querySelector('#schoolEnquiriesWorkspace [data-search-active]')
@@ -505,7 +505,7 @@ async function pullState(force) {
     if (!incoming?.staff?.some((u) => u.id === actor)) throw Error('Incomplete workspace');
     addon.update(incoming.notifications || []);
     addon.refreshOpenThread(incoming); ops.refreshOpenQuick(incoming);
-    if (editsPending()) return { bytes, note: 'Updates waiting until you finish editing' };
+    if (editsPending()) return { bytes, note: 'Updates will appear automatically after editing' };
     if (!query.has('since')) verified = Date.now();
     if (data.version === revision && !data.patch && !data.blocks) return { bytes };
     const changed = !data.patch || data.patch.changed.length > 0 || data.version !== revision;
@@ -559,7 +559,7 @@ function dialog(title, body, form = '', id = '') {
   formNav.beforeOpen();
   $('#dialogtitle').textContent = title;
   $('#dialogbody').innerHTML = form
-    ? `<form data-form="${form}" data-id="${esc(id)}"><div class="feedback" id="formerror"></div>${body}<div class="form-actions">${button('Cancel', 'close')}<button class="primary" type="submit">Save changes</button>${me().accessRole !== 'Marketing Team' && ['app', 'visa'].includes(form) && !(form === 'app' && appBy(id)?.visaId) ? `<button class="primary" type="submit" data-submit-case ${form === 'app' ? 'hidden' : ''}>${form === 'app' ? 'Confirm submitted in portal' : 'Submit visa'}</button>` : ''}</div></form>`
+    ? `<form data-form="${form}" data-id="${esc(id)}"><div class="feedback" id="formerror"></div>${body}<div class="form-actions">${button('Close', 'close')}<button class="primary" type="submit">Save changes</button>${me().accessRole !== 'Marketing Team' && ['app', 'visa'].includes(form) && !(form === 'app' && appBy(id)?.visaId) ? `<button class="primary" type="submit" data-submit-case ${form === 'app' ? 'hidden' : ''}>${form === 'app' ? 'Confirm submitted in portal' : 'Submit visa'}</button>` : ''}</div></form>`
     : body;
   const openedCase=$('#dialogbody').querySelector('form[data-form="app"],form[data-form="visa"]');
   if(openedCase)openedCase.grynInitial={input:Object.fromEntries(new FormData(openedCase)),record:caseFormValues(state,openedCase.dataset.form,openedCase.dataset.id)};
@@ -2030,7 +2030,7 @@ async function submit(form, submitter) {
         caseType: kind === 'directVisa' ? 'visa' : 'application',
       });
       stagedFiles = [];
-      formNav.saved(form);
+      await formNav.saved(form);
       state = result.state;
       baseline = structuredClone(state);
       revision = result.version;
@@ -2415,7 +2415,7 @@ document.addEventListener('submit', async (e) => {
   submitButtons.forEach((b) => (b.disabled = true));
   try {
     await submit(form, e.submitter);
-    if (!syncFailed && !(form.closest('dialog')?.open && ['app','visa'].includes(form.dataset.form))) formNav.saved(form);
+    if (!syncFailed && !(form.closest('dialog')?.open && ['app','visa'].includes(form.dataset.form))) await formNav.saved(form);
   } catch (err) {
     formError(err);
   } finally {
@@ -2715,7 +2715,7 @@ syncController = startSync({
     pendingConflict
       ? 'Review conflicting edits'
       : syncFailed
-        ? 'Unsaved changes in this tab'
+        ? 'Reconnecting pending changes'
         : syncing
           ? 'Saving'
           : '',
@@ -3187,12 +3187,20 @@ document.addEventListener('change',event=>{if(event.target.matches('form[data-fo
 
 
 // Keep the referral selector out of unrelated intake forms.
-document.addEventListener('change',e=>{
- if(e.target.name!=='source'||!(e.target instanceof HTMLSelectElement))return;
- const field=e.target.form?.querySelector('[data-referral-field]'),select=field?.querySelector('select');
+function syncReferralField(source){
+ if(!source)return;
+ const field=source.form?.querySelector('[data-referral-field]'),select=field?.querySelector('select');
  if(!field||!select)return;
- const show=e.target.value==='Referral';field.hidden=!show;select.disabled=!show;select.required=show;
+ const show=source.value==='Referral';field.hidden=!show;select.disabled=!show;select.required=show;
  field.style.display=show?'':'none';
+}
+document.addEventListener('change',e=>{if(e.target.name==='source'&&e.target instanceof HTMLSelectElement)syncReferralField(e.target);});
+document.addEventListener('gryn:form-restored',e=>{
+ const form=e.detail;if(!form?.querySelector)return;
+ syncReferralField(form.elements?.source);
+ syncTopUpRoute(form);
+ if(form.matches('[data-form="app"]'))refreshApplicationChecklist(form);
+ form.elements?.submissionRoute?.dispatchEvent(new Event('change',{bubbles:true}));
 });
 
 

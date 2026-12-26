@@ -42,3 +42,7 @@ export function recoverActivityCollision(baseline,state,server,actor) {
  }
  return next;
 }
+
+// Presence is best-effort telemetry, not unfinished staff work. Only business
+// edits need a navigation guard if a save is genuinely still in flight.
+export function hasBusinessEdits(before,after){return changesBetween(before,after).some(c=>c.key!=='presence');}
