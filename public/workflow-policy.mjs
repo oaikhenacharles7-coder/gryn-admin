@@ -62,13 +62,33 @@ export function reviewEvidence(s,a){
  return check.reused;
 }
 const docs=rows=>(rows||[]).filter(d=>!isOfferDocument(d)).map(({id,category,name,size})=>({id,category,name,size}));
-export function approvalSnapshot(s,a,v){const l=s.leads.find(l=>l.id===a.leadId)||{};return JSON.stringify({student:l.name,leadDocuments:docs(l.caseDocuments),documents:docs(a.documents),visaDocuments:docs(v?.documents),school:a.school,course:a.course,program:a.program,country:a.country,qualification:a.topUpQualification,refusal:a.refusalHistory,refusalDetails:a.refusalDetails,note:a.incompleteDocumentsNote});}
-export function approvalCurrent(s,a,v){const r=(v||a)?.complianceApproval;return !!(r?.status==='Approved'&&(v||reuseValid(s,a))&&r.snapshot===approvalSnapshot(s,a,v)&&['Relationship Management','Operations'].includes(staff(s,r.by)?.accessRole));}
+// Snapshot the same effective details as the application editor. Empty optional
+// fields and omitted fields are equivalent; a different non-empty value is not.
+const scalar=x=>x===''||x===null?undefined:x;
+export function reviewedCaseDetails(s,a){
+ const l=s.leads.find(l=>l.id===a.leadId)||{};
+ return {school:scalar(a.school||l.school),course:scalar(a.course||l.course),program:scalar(a.program),country:scalar(a.country||l.country),qualification:scalar(a.topUpQualification),refusal:scalar(a.refusalHistory||l.refusalHistory),refusalDetails:scalar(a.refusalDetails),note:scalar(a.incompleteDocumentsNote)};
+}
+export function approvalSnapshot(s,a,v){
+ const l=s.leads.find(l=>l.id===a.leadId)||{};
+ return JSON.stringify({student:l.name,leadDocuments:docs(l.caseDocuments),documents:docs(a.documents),visaDocuments:docs(v?.documents),...reviewedCaseDetails(s,a)});
+}
+export function snapshotMatches(s,a,v,stored){
+ if(!a||typeof stored!=='string')return false;
+ try{
+  const prior=JSON.parse(stored);
+  // Do not fill missing historical values using today's lead: those values
+  // were not proven to have been reviewed.
+  for(const k of Object.keys(reviewedCaseDetails(s,a)))if(prior[k]===''||prior[k]===null)delete prior[k];
+  return JSON.stringify(prior)===approvalSnapshot(s,a,v);
+ }catch{return false;}
+}
+export function approvalCurrent(s,a,v){const r=(v||a)?.complianceApproval;return !!(r?.status==='Approved'&&(v||reuseValid(s,a))&&snapshotMatches(s,a,v,r.snapshot)&&['Relationship Management','Operations'].includes(staff(s,r.by)?.accessRole));}
 export function assertCompliance(s,a,v){if(complianceRequired(s)&&!approvalCurrent(s,a,v))throw Error('Document compliance approval is required from a Relationship Manager or Operations.');}
 export function directApplication(s,a){
  return !!(a&&!a.visaId&&!repeatApplication(s,a)&&a.complianceApproval?.status!=='Returned for correction'&&(a.entryOrigin==='direct'||(s.activityLog||[]).some(e=>e.recordId===a.id&&e.action==='Created direct application')));
 }
-export function assertSubmissionRelease(s,a){if(directApplication(s,a))return;assertCompliance(s,a);if(!workflowActive(s))return;if(a.submissionRelease?.snapshot!==approvalSnapshot(s,a))throw Error('Marketing must release this approved application to Admissions for submission.');}
+export function assertSubmissionRelease(s,a){if(directApplication(s,a))return;assertCompliance(s,a);if(!workflowActive(s))return;if(!snapshotMatches(s,a,null,a.submissionRelease?.snapshot))throw Error('Marketing must release this approved application to Admissions for submission.');}
 export function validateWorkflowChanges(s,n,actor,changes){if(!complianceRequired(s))return;for(const c of changes){
  if(teamWorkflow(s)&&c.key==='leads'){
   const old=s.leads.find(l=>l.id===c.id),a=c.value;
@@ -79,7 +99,7 @@ export function validateWorkflowChanges(s,n,actor,changes){if(!complianceRequire
    if(old.staffId!==a.staffId&&admissionOfficer(s,old)?.id!==admissionOfficer(n,a)?.id)throw Error('Allocate or transfer Admissions using the assignment control first.');
   }else if(a.admissionId||a.marketingId||a.applicationAssignedBy)throw Error('Use the assignment controls after creating the lead.');
  }
- if(workflowActive(s)&&c.key==='leads'){const old=s.leads.find(l=>l.id===c.id);if(old&&['staffId','admissionId','relationshipId','applicationAssignedBy','marketingId'].some(k=>JSON.stringify(old[k])!==JSON.stringify(c.value[k])))throw Error('Use Marketing assignment controls to assign leads.');if(!old&&c.value.staffId!==actor)throw Error('Capture the lead under your account; Marketing assigns it to Admissions.');}if(['applications','visas'].includes(c.key)){const old=s[c.key].find(a=>a.id===c.id),a=c.value;for(const k of ['complianceApproval','submissionRelease','entryOrigin'])if(JSON.stringify(old?.[k])!==JSON.stringify(a[k]))throw Error('Use the compliance approval and Marketing release controls.');if(c.key==='applications'&&a.status==='Application submitted'&&old?.status!==a.status){if(workflowActive(s)&&n.leads.find(l=>l.id===a.leadId)?.admissionId!==actor)throw Error('Only the Admission Officer assigned by Marketing may submit this application.');assertSubmissionRelease(n,a);}if(c.key==='visas'&&a.status==='Visa Submitted'&&old?.status!==a.status)assertCompliance(n,n.applications.find(x=>x.id===a.appId),a);}}}
+ if(workflowActive(s)&&c.key==='leads'){const old=s.leads.find(l=>l.id===c.id);if(old&&['staffId','admissionId','relationshipId','applicationAssignedBy','marketingId'].some(k=>JSON.stringify(old[k])!==JSON.stringify(c.value[k])))throw Error('Use Marketing assignment controls to assign leads.');if(!old&&c.value.staffId!==actor)throw Error('Capture the lead under your account; Marketing assigns it to Admissions.');}if(['applications','visas'].includes(c.key)){const old=s[c.key].find(a=>a.id===c.id),a=c.value;for(const k of ['complianceApproval','submissionRelease','entryOrigin','complianceReviewRequest'])if(JSON.stringify(old?.[k])!==JSON.stringify(a[k]))throw Error('Use the compliance approval and Marketing release controls.');if(c.key==='applications'&&a.status==='Application submitted'&&old?.status!==a.status){if(workflowActive(s)&&n.leads.find(l=>l.id===a.leadId)?.admissionId!==actor)throw Error('Only the Admission Officer assigned by Marketing may submit this application.');assertSubmissionRelease(n,a);}if(c.key==='visas'&&a.status==='Visa Submitted'&&old?.status!==a.status)assertCompliance(n,n.applications.find(x=>x.id===a.appId),a);}}}
 
 // One admissions owner for the student; legacy lead ownership is recognised without rewriting records.
 export function admissionOfficer(s,l){
