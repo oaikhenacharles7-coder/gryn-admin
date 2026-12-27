@@ -1223,6 +1223,7 @@ async function openHistoricReferralAssignment(){
     }catch(e){result.textContent=e.message||'Search failed. Try again.';}finally{lookup.disabled=false;}
   };
 }
+let securityBackupPending=false, securityBackupNeedsReview=false, securityBackupMessage='';
 async function act(action, id, operation) {
   if(action==='assignHistoricalReferral')return openHistoricReferralAssignment();
   if(action==='openStudyCosts'){
@@ -1386,7 +1387,7 @@ async function act(action, id, operation) {
       `${table(
         ['Backup time', 'Status'],
         d.backups.map((b) => [esc(new Date(b.created).toLocaleString()), esc(b.status)]),
-      )}${button('Create and verify backup now', 'securityBackup', '', 'primary')}<h3>Recent security events</h3>${table(
+      ) }<p>For your protection, create a backup within 15 minutes of signing in as Owner.</p><p id="security-backup-status" role="status" aria-live="polite">${esc(securityBackupMessage)}</p><button type="button" class="primary" data-act="securityBackup" ${securityBackupPending||securityBackupNeedsReview?'disabled':''}>Create and verify backup now</button><h3>Recent security events</h3>${table(
         ['Time', 'Event', 'Account'],
         d.events
           .slice(0, 30)
@@ -1395,22 +1396,54 @@ async function act(action, id, operation) {
     );
   }
   if (action === 'securityBackup') {
-    toast('Creating and verifying a private backup…');
-    const r = await fetch('/api/gryn/security-backup', {
+    if (securityBackupPending || securityBackupNeedsReview) return;
+    securityBackupPending = true;
+    const unknown = 'Backup completion not confirmed. Check the latest verified backup in Security & backups before trying again. Reload only after checking the outcome.';
+    const update = (message) => {
+      securityBackupMessage = message;
+      const status = $('#security-backup-status');
+      if (status) status.textContent = message;
+      const control = $('[data-act="securityBackup"]');
+      if (control) control.disabled = securityBackupPending || securityBackupNeedsReview;
+    };
+    update('Creating and verifying a private backup… Keep this page open.');
+    let verified = false;
+    try {
+      const r = await fetch('/api/gryn/security-backup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: '{}',
-      }),
-      d = await r.json();
-    if (!r.ok) throw Error(d.error);
-    toast(
-      'Local backup verified, including ' +
-        d.verification.files +
-        ' document(s). Remote delivery: ' +
-        (d.backup.remote?.status || 'not-connected') +
-        '.',
-    );
-    return act('securityStatus');
+      });
+      if (r.status === 401) {
+        securityBackupNeedsReview = true;
+        update('Backup not started. Please sign out and sign in again as Owner, then return to Security & backups.');
+        return;
+      }
+      if (r.status === 403 || r.status === 429) {
+        securityBackupNeedsReview = true;
+        update(r.status === 403 ? 'Backup not started: Owner access is required.' : 'Backup request limit reached. Review the latest backup before retrying later.');
+        return;
+      }
+      const d = await r.json();
+      if (!r.ok || d.verification?.verified !== true || !Number.isInteger(d.verification.files) || d.verification.files < 0) {
+        securityBackupNeedsReview = true;
+        update(unknown);
+        return;
+      }
+      verified = true;
+      update('Local backup verified, including ' + d.verification.files + ' document(s). Remote delivery: ' + (d.backup?.remote?.status || 'not-connected') + '.');
+    } catch {
+      securityBackupNeedsReview = true;
+      update(unknown);
+    } finally {
+      securityBackupPending = false;
+      update(securityBackupMessage);
+    }
+    if (verified && $('#security-backup-status')) {
+      try { await act('securityStatus'); }
+      catch { update(securityBackupMessage + ' The backup list could not refresh; reopen Security & backups to check it.'); }
+    }
+    return;
   }
   if (action === 'passwordReset') {
     await flush();
