@@ -14,3 +14,10 @@ test('new turn cancels an in-flight response and failure is bounded',async()=>{
  let active=true;await pollReviewedRanking({list,active:()=>active,wait:async()=>{},load:async()=>{active=false;return {status:'ready',shortlistId:'list',ordering:[1,0]}},update:()=>assert.fail('stale update')});
  let output='pending';await pollReviewedRanking({list,active:()=>true,wait:async()=>{},attempts:2,load:async()=>{throw Error('offline')},update:x=>output=x});assert.equal(output,null);
 });
+
+test('expired verified drafts are no longer copyable',async()=>{
+ const {inquiryCopyCurrent}=await import('../public/school-enquiries.mjs');
+ assert.equal(inquiryCopyCurrent('2026-12-26T00:00:00Z',Date.parse('2026-12-27T00:00:00Z')),false);
+ assert.equal(inquiryCopyCurrent('2026-12-28T00:00:00Z',Date.parse('2026-12-27T00:00:00Z')),true);
+ assert.equal(inquiryCopyCurrent('invalid'),false);
+});
