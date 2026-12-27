@@ -30,11 +30,14 @@ test.beforeEach(async({page})=>{
 });
 test('search form renders with optional intake, academic profile and budget', async({page})=>{
  await page.goto(base);
- await expect(page.getByText('Instant Student Enquiry')).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Smart School Search',exact:true})).toBeVisible();
  await page.locator('[data-open-enquiry]').click();
  await expect(page.locator('[name="intake"]')).toHaveCount(1);
  await expect(page.locator('[name="budget"]')).toHaveCount(1);
- await expect(page.locator('[name="qualification"]')).toHaveCount(1);
+ await expect(page.locator('[name="qualification"]')).toBeVisible();
+ await expect(page.locator('[name="directOnly"]')).toHaveValue('true');
+ await expect(page.getByLabel('Ask GII Bot — additional course research question')).toBeVisible();
+ await expect(page.getByText('Guided course research is available. General conversational AI is not yet activated.')).toBeVisible();
 });
 test('synthetic course search displays source-linked comparison',async({page})=>{
  await page.goto(base);
@@ -98,3 +101,46 @@ test.describe('mobile browser @mobile',()=>{
  await page.goto(base);await page.locator('[data-open-enquiry]').click();await page.locator('[name="course"]').fill('MSc Management');await page.locator('[name="nationality"]').selectOption({label:'Nigerian'});await page.locator('[name="country"]').selectOption({label:'United Kingdom'});await page.locator('[data-enquiry-form] button[type="submit"]').click();
  await expect(page.locator('[data-enquiry-results]').getByRole('heading',{name:'Instant Student Enquiry'})).toBeVisible();await expect(page.locator('[data-enquiry-editor]')).toHaveValue(/Deposit: Awaiting confirmation/);await expect(page.locator('[data-inquiry-verification]')).toContainText('Preliminary enquiry');await expect(page.locator('.smart-compare')).toHaveCount(0);
  });
+
+test('guided enquiry carries conversation ID through a follow-up and retains only the copied draft evidence token',async({page,context})=>{
+ const calls=[];
+ await context.grantPermissions(['clipboard-read','clipboard-write']);
+ await page.route('**/api/crm/school-enquiries',async route=>{
+  if(route.request().method()==='GET')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture)});
+  const request=route.request().postDataJSON();calls.push(request);
+  const payload=request.action==='retainCopiedInquiry'
+   ? {ok:true}
+   : calls.length===1
+     ? {conversationId:'synthetic-chat-1',nextQuestion:'What is the student’s nationality?'}
+     : {conversationId:'synthetic-chat-1',whatsappDraft:'Synthetic reviewed enquiry — staff review required',copyToken:'synthetic-one-use-token'};
+  return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(payload)});
+ });
+ await page.goto(base);
+ await page.locator('[data-chat-message]').fill('MSc Management in UK');
+ await page.locator('[data-chat-send]').click();
+ await expect(page.getByRole('log')).toContainText('What is the student’s nationality?');
+ await page.locator('[data-chat-message]').fill('Ghana — prepare WhatsApp');
+ await page.locator('[data-chat-send]').click();
+ await expect(page.getByRole('textbox',{name:'Editable WhatsApp draft'})).toHaveValue('Synthetic reviewed enquiry — staff review required');
+ await page.getByRole('button',{name:'Copy WhatsApp draft'}).click();
+ await expect(page.getByRole('button',{name:'Copied and retained'})).toBeVisible();
+ expect(calls[1].conversationId).toBe('synthetic-chat-1');
+ expect(calls[2]).toMatchObject({action:'retainCopiedInquiry',conversationId:'synthetic-chat-1',copyToken:'synthetic-one-use-token'});
+ expect(calls[2]).not.toHaveProperty('message');
+ await page.locator('[data-chat-reset]').click();
+ await expect(page.getByRole('log')).toBeEmpty();
+});
+
+test('catalogue is shown while optional ranking is pending and copy stays unchanged',async({page})=>{
+ const list={id:'synthetic-list',country:'UK',options:[{schoolName:'Alpha',course:'Management'},{schoolName:'Beta',course:'Management'}],studentInquiry:{version:1,ready:true,body:'Alpha then Beta — synthetic',expiresAt:new Date(Date.now()+3600000).toISOString()}};
+ await page.route('**/api/crm/school-enquiries',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(route.request().method()==='GET'?fixture:{conversationId:'chat',destinationShortlists:[list],ranking:{id:'synthetic-rank',shortlistId:list.id}})}));
+ await page.route('**/api/crm/school-enquiries?rankingId=*',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({status:'ready',shortlistId:list.id,ordering:[1,0]})}));
+ await page.goto(base);await page.locator('[data-chat-message]').fill('School options');await page.locator('[data-chat-send]').click();
+ const original=page.getByRole('textbox',{name:'UK',exact:true});
+ await expect(original).toBeVisible();
+ const originalValue=await original.inputValue();
+ await expect(page.getByText('Verified options are ready. Optional AI ordering is being prepared…')).toBeVisible();
+ await expect(page.getByText('AI suggested order (same reviewed options; original copy remains unchanged)')).toBeVisible({timeout:15000});
+ await expect(page.locator('[data-chat-result] ol li').first()).toHaveText('Beta — Management');
+ await expect(original).toHaveValue(originalValue);
+});
