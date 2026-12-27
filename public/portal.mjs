@@ -1,3 +1,4 @@
+import {workspaceIntent,workspaceAuthPath} from './workspace-return.mjs';
 import {installSessionLocation} from './session-location.mjs';
 import {isReconciliationTask,reconciliationMarkup,mountReferralReconciliation} from './referral-reconciliation.mjs';
 import {smartInbox,installInbox} from './smart-inbox.mjs';
@@ -135,9 +136,9 @@ async function connectWorkspace() {
     status.textContent = 'Connected';
     return data;
   } catch (error) {
-    if (error.status === 403 && /authenticator/i.test(error.message)) location.replace('/mfa.html');
+    if (error.status === 403 && /authenticator/i.test(error.message)) location.replace(workspaceAuthPath('mfa',workspaceIntent(location.pathname,location.hash)));
     if (error.status === 401)
-      location.replace('/index.html?portal=' + (location.pathname.includes('staff') ? 'staff' : 'admin'));
+      location.replace(workspaceAuthPath('login',workspaceIntent(location.pathname,location.hash)));
     throw error;
   }
 }
@@ -468,12 +469,12 @@ async function pullState(force) {
         syncLabel('● Sign-in required — entries retained');
         return { note: 'Session expired. Sign in again in another tab.' };
       }
-      location.replace('/index.html');
+      location.replace(workspaceAuthPath('login',workspaceIntent(location.pathname,location.hash)));
       return;
     }
     if (r.status === 403) {
       const denied = await r.json();
-      if (denied.enrollmentRequired && !editsPending()) location.replace('/mfa.html');
+      if (denied.enrollmentRequired && !editsPending()) location.replace(workspaceAuthPath('mfa',workspaceIntent(location.pathname,location.hash)));
       else syncLabel('● Access requires verification');
       return { note: 'Check your sign-in' };
     }
