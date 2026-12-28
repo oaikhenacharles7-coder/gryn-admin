@@ -1,0 +1,98 @@
+name: GII isolated native authenticated QA
+on:
+  push:
+    branches: ['development/qa-payment-picker-20261228']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-authenticated:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: '8.0.x'}
+      - name: Build exact CRM web interface
+        env:
+          GRYN_FOCUS_DASHBOARD: 'true'
+          GRYN_STAFF_MODULES: 'true'
+          GRYN_WORKFLOW_AUTOMATION: 'true'
+          GRYN_COMPACT_SAVES: 'true'
+          GRYN_SECURITY_V2: 'true'
+        run: |
+          npm install
+          npm test
+          npm run build
+          npx playwright install chromium
+      - name: Ensure Microsoft WebView2 Runtime is installed
+        shell: pwsh
+        run: |
+          $roots = @("${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application", "$env:LOCALAPPDATA\Microsoft\EdgeWebView\Application")
+          $runtime = Get-ChildItem -Path $roots -Filter msedgewebview2.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$runtime) {
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile "$env:TEMP\WebView2Setup.exe"
+            $p = Start-Process "$env:TEMP\WebView2Setup.exe" -ArgumentList '/silent','/install' -Wait -PassThru
+            Write-Host "WebView2 bootstrapper exit $($p.ExitCode)"
+          } else { Write-Host "WebView2 runtime: $($runtime.FullName)" }
+      - name: Build isolated Windows WebView2 shell
+        shell: pwsh
+        run: |
+          node qa/prepare-native.mjs windows
+          [IO.File]::WriteAllBytes("$pwd/native/windows/gii.ico",[Convert]::FromBase64String((Get-Content native/branding/gii.ico.b64 -Raw).Trim()))
+          dotnet publish native/windows/GRYN.CRM.csproj -c Release -r win-x64 --self-contained true -o out/windows
+      - name: Authenticated Windows searchable payment dropdown, concurrency and presence test
+        id: native
+        run: node qa/native-check.mjs windows
+      - name: Independent Windows Edge fallback if native harness fails
+        if: failure() && steps.native.outcome == 'failure'
+        run: node qa/native-check.mjs windows-browser
+  android-authenticated:
+    if: ${{ !contains(github.event.head_commit.message, '[windows-only]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.9'}
+      - uses: android-actions/setup-android@v4
+        with: {packages: 'platform-tools'}
+      - name: Build exact CRM web interface
+        env:
+          GRYN_FOCUS_DASHBOARD: 'true'
+          GRYN_STAFF_MODULES: 'true'
+          GRYN_WORKFLOW_AUTOMATION: 'true'
+          GRYN_COMPACT_SAVES: 'true'
+          GRYN_SECURITY_V2: 'true'
+        run: |
+          npm install
+          npm test
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Build isolated Android debug shell
+        run: |
+          node qa/prepare-native.mjs android
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          mkdir -p native/android/app/src/main/res/drawable-nodpi
+          base64 -d native/branding/gii.png.b64 > native/android/app/src/main/res/drawable-nodpi/gii.png
+          gradle -p native/android assembleDebug
+      - name: Enable emulator acceleration
+        run: |
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+      - name: Authenticated Android WebView searchable payment dropdown, concurrency and presence test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: |
+            adb install -r native/android/app/build/outputs/apk/debug/app-debug.apk
+            node qa/native-check.mjs android
