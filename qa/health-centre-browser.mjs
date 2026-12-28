@@ -20,9 +20,12 @@ async function staff(email,portal){
  await expect(p.locator('#email')).toBeVisible({timeout:30000});
  await p.locator('#email').fill(email);await p.locator('#password').fill(credentials.password);
  await p.locator('dialog form').evaluate(f=>f.requestSubmit());
- await expect(p.locator('#grynBoot')).toHaveCount(0,{timeout:45000});
+ await expect(p.locator('#rolecaption')).toContainText(email===credentials.one?'QA Owner':email===credentials.two?'QA Operations':'QA Admissions',{timeout:45000});
  const settings=p.locator('#nav [data-route=settings]');
- if(await settings.count())await settings.click();
+ const menu=p.locator('#nav details.focus-all-tools');
+ if((await menu.count())&&(await menu.getAttribute('open'))===null)await menu.locator('summary').click();
+ if(email!==credentials.admission){await expect(settings).toBeVisible({timeout:10000});await settings.click();}
+ else if(await settings.count()&&await settings.isVisible())await settings.click();
  return {c,p};
 }
 const portal='https://gryn-agent-student.vercel.app';
