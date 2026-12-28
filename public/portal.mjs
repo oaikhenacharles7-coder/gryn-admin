@@ -53,6 +53,8 @@ import { mountWorkspaceTools } from './workspace-tools.mjs';
 import { requestJSON } from './network-retry.mjs?v=start2';
 import { recoverActivityCollision, rebaseChanges, applyChanges, changesBetween } from './state-sync.mjs';
 import {hasBusinessEdits} from './state-sync.mjs';
+import { isolateSaveLanes, containsHeldLane, heldRecord } from './save-lanes.mjs';
+import { paymentApplicationOptions, mountPaymentStudentSearch } from './payment-student-search.mjs';
 import { requestSignOut } from './session-exit.mjs';
 import { assertVisaSubmission } from './visa-permissions.mjs';
 import { installDocumentPicker } from './document-picker.mjs';
@@ -165,6 +167,7 @@ let route = launchEstimator?'dashboard':location.hash.slice(1) || 'dashboard',
   reportCfg = { type: 'leads', from: '', to: '', staffId: '', status: '', source: '' },
   financeCurrency = 'NGN',
   financeMonth = taskDay().slice(0, 7),
+  paymentSearch = '', paymentPurpose = '',
   sessionVersion = who(state, actor).sessionVersion || 0,
   toastHandle,
   lastTaskReminder = Date.now();
@@ -224,7 +227,6 @@ function retrySave(delay) {
       retrySave(5000);
       return;
     }
-    if (pendingConflict) return;
     syncFailed = false;
     flush();
   }, delay);
@@ -246,60 +248,58 @@ function saveWarning(message, canRetry = true) {
     };
   $('#downloadUnsaved').onclick = () =>
     downloadBlob(
-      new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }),
+      new Blob([JSON.stringify(pendingConflict ? {state,heldChanges:pendingConflict.edits} : state, null, 2)], { type: 'application/json' }),
       'gryn-unsaved-work.json',
     );
 }
-function conflictWarning(data) {
-  pendingConflict = data;
-  const box = $('#storagewarning');
-  box.hidden = false;
-  const preview = (v) =>
-    typeof v === 'object' ? 'Updated document/list details' : String(v ?? '(empty)').slice(0, 160);
-  box.innerHTML =
-    '<strong>Two people changed the same field.</strong><p>Your entries and selected files are retained. Choose the value to keep for each field; other changes merge automatically.</p>' +
-    data.conflicts
-      .map(
-        (c, i) =>
-          '<label>' +
-          esc(c.key + ' · ' + (c.path.join(' / ') || 'record')) +
-          '<select data-conflict="' +
-          i +
-          '"><option value="">Choose…</option><option value="local">My value: ' +
-          esc(preview(c.local)) +
-          '</option><option value="shared">Shared value: ' +
-          esc(preview(c.shared)) +
-          '</option></select></label>',
-      )
-      .join('') +
-    '<button id="resolveSync" class="secondary">Apply choices and save</button> <button id="recheckSync" class="secondary">Recheck shared changes</button>';
-  $('#recheckSync').onclick = () => {
-    pendingConflict = null;
-    syncFailed = false;
-    flush();
+// A held case is separate from the active working state. Its original changes remain
+// available for field-by-field review; other records can continue saving normally.
+function conflictWarning() {
+  if (!pendingConflict?.edits?.length) return;
+  const box = $('#storagewarning'), data=pendingConflict;
+  const reviewed=rebaseChanges(baseline,data.edits);
+  const previous=JSON.stringify(data.conflicts),choicesBefore=[...box.querySelectorAll('[data-conflict]')].map(n=>n.value);
+  data.conflicts=reviewed.conflicts;
+  const preview = (v) => typeof v === 'object' ? 'Updated document/list details' : String(v ?? '(empty)').slice(0, 160);
+  box.hidden=false;
+  box.innerHTML='<strong>One record needs review. Other CRM work can continue.</strong><p>Only the affected record and its linked changes are held. Choose each conflicting value before saving this case.</p>'+
+    data.conflicts.map((c,i)=>'<label>'+esc(c.key+' · '+(c.path.join(' / ')||'record'))+
+      '<select data-conflict="'+i+'"><option value="">Choose…</option><option value="local">My value: '+esc(preview(c.local))+
+      '</option><option value="shared">Saved value: '+esc(preview(c.shared))+'</option></select></label>').join('')+
+    '<button id="resolveSync" class="secondary">Apply choices and save affected record</button> <button id="recheckSync" class="secondary">Recheck saved values</button>';
+  if(previous===JSON.stringify(data.conflicts))for(const [i,n] of [...box.querySelectorAll('[data-conflict]')].entries())n.value=choicesBefore[i]||'';
+  $('#recheckSync').onclick=async()=>{await flush();try{await pullState(true);}catch{}conflictWarning();};
+  $('#resolveSync').onclick=async()=>{
+    const choices=[...box.querySelectorAll('[data-conflict]')].map(n=>n.value);
+    if(choices.some(v=>!v))return toast('Choose a value for each conflicting field.');
+    const conflicts=structuredClone(data.conflicts),held=data.edits;
+    await flush();
+    if(syncFailed)return toast('The connection is not ready. Try again when saving resumes.');
+    if(pendingConflict!==data){conflictWarning();return toast('Additional records need review. Check the latest list.');}
+    const latest=rebaseChanges(baseline,held);
+    if(JSON.stringify(latest.conflicts)!==JSON.stringify(conflicts)){
+      conflictWarning();return toast('Saved values changed. Review the latest fields.');
+    }
+    const chosen=rebaseChanges(baseline,held,(c,path)=>{
+      const i=conflicts.findIndex(x=>x.key===c.key&&x.id===c.id&&JSON.stringify(x.path)===JSON.stringify(path));
+      return i<0?undefined:choices[i];
+    });
+    if(chosen.conflicts.length)return toast('Review the updated conflicting fields.');
+    pendingConflict=null;
+    state=applyChanges(state,chosen.changes);box.hidden=true;await flush();
+    if(!syncFailed&&!pendingConflict) {render();toast('Affected record saved.');}
   };
-  $('#resolveSync').onclick = () => {
-    const choices = [...box.querySelectorAll('[data-conflict]')].map((n) => n.value);
-    if (choices.some((v) => !v)) return toast('Choose a value for each conflicting field.');
-    const edits = changesBetween(baseline, state),
-      result = rebaseChanges(data.state, edits, (c, path) => {
-        const i = data.conflicts.findIndex(
-          (x) => x.key === c.key && x.id === c.id && JSON.stringify(x.path) === JSON.stringify(path),
-        );
-        return i < 0 ? undefined : choices[i];
-      });
-    if (result.conflicts.length)
-      return toast('Additional fields changed while resolving. Retry saving to review them.');
-    state = applyChanges(data.state, result.changes);
-    baseline = structuredClone(data.state);
-    revision = data.version;
-    pendingConflict = null;
-    syncFailed = false;
-    box.hidden = true;
-    flush();
-  };
-  syncLabel('● Review conflicting field values');
+  syncLabel('● Some records need review · other work available');
 }
+function parkConflict(remote,edits,reported,version){
+ const split=isolateSaveLanes(remote,edits,reported);
+ const previous=pendingConflict?.edits||[];
+ pendingConflict=previous.length||split.held.length?{edits:[...previous,...split.held],conflicts:split.conflicts}:null;
+ baseline=structuredClone(remote);state=applyChanges(remote,split.ready);revision=version;
+ fingerprints='';fingerprintBase=baseline;saveAttempt=null;retryableSave=false;syncFailed=false;retryAttempt=0;
+ clearTimeout(retryTimer);conflictWarning();
+}
+function assertRecordAvailable(id){if(heldRecord(id,pendingConflict?.edits,state))throw Error('This record has a pending field conflict. Review that record in the save-status panel. Other CRM work can continue.');}
 let preparingCase = false;
 async function flush(activityRetry = false) {
   if (preparingCase) {
@@ -311,14 +311,14 @@ async function flush(activityRetry = false) {
     await new Promise((resolve) => setTimeout(resolve, 100));
     return flush();
   }
-  if (syncFailed && (pendingConflict || !retryableSave)) return;
+  if (syncFailed && !retryableSave) return;
   if (syncFailed && retryableSave) {syncFailed=false;clearTimeout(retryTimer);}
   // The same submitted snapshot and request ID remain in flight until a definite server result.
   const attempt=saveAttempt||{snapshot:structuredClone(state),base:baseline,version:revision,blocks:baseline===fingerprintBase?fingerprints:''};
   const snapshot=attempt.snapshot,changes=changesBetween(attempt.base,snapshot);
   if (!changes.length) {
     saveAttempt=null;retryableSave=false;
-    syncLabel('● All changes synced');
+    if(pendingConflict)conflictWarning();else syncLabel('● All changes synced');
     return;
   }
   if (navigator.onLine === false) {
@@ -350,8 +350,7 @@ async function flush(activityRetry = false) {
           if (!remaining.length) {
             retryAttempt = 0;
             clearTimeout(retryTimer);
-            $('#storagewarning').hidden = true;
-            syncLabel('● All changes synced');
+            if(pendingConflict)conflictWarning();else {$('#storagewarning').hidden=true;syncLabel('● All changes synced');}
             return;
           }
           // Wait for the retry to finish before reporting success to a form.
@@ -364,8 +363,8 @@ async function flush(activityRetry = false) {
             retry: true,
           });
         }
-        syncFailed = true;retryableSave=false;saveAttempt=null;
-        conflictWarning(result);
+        parkConflict(result.state,changesBetween(baseline,state),result.conflicts,result.version);
+        if(changesBetween(baseline,state).length){syncing=false;return await flush(true);}
         return;
       }
       throw Object.assign(Error(result.error || 'Save temporarily unavailable.'), {
@@ -376,7 +375,9 @@ async function flush(activityRetry = false) {
     const pending = changesBetween(snapshot, state);
     const rebasedPending=rebaseChanges(result.state,pending);
     if(rebasedPending.conflicts.length){
-      saveAttempt=null;retryableSave=false;baseline=structuredClone(snapshot);syncFailed=true;conflictWarning({state:result.state,version:result.version,conflicts:rebasedPending.conflicts});return;
+      parkConflict(result.state,pending,rebasedPending.conflicts,result.version);
+      if(changesBetween(baseline,state).length){syncing=false;return await flush(true);}
+      return;
     }
     state = applyChanges(result.state, rebasedPending.changes);
     saveAttempt=null;retryableSave=false;
@@ -386,10 +387,9 @@ async function flush(activityRetry = false) {
     fingerprintBase = baseline;
     retryAttempt = 0;
     clearTimeout(retryTimer);
-    pendingConflict = null;
-    $('#storagewarning').hidden = true;
+    if(pendingConflict)conflictWarning();else $('#storagewarning').hidden=true;
     const more=changesBetween(baseline,state).length>0;
-    syncLabel(more?'● Saving latest changes…':'● All changes synced');
+    if(!pendingConflict)syncLabel(more?'● Saving latest changes…':'● All changes synced');
     addon.update();
     if(more&&!activityRetry){syncing=false;return await flush(true);}
   } catch (err) {
@@ -415,13 +415,13 @@ async function flush(activityRetry = false) {
   }
 }
 window.addEventListener('online', () => {
-  if (syncFailed && !pendingConflict) retrySave(0);
+  if (syncFailed) retrySave(0);
   else if (!syncing && !syncFailed) syncLabel('● Reconnected');
 });
 window.addEventListener('beforeunload', (e) => {
   if (
     !leaving &&
-    (document.querySelector('[data-mail-edited]') ||
+    (pendingConflict || document.querySelector('[data-mail-edited]') ||
       hasBusinessEdits(baseline,state) ||
       saveAttempt&&hasBusinessEdits(saveAttempt.base,saveAttempt.snapshot))
   ) {
@@ -462,7 +462,7 @@ async function pullState(force) {
       if (
         editsPending() ||
         syncing ||
-        syncFailed ||
+        syncFailed || pendingConflict ||
         changesBetween(baseline, state).length ||
         document.querySelector('[data-dock] form')
       ) {
@@ -529,7 +529,7 @@ async function pullState(force) {
         fromStorage = false;
       }
     }
-    syncLabel('● Changes synced');
+    if(pendingConflict)conflictWarning();else syncLabel('● Changes synced');
     return { bytes, updated: changed };
   } catch (e) {
     if (base === fingerprintBase) {
@@ -868,7 +868,7 @@ function render() {
     launch.dataset.act='openStudyCosts';
     launch.id='study-cost-launch';
     launch.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;max-width:100%;box-sizing:border-box;padding:15px 18px;margin:0 0 16px;background:#512453;color:white;border:0;border-radius:12px;cursor:pointer;font:600 16px/1.4 system-ui;text-align:left;white-space:normal';
-    launch.innerHTML='<span>Currency converter &amp; study costs</span><span aria-hidden="true">Open ↗</span>';
+    launch.innerHTML='<span>Calculator, currency converter &amp; study costs</span><span aria-hidden="true">Open ↗</span>';
     $('#content').prepend(launch);
     if(launchEstimator){
       launchEstimator=false;
@@ -1224,6 +1224,7 @@ async function openHistoricReferralAssignment(){
   };
 }
 async function act(action, id, operation) {
+  assertRecordAvailable(id);
   if(action==='assignHistoricalReferral')return openHistoricReferralAssignment();
   if(action==='openStudyCosts'){
     if(!canEstimate())return;
@@ -1611,21 +1612,13 @@ async function act(action, id, operation) {
   }
   if (action === 'newPayment') {
     if (!canEdit(state, actor, 'payments')) throw Error('Payment record creation is not available.');
-    return dialog(
-      'Create payment register entry',
-      `<div class="formgrid">${choose(
-        'Application',
-        'appId',
-        state.applications
-          .filter((a) => (!id || a.leadId === id) && visibleLead(state, actor, leadOf(a)))
-          .map(
-            (a) =>
-              `<option value="${a.id}">${esc(leadOf(a).name)} · ${esc(a.school || leadOf(a).school)} · ${esc(a.course || leadOf(a).course)}</option>`,
-          )
-          .join(''),
-      )}${choose('Origin', 'origin', selectOptions(['application', 'visa']))}</div>`,
-      'newPayment',
-    );
+    const options=paymentApplicationOptions(state.applications,state.leads,l=>visibleLead(state,actor,l)&&canEdit(state,actor,'payments',l),id||'');
+    dialog('Create payment register entry',
+      '<div class="field"><label for="payment-student-query">Search student name or application reference</label><input id="payment-student-query" data-payment-student-search type="search" autocomplete="off" maxlength="180" placeholder="Type part of the student name"><p class="hint" data-payment-student-results aria-live="polite"></p></div>'+
+      '<div class="formgrid"><div class="field"><label for="f-appId">Student application *</label><select id="f-appId" name="appId" required></select></div>'+
+      choose('Origin','origin',selectOptions(['application','visa']))+'</div>','newPayment');
+    mountPaymentStudentSearch($('#dialogbody'),options);
+    return;
   }
   if (action === 'payment') {
     sub = 'register';
@@ -1921,6 +1914,7 @@ async function act(action, id, operation) {
   }
 }
 async function submit(form, submitter) {
+  assertRecordAvailable(form.dataset.id);
   if(form.dataset.form==='inviteDirectStudent'){
     await flush();if(syncFailed)throw Error('Wait for pending changes to sync.');
     const data=Object.fromEntries(new FormData(form));
@@ -1977,7 +1971,7 @@ async function submit(form, submitter) {
   if (savingCase) {
     await flush();
     if(syncFailed&&retryableSave&&navigator.onLine!==false){await new Promise(resolve=>setTimeout(resolve,850));await flush();}
-    if (syncFailed) throw Error(pendingConflict?'Another staff member changed the same field. Review the latest saved value before updating the status.':retryableSave?'The CRM is reconnecting and will save the submitted changes automatically. Please wait for confirmation.':'A previous save could not be accepted. Review the specific error above.');
+    if (syncFailed) throw Error(retryableSave?'The CRM is reconnecting and will save the submitted changes automatically. Please wait for confirmation.':'A previous save could not be accepted. Review the specific error above.');
   }
   uploadFailures = [];
   uploadSaved = 0;
@@ -2189,8 +2183,15 @@ async function submit(form, submitter) {
       l.staffId = d.managerId;
       audit(state, actor, 'Handed lead to Relationship Manager', id);
     } else if (kind === 'newPayment') {
-      const a = appBy(d.appId),
-        l = leadOf(a);
+      if(form.dataset.pendingPaymentId){
+        await flush();const created=baseline.payments.find(p=>p.id===form.dataset.pendingPaymentId);
+        if(syncFailed||!created){form.dataset.conflictHeld='true';return formError(Error('The earlier payment entry is still awaiting confirmation. Do not create a duplicate.'));}
+        await formNav.saved(form);render();paymentDialog(created.id);return;
+      }
+      const a=appBy(d.appId);
+      if(!a)throw Error('Search and select the correct student application.');
+      assertRecordAvailable(a.id);
+      const l=leadOf(a);
       requireEdit(state, actor, 'payments', l);
       if (d.origin === 'visa' && !a.visaId) throw Error('This Application has not reached Visa yet.');
       const p = {
@@ -2204,10 +2205,11 @@ async function submit(form, submitter) {
         status: 'Awaiting details',
         createdAt: new Date().toISOString(),
       };
-      state.payments.unshift(p);
+      state.payments.unshift(p);form.dataset.pendingPaymentId=p.id;
       persist();
-      render();
-      paymentDialog(p.id);
+      await flush();
+      if(syncFailed||!baseline.payments.some(saved=>saved.id===p.id)){form.dataset.conflictHeld='true';return formError(Error('The new payment entry has not been confirmed. Review the save status before entering receipt details.'));}
+      await formNav.saved(form);render();paymentDialog(p.id);
       return;
     } else if (kind === 'payment') {
       const payment = savePayment(state, actor, id, d);
@@ -2354,9 +2356,11 @@ async function submit(form, submitter) {
       audit(state, actor, 'Logged unresolved issue');
     }
     if (savingCase) preparingCase = false;
+    const submittedEdits=changesBetween(before,state);
     persist();
     stagedFiles = [];
     await flush();
+    if(containsHeldLane(submittedEdits,pendingConflict?.edits,state)){form.dataset.conflictHeld='true';return formError(Error('This record needs conflict review. Your changes are held for review; other CRM work can continue.'));}
     if (syncFailed) return toast('Changes are not saved yet. Resolve the sync error shown above.');
     if (savingCase) {
       try { verifyCaseStatus(baseline,kind,id,d.status); }
@@ -2409,6 +2413,7 @@ document.addEventListener('submit', async (e) => {
     formError(Error('Offline. Keep this tab open and submit when reconnected.'));
     return;
   }
+  delete form.dataset.conflictHeld;
   form.dataset.submitting = 'true';
   const submitButtons = [
     ...form.querySelectorAll('button[type="submit"]:not(:disabled),button:not([type]):not(:disabled)'),
@@ -2416,7 +2421,7 @@ document.addEventListener('submit', async (e) => {
   submitButtons.forEach((b) => (b.disabled = true));
   try {
     await submit(form, e.submitter);
-    if (!syncFailed && !(form.closest('dialog')?.open && ['app','visa'].includes(form.dataset.form))) await formNav.saved(form);
+    if (!syncFailed && form.dataset.conflictHeld!=='true' && !heldRecord(form.dataset.id,pendingConflict?.edits,state) && !(form.closest('dialog')?.open && ['app','visa'].includes(form.dataset.form))) await formNav.saved(form);
   } catch (err) {
     formError(err);
   } finally {
@@ -2429,6 +2434,7 @@ document.addEventListener('input', (e) => {
     q = e.target.value;
     refreshResults();
   }
+  if(e.target.id==='payment-register-search'){paymentSearch=e.target.value;refreshPaymentRegister();}
 });
 function refreshResults() {
   if (!$('#results')) return;
@@ -2755,6 +2761,7 @@ document.addEventListener('close',()=>{if(route==='chat')setTimeout(liveSignal,2
 window.addEventListener('offline', () => syncLabel('● Offline — keep this tab open'));
 
 document.addEventListener('change', (e) => {
+  if(e.target.id==='payment-purpose-filter'){paymentPurpose=e.target.value;refreshPaymentRegister();}
   if (e.target.id === 'dashboardPeriod') {
     dashboardPeriod = e.target.value;
     render();
@@ -2775,11 +2782,11 @@ document.querySelector('#signout').onclick = async () => {
   clearTimeout(syncTimer);
   try {
     await flush();
-    if (syncFailed) {
+    if (syncFailed || pendingConflict) {
       if (!confirm('Some changes could not be saved. Download a copy of your unsaved work and sign out now?'))
         return;
       downloadBlob(
-        new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }),
+        new Blob([JSON.stringify(pendingConflict ? {state,heldChanges:pendingConflict.edits} : state, null, 2)], { type: 'application/json' }),
         'gryn-unsaved-work.json',
       );
     }
@@ -2994,6 +3001,7 @@ function financeScreen() {
     state,
     financeCurrency,
     financeMonth,
+    paymentSearch,paymentPurpose,
     actor,
     appBy,
     money,
@@ -3012,6 +3020,7 @@ function loadOfficeFinance(...args) {
 function paymentsView(...args) {
   return financeScreen().paymentsView(...args);
 }
+function refreshPaymentRegister(){const target=$('#payment-register-results');if(target)target.innerHTML=financeScreen().paymentRegisterRows();}
 function paymentDialog(...args) {
   return financeScreen().paymentDialog(...args);
 }
