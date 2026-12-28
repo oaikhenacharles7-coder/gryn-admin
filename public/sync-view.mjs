@@ -1,3 +1,4 @@
+import {centralHealthMarkup,refreshSystemHealth} from './system-health.mjs';
 // Rebuild only from the exact immutable baseline used to request this response.
 export function unpack(data,base){
  if(!data.patch)return data.state;
@@ -37,7 +38,7 @@ export function healthPanel(manager){
  <p>Low data checks for updates less often and pauses automatic news downloads. Changes still save when you work.</p>
  <p data-sync-state role="status"></p><button type="button" class="secondary" id="refreshSync">Check for updates</button>
  ${manager?'<h3>System health · this tab</h3><p data-sync-stats></p><small>Counts since opening this workspace. Sizes show decoded sync responses only.</small>':''}
- </section>`;
+ </section>`+(manager?centralHealthMarkup():'');
 }
 export function startSync({pull,status,route,idle}){
  let running=false,timer,failures=0,last=0,checks=0,changed=0,bytes=0,duration=0,failed=0;
@@ -81,7 +82,7 @@ export function startSync({pull,status,route,idle}){
   try{localStorage.setItem('gryn.dataMode',e.target.value);}catch{message='Browser blocked this preference.';}
   schedule();
  });
- document.addEventListener('click',e=>{if(e.target.closest('#refreshSync'))run(true);});
+ document.addEventListener('click',e=>{if(e.target.closest('#refreshSync'))run(true);const button=e.target.closest('[data-system-health-refresh]');if(button)void refreshSystemHealth(button);});
  schedule();
  return {show,schedule,run};
 }
