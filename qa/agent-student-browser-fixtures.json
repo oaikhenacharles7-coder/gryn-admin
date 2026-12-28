@@ -1,0 +1,296 @@
+{
+  "agent": {
+    "schools": [
+      {
+        "id": "qa-school",
+        "name": "QA University",
+        "countries": [
+          "UK"
+        ]
+      }
+    ],
+    "actor": "agent",
+    "avatarDirectory": [],
+    "agency": {
+      "canManage": true,
+      "permissions": [
+        "applications",
+        "documents",
+        "payments",
+        "messages",
+        "visa",
+        "tasks",
+        "enquiries"
+      ],
+      "members": [
+        {
+          "id": "agent",
+          "name": "QA Team Member",
+          "email": "qa-team@example.invalid",
+          "accessStatus": "Active",
+          "owner": true
+        }
+      ],
+      "tasks": []
+    },
+    "profile": {
+      "marketingOnly": false,
+      "marketingId": "",
+      "relationshipId": "ops",
+      "id": "agent",
+      "name": "QA Agent",
+      "email": "qa-agent@example.invalid",
+      "photo": null,
+      "accountType": "agent",
+      "accessStatus": "Active"
+    },
+    "team": [
+      {
+        "id": "owner",
+        "name": "QA Staff",
+        "email": "qa-staff@example.invalid",
+        "role": "Owner"
+      },
+      {
+        "id": "ops",
+        "name": "QA Staff",
+        "email": "qa-staff@example.invalid",
+        "role": "Operations"
+      },
+      {
+        "id": "staff",
+        "name": "QA Staff",
+        "email": "qa-staff@example.invalid",
+        "role": "Admission Team"
+      }
+    ],
+    "cases": [
+      {
+        "id": "case",
+        "name": "QA Agent Case",
+        "admissionId": "staff",
+        "staffId": "staff",
+        "createdAt": "2026-12-28T17:04:22.286Z",
+        "applications": [
+          {
+            "id": "app",
+            "applicationReference": "QA-AGENT-1",
+            "universityStudentId": "",
+            "studentIdReview": false,
+            "status": "In review",
+            "school": "QA University",
+            "course": "QA Course",
+            "program": "Master - taught",
+            "personalStatement": "",
+            "courseUrl": "",
+            "createdAt": "2026-12-28T17:04:22.286Z",
+            "paymentStatus": "",
+            "canUpdateVisa": false,
+            "documents": [],
+            "externalUpdates": []
+          }
+        ]
+      }
+    ],
+    "visas": [],
+    "payments": [],
+    "conversations": [
+      {
+        "id": "thread",
+        "kind": "referral",
+        "leadId": "case",
+        "participants": [
+          "agent",
+          "staff"
+        ],
+        "subject": "QA agent case",
+        "messages": [
+          {
+            "id": "qa-inbound-agent",
+            "from": "staff",
+            "body": "QA incoming message",
+            "files": [],
+            "at": "2026-12-28T12:00:00.000Z"
+          }
+        ]
+      }
+    ],
+    "notifications": [
+      {
+        "id": "9203845a-7194-49cf-9d5c-b7f155ee8a03",
+        "recipient": "agent",
+        "title": "Synthetic mandatory broadcast",
+        "body": "QA only",
+        "kind": "broadcast",
+        "recordId": "",
+        "route": "notifications",
+        "actorId": "",
+        "requiresAck": true,
+        "requiresResponse": false,
+        "followupId": "",
+        "messageId": "",
+        "at": "2026-12-28T17:04:22.287Z",
+        "read": false
+      },
+      {
+        "id": "15e07e77-6bff-4390-befc-effe8b3bb895",
+        "recipient": "agent",
+        "title": "Synthetic reply requested",
+        "body": "QA only",
+        "kind": "message",
+        "recordId": "thread",
+        "route": "notifications",
+        "actorId": "",
+        "requiresAck": false,
+        "requiresResponse": true,
+        "followupId": "",
+        "messageId": "",
+        "at": "2026-12-28T17:04:22.288Z",
+        "read": false
+      }
+    ],
+    "version": 9,
+    "quickMessages": []
+  },
+  "student": {
+    "schools": [
+      {
+        "id": "qa-school",
+        "name": "QA University",
+        "countries": [
+          "UK"
+        ]
+      }
+    ],
+    "actor": "student",
+    "avatarDirectory": [],
+    "agency": {
+      "canManage": false,
+      "permissions": [
+        "applications",
+        "documents",
+        "payments",
+        "messages",
+        "visa",
+        "tasks",
+        "enquiries"
+      ],
+      "members": [],
+      "tasks": []
+    },
+    "profile": {
+      "marketingOnly": false,
+      "marketingId": "",
+      "relationshipId": "ops",
+      "id": "student",
+      "name": "QA Student",
+      "email": "qa-student@example.invalid",
+      "photo": null,
+      "accountType": "student",
+      "accessStatus": "Active"
+    },
+    "team": [
+      {
+        "id": "ops",
+        "name": "QA Staff",
+        "email": "qa-staff@example.invalid",
+        "role": "Operations"
+      },
+      {
+        "id": "staff",
+        "name": "QA Staff",
+        "email": "qa-staff@example.invalid",
+        "role": "Admission Team"
+      }
+    ],
+    "cases": [
+      {
+        "id": "student-case",
+        "name": "QA Student Case",
+        "relationshipId": "ops",
+        "admissionId": "staff",
+        "staffId": "staff",
+        "createdAt": "2026-12-28T17:04:21.934Z",
+        "applications": [
+          {
+            "id": "student-app",
+            "applicationReference": "QA-STUDENT-1",
+            "universityStudentId": "",
+            "studentIdReview": false,
+            "status": "Application submitted",
+            "school": "QA University",
+            "course": "QA Course",
+            "program": "Master - taught",
+            "personalStatement": "",
+            "courseUrl": "",
+            "createdAt": "2026-12-28T17:04:21.934Z",
+            "paymentStatus": "",
+            "canUpdateVisa": false,
+            "documents": [],
+            "externalUpdates": []
+          }
+        ]
+      }
+    ],
+    "visas": [],
+    "payments": [],
+    "conversations": [
+      {
+        "id": "student-thread",
+        "leadId": "student-case",
+        "kind": "referral",
+        "participants": [
+          "student",
+          "staff",
+          "ops"
+        ],
+        "subject": "QA student case",
+        "messages": [
+          {
+            "id": "qa-inbound-student",
+            "from": "staff",
+            "body": "QA incoming message",
+            "files": [],
+            "at": "2026-12-28T12:00:00.000Z"
+          }
+        ]
+      }
+    ],
+    "notifications": [
+      {
+        "id": "0a1d87a2-98a8-4877-9d9d-49bf97f92e02",
+        "recipient": "student",
+        "title": "Synthetic mandatory broadcast",
+        "body": "QA only",
+        "kind": "broadcast",
+        "recordId": "",
+        "route": "notifications",
+        "actorId": "",
+        "requiresAck": true,
+        "requiresResponse": false,
+        "followupId": "",
+        "messageId": "",
+        "at": "2026-12-28T17:04:22.288Z",
+        "read": false
+      },
+      {
+        "id": "7be23cf9-210a-43ba-a1b0-a0c54132b081",
+        "recipient": "student",
+        "title": "Synthetic reply requested",
+        "body": "QA only",
+        "kind": "message",
+        "recordId": "student-thread",
+        "route": "notifications",
+        "actorId": "",
+        "requiresAck": false,
+        "requiresResponse": true,
+        "followupId": "",
+        "messageId": "",
+        "at": "2026-12-28T17:04:22.288Z",
+        "read": false
+      }
+    ],
+    "version": 9,
+    "quickMessages": []
+  }
+}
