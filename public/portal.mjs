@@ -109,8 +109,7 @@ async function connectWorkspace() {
     const update = (message) => {
       status.textContent = message;
       if (loading) loading.textContent = message;
-      const note = document.querySelector('#grynBoot p');
-      if (note && message.startsWith('Reconnecting')) note.textContent = message;
+      window.grynBootProgress?.(message);
     };
     update('Loading your staff profile…');
     // Get the authorised view and its block hashes together, so the next update can use a patch.
@@ -121,17 +120,22 @@ async function connectWorkspace() {
         const pending = first;
         first = null;
         if (!pending) return fetch(url, options);
+        // The prefetched request owns a different controller. Cancel it if this attempt expires.
+        const cancel = window.grynAbortFirstRequest;
+        delete window.grynAbortFirstRequest;
+        if(cancel)options.signal?.addEventListener('abort',cancel,{once:true});
         const response = await pending;
         if (!response) throw new DOMException('Initial connection interrupted', 'AbortError');
         return response;
       },
-      attempts: 3,
-      timeoutMs: lowData() ? 120000 : 45000,
-      onRetry: attempt => update('Reconnecting to the CRM… Attempt ' + (attempt + 1) + ' of 3'),
+      attempts: 2,
+      timeoutMs: lowData() ? 55000 : 30000,
+      onRetry: attempt => update('Reconnecting to the CRM… Attempt ' + (attempt + 1) + ' of 2'),
     });
     if (!data.state?.staff?.some((u) => u.id === data.actor) || !Array.isArray(data.actors))
       throw Error('Could not load your staff profile.');
     status.textContent = 'Connected';
+    window.grynBootProgress?.('Profile connected. Preparing your dashboard…');
     return data;
   } catch (error) {
     if (error.status === 403 && /authenticator/i.test(error.message)) location.replace(workspaceAuthPath('mfa',workspaceIntent(location.pathname,location.hash)));

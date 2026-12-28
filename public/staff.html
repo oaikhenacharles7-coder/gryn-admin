@@ -2,7 +2,8 @@
 (()=> {
  (()=>{let slow=false;try{slow=localStorage.getItem('gryn.dataMode')==='low'}catch{}const c=navigator.connection;window.grynLow=slow||!!c?.saveData||['slow-2g','2g','3g'].includes(c?.effectiveType)||c?.downlink>0&&c.downlink<1||c?.rtt>=500;})();
  const control=new AbortController();
- setTimeout(()=>control.abort(),window.grynLow?120000:45000);
+ const timer=setTimeout(()=>control.abort(),window.grynLow?55000:30000);
+ window.grynAbortFirstRequest=()=>{clearTimeout(timer);control.abort();};
  window.grynFirstRequest=fetch('/api/gryn/state?sync=1',{cache:'no-store',signal:control.signal})
    .catch(()=>null);
 })();
@@ -25,13 +26,17 @@ body:has(#grynBoot)>:is(.shell,#sidebar){visibility:hidden!important}
 (()=>{
  const splash=document.getElementById('grynBoot'), button=splash.querySelector('button'), note=splash.querySelector('p');
  button.onclick=()=>location.reload();
+ let finished=false,expired=false;
+ window.grynBootProgress=message=>{if(!finished&&!expired)note.textContent=message;};
  const slow=setTimeout(()=>{
    button.disabled=false; button.textContent='Try again';
-   note.textContent=navigator.onLine===false?'You are offline. Reconnect and try again.':'Still loading. You can wait or try again.';
+   note.textContent=navigator.onLine===false?'You are offline. Reconnect and try again.':'The CRM connection is taking longer than expected. You can retry safely.';
  },15000);
+ const deadline=setTimeout(()=>{expired=true;window.grynAbortFirstRequest?.();window.grynFinish('The dashboard did not finish loading. Retry loading or sign in again.');},window.grynLow?120000:70000);
  window.grynFinish=(error)=>{
-   clearTimeout(slow);
-   if(!error){splash.remove();return}
+   clearTimeout(slow);clearTimeout(deadline);
+   if(!error){finished=true;splash.remove();return}
+   if(finished)return;finished=true;
    button.disabled=false;button.textContent='Try again';
    note.textContent=error+' ';
    const login=document.createElement('a');
