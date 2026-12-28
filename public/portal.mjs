@@ -50,7 +50,7 @@ import { requestJSON } from './network-retry.mjs?v=start2';
 import { recoverActivityCollision, rebaseChanges, applyChanges, changesBetween } from './state-sync.mjs';
 import {hasBusinessEdits} from './state-sync.mjs';
 import { isolateSaveLanes, containsHeldLane, heldRecord } from './save-lanes.mjs';
-import { paymentApplicationOptions, mountPaymentStudentSearch } from './payment-student-search.mjs';
+import { paymentApplicationOptions, renderPaymentStudentPicker, mountPaymentStudentSearch, restorePaymentStudentPicker } from './payment-student-search.mjs';
 import { requestSignOut } from './session-exit.mjs';
 import { assertVisaSubmission } from './visa-permissions.mjs';
 import { installDocumentPicker } from './document-picker.mjs';
@@ -1642,9 +1642,8 @@ async function act(action, id, operation) {
     if (!canEdit(state, actor, 'payments')) throw Error('Payment record creation is not available.');
     const options=paymentApplicationOptions(state.applications,state.leads,l=>visibleLead(state,actor,l)&&canEdit(state,actor,'payments',l),id||'');
     dialog('Create payment register entry',
-      '<div class="field"><label for="payment-student-query">Search student name or application reference</label><input id="payment-student-query" data-payment-student-search type="search" autocomplete="off" maxlength="180" placeholder="Type part of the student name"><p class="hint" data-payment-student-results aria-live="polite"></p></div>'+
-      '<div class="formgrid"><div class="field"><label for="f-appId">Student application *</label><select id="f-appId" name="appId" required></select></div>'+
-      choose('Origin','origin',selectOptions(['application','visa']))+'</div>','newPayment');
+      renderPaymentStudentPicker(options)+
+      '<div class="formgrid">'+choose('Origin','origin',selectOptions(['application','visa']))+'</div>' ,'newPayment');
     mountPaymentStudentSearch($('#dialogbody'),options);
     return;
   }
@@ -3258,6 +3257,7 @@ function syncReferralField(source){
 }
 document.addEventListener('change',e=>{if(e.target.name==='source'&&e.target instanceof HTMLSelectElement)syncReferralField(e.target);});
 document.addEventListener('gryn:form-restored',e=>{
+ restorePaymentStudentPicker(e.detail);
  const form=e.detail;if(!form?.querySelector)return;
  syncReferralField(form.elements?.source);
  syncTopUpRoute(form);

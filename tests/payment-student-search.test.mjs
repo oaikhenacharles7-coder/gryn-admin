@@ -24,3 +24,35 @@ test('register purpose and student search combine without exposing other staff r
  assert.equal(filterPaymentRecords(payments,apps,leads.slice(0,3),'Private','').length,0);
  assert.equal(payments[0].amount,1000);
 });
+
+test('single student picker starts with all authorised applications and never implicitly chooses a search match',async()=>{
+ const {createPaymentPicker}=await import('../public/payment-student-search.mjs');
+ assert.equal(typeof createPaymentPicker,'function','The searchable dropdown must use one selection model');
+ const options=paymentApplicationOptions(apps,leads,l=>l.id!=='l4');
+ const picker=createPaymentPicker(options);
+ assert.deepEqual(picker.results.map(x=>x.id),['a4','a3','a2','a1']);
+ assert.equal(picker.selectedId,'');
+ picker.search('Timothy Dundee');
+ assert.deepEqual(picker.results.map(x=>x.id),['a1']);
+ assert.equal(picker.selectedId,'','One result is not an explicit selection');
+ assert.equal(picker.select('a5'),false,'An inaccessible application cannot be selected');
+ assert.equal(picker.select('a1'),true);
+ assert.equal(picker.selectedId,'a1');
+ assert.match(picker.value,/GII-001/);
+ assert.equal(picker.results.length,4,'Reopening a selected name allows browsing all students');
+ picker.search('no matching student');
+ assert.equal(picker.selectedId,'');
+ assert.equal(picker.results.length,0);
+ picker.restore('a2');assert.equal(picker.selectedId,'a2');assert.match(picker.value,/Another University/);
+ picker.restore('a5');assert.equal(picker.selectedId,'');assert.equal(picker.value,'');
+});
+test('rendered student picker has one labelled editable combobox and escapes names and IDs',async()=>{
+ const {renderPaymentStudentPicker}=await import('../public/payment-student-search.mjs');
+ const markup=renderPaymentStudentPicker([{id:'a"1',student:'<script>unsafe</script>',reference:'A&1'}]);
+ assert.equal((markup.match(/role="combobox"/g)||[]).length,1);
+ assert.match(markup,/name="appId" hidden/);
+ assert.match(markup,/aria-controls="payment-student-options"/);
+ assert.match(markup,/role="listbox"/);
+ assert.ok(markup.includes('a&quot;1'));assert.ok(markup.includes('&lt;script&gt;unsafe&lt;/script&gt;'));
+ assert.ok(!markup.includes('<script>unsafe</script>'));
+});

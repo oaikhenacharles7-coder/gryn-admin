@@ -50,3 +50,23 @@ body,button,input,textarea,select{font-family:var(--user-font-family,system-ui,s
 
 .application-document{border:1px solid var(--line,#d9cce0);padding:14px;border-radius:10px;margin:12px 0}.application-document input[type=checkbox]{width:auto}.danger{background:#b42335!important;color:#fff!important}
 
+
+/* A single searchable student dropdown, shared by desktop and mobile payment forms. */
+.payment-picker{min-width:0;max-width:100%}
+.payment-picker-control{display:flex;align-items:stretch;min-width:0;gap:0}
+.payment-picker-control input{min-width:0;flex:1;width:100%;margin:0;border-start-end-radius:0;border-end-end-radius:0}
+.payment-picker-control .payment-picker-toggle{flex:0 0 43px;min-width:43px;min-height:42px;padding:0;display:grid;place-items:center;border:1px solid var(--line,#e2dce8);border-left:0;border-radius:0 9px 9px 0;background:#f3edf8;color:#54336b;font-size:20px;cursor:pointer}
+.payment-picker-control .payment-picker-toggle[aria-expanded=true]{background:#e8dbf3}
+.payment-picker [hidden]{display:none!important}
+.payment-picker-list{width:100%;box-sizing:border-box;max-height:min(290px,36vh);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;margin-top:5px;border:1px solid var(--line,#e2dce8);border-radius:9px;background:#fff;box-shadow:0 6px 18px #24143012;color:var(--ink,#251d35);padding:3px;touch-action:pan-y}
+.payment-picker-option{padding:10px 12px;min-height:44px;box-sizing:border-box;border-radius:6px;cursor:pointer;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere;line-height:1.4}
+.payment-picker-option strong{font-size:14px;font-weight:650}
+.payment-picker-option small{color:var(--muted,#65596f);font-size:12px}
+.payment-picker-option:is(:hover,[data-active],[aria-selected=true]){background:#f0e6f8;color:#4b2467}
+.payment-picker-option[data-active]{outline:2px solid #9461c4;outline-offset:-2px}
+.payment-picker-empty{padding:12px;color:var(--muted,#65596f)}
+.payment-picker .hint{overflow-wrap:anywhere;margin:7px 0 10px}
+html[data-theme=dark] .payment-picker-list{background:#201827;border-color:#614975;box-shadow:none;color:#f1e8f9}
+html[data-theme=dark] .payment-picker-control .payment-picker-toggle{background:#34253e;color:#d9baf2;border-color:#614975}
+html[data-theme=dark] .payment-picker-option:is(:hover,[data-active],[aria-selected=true]){background:#3a2948;color:#f1e8f9}
+@media(max-width:650px){.payment-picker-control input{font-size:16px}.payment-picker-list{max-height:min(270px,34vh)}}
