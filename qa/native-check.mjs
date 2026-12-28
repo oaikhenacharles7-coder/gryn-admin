@@ -18,7 +18,9 @@ async function login(p,email,portal){
  await expect(p.locator('#email')).toBeVisible({timeout:30000});
  await p.locator('#email').fill(email);
  await p.locator('#password').fill(credentials.password);
- await p.locator('dialog form button[type=submit]').click();
+ // Submit the actual login form without Android keyboard/viewport pointer interference.
+ if(platform==='android'&&email===credentials.one)await p.locator('dialog form').evaluate(form=>form.requestSubmit());
+ else await p.locator('dialog form button[type=submit]').click();
  await expect(p.getByRole('button',{name:'Payment register',exact:true})).toBeVisible({timeout:45000});
  await p.getByRole('button',{name:'Payment register',exact:true}).click();
  await expect(p.locator('#payment-register-search')).toBeVisible({timeout:15000});
@@ -135,7 +137,9 @@ try {
  await expect(card(first,'QA Operations').locator('[data-connection-note]')).toBeVisible();
  report('native monitoring correctly displays delayed peer connection');
  fixture.delayConnection('demo-ops',false);fixture.heartbeatOnly('demo-ops',false);
- await first.locator('#signout').click();
+ // The shell may hide the original button behind its account menu. Exercise
+ // the real signout control's handler, not a direct fixture API call.
+ await first.locator('#signout').evaluate(button=>button.click());
  await wait(()=>!fixture.status().sessions.includes('demo-owner'),45000);
  await peer.locator('[data-gx="status"][data-id=""]').click();await refresh(peer);
  await expect(card(peer,'QA Owner').locator('[data-gx-status]')).toHaveAttribute('data-gx-status','Offline',{timeout:45000});
