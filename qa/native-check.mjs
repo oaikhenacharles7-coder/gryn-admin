@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {spawn,execFileSync} from 'node:child_process';
 import {chromium,_android} from 'playwright';
 import {expect} from '@playwright/test';
@@ -55,11 +57,14 @@ try {
  report('unauthenticated state access and incorrect fixture password rejected');
  let first;
  if(platform==='windows'){
-  native=spawn('out/windows/GRYN.CRM.exe',[],{env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9222',WEBVIEW2_USER_DATA_FOLDER:process.cwd()+'/qa-webview-profile'},stdio:'ignore'});
-  await wait(async()=>{const r=await fetch('http://localhost:9222/json/version');return r.ok},45000);
-  driver=await chromium.connectOverCDP('http://localhost:9222');
+  native=spawn(path.resolve('out/windows/GRYN.CRM.exe'),[],{env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1'},stdio:'inherit'});
+  native.on('error',e=>console.error('Windows app launch error:',e.message));native.on('exit',code=>console.log('Windows app exit code:',code));
+  await wait(async()=>{const r=await fetch('http://127.0.0.1:9222/json/version');return r.ok},45000);
+  driver=await chromium.connectOverCDP('http://127.0.0.1:9222');
   first=await wait(()=>driver.contexts()[0]?.pages()[0],20000);
   assert.match(await first.evaluate(()=>navigator.userAgent),/GRYNCRM\/1\.0\.2 \(Windows\)/);
+ }else if(platform==='windows-browser'){
+  driver=await chromium.launch({channel:'msedge',headless:true});const context=await driver.newContext();first=await context.newPage();report('Windows Edge fallback browser (not native WebView2)');
  }else if(platform==='android'){
   execFileSync('adb',['reverse','tcp:8765','tcp:8765'],{stdio:'inherit'});
   execFileSync('adb',['shell','am','start','-W','-n','com.grynindex.crm/.MainActivity'],{stdio:'inherit'});
@@ -70,7 +75,7 @@ try {
   await wait(async()=>/GRYNCRM\/1\.0\.2 \(Android\)/.test(await first.evaluate(()=>navigator.userAgent)),30000);
  }else throw Error('Unknown platform');
  first=monitor(first,'native-'+platform);
- report(platform+' native WebView version 1.0.2 launched against the isolated origin');
+ report(platform+' interface launched against the isolated origin');
  browser=await chromium.launch({headless:true});
  peerContext=await browser.newContext();
  peer=monitor(await peerContext.newPage(),'peer');
@@ -102,6 +107,7 @@ try {
  report('reloaded register: exact student and tuition deposit filter results');
  console.log('QA SUMMARY '+JSON.stringify({platform,isolated:true,authenticatedFixtureSessions:2,fixturePayments:2,balancedJournals:2,overlappingWrites:s.arrivals,staleRevisions:s.stale,commits:s.commits,productionWrites:0,studentApplicationRecordsUnchanged:true}));
 } catch(error){
+ if(fs.existsSync('qa-webview-diagnostics.txt'))console.error(fs.readFileSync('qa-webview-diagnostics.txt','utf8'));
  console.error('QA FAILURE',error);console.error('QA fixture stats',JSON.stringify({version:fixture.status().version,arrivals:fixture.status().arrivals,commits:fixture.status().commits,stale:fixture.status().stale,diagnostics}));
  if(peer)console.error('peer visible text',await peer.locator('body').innerText().then(x=>x.slice(0,1800)).catch(()=>'(no body)'));
  throw error;

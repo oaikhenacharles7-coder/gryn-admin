@@ -27,6 +27,16 @@ jobs:
           npm test
           npm run build
           npx playwright install chromium
+      - name: Ensure Microsoft WebView2 Runtime is installed
+        shell: pwsh
+        run: |
+          $roots = @("${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application", "$env:LOCALAPPDATA\Microsoft\EdgeWebView\Application")
+          $runtime = Get-ChildItem -Path $roots -Filter msedgewebview2.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$runtime) {
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile "$env:TEMP\WebView2Setup.exe"
+            $p = Start-Process "$env:TEMP\WebView2Setup.exe" -ArgumentList '/silent','/install' -Wait -PassThru
+            Write-Host "WebView2 bootstrapper exit $($p.ExitCode)"
+          } else { Write-Host "WebView2 runtime: $($runtime.FullName)" }
       - name: Build isolated Windows WebView2 shell
         shell: pwsh
         run: |
@@ -34,7 +44,11 @@ jobs:
           [IO.File]::WriteAllBytes("$pwd/native/windows/gii.ico",[Convert]::FromBase64String((Get-Content native/branding/gii.ico.b64 -Raw).Trim()))
           dotnet publish native/windows/GRYN.CRM.csproj -c Release -r win-x64 --self-contained true -o out/windows
       - name: Authenticated Windows payment and concurrency test
+        id: native
         run: node qa/native-check.mjs windows
+      - name: Independent Windows Edge fallback if native harness fails
+        if: failure() && steps.native.outcome == 'failure'
+        run: node qa/native-check.mjs windows-browser
   android-authenticated:
     runs-on: ubuntu-latest
     timeout-minutes: 18
