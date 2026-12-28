@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import {spawn,execFileSync} from 'node:child_process';
+import {chromium,_android} from 'playwright';
+import {expect} from '@playwright/test';
+import {makeFixture,credentials,origin} from './fixture.mjs';
+const platform=process.argv[2], fixture=makeFixture();
+await new Promise(r=>fixture.server.listen(8765,r));
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+let native,driver,device,browser,peerContext,peer;
+const wait=async(fn,ms=30000)=>{const end=Date.now()+ms;while(Date.now()<end){try{const v=await fn();if(v)return v;}catch{}await delay(250);}throw Error('Timed out waiting for QA condition');};
+function report(msg){console.log('QA PASS: '+msg);}
+const diagnostics=[];
+function monitor(p,name){p.on('pageerror',e=>{diagnostics.push(name+': '+e.message);console.log('PAGE ERROR '+name+': '+e.message);});p.on('dialog',d=>d.accept().catch(()=>{}));return p;}
+async function login(p,email,portal){
+ await p.goto(origin+'/index.html?portal='+portal+'&route=payments',{waitUntil:'domcontentloaded'});
+ await expect(p.locator('#email')).toBeVisible({timeout:30000});
+ await p.locator('#email').fill(email);
+ await p.locator('#password').fill(credentials.password);
+ await p.locator('dialog form button[type=submit]').click();
+ await expect(p.locator('[data-sub="register"]')).toBeVisible({timeout:45000});
+ await p.locator('[data-sub="register"]').click();
+ await expect(p.locator('#payment-register-search')).toBeVisible({timeout:15000});
+}
+async function searchAndSelect(p,name,id,ref){
+ await p.locator('[data-act="newPayment"]').click();
+ const input=p.locator('#payment-student-query'),select=p.locator('#f-appId');
+ await expect(input).toBeVisible();
+ await input.fill('not an existing fixture student');
+ await expect(p.locator('[data-payment-student-results]')).toContainText('0 matching');
+ await expect(select).toHaveValue('');
+ await input.fill(name);
+ await expect(p.locator('[data-payment-student-results]')).toContainText('1 matching application');
+ await expect(select.locator('option').nth(1)).toContainText(ref);
+ await expect(select).toHaveValue(''); // Must never select a person silently.
+ await select.selectOption(id);
+ await expect(select).toHaveValue(id);
+}
+async function saveNew(p){await p.locator('form[data-form="newPayment"] button[type="submit"]').click();await expect(p.locator('form[data-form="payment"]')).toBeVisible({timeout:45000});}
+async function fillReceipt(p,amount,reference){
+ const f=p.locator('form[data-form="payment"]');
+ await f.locator('[name="amount"]').fill(String(amount));
+ await f.locator('[name="currency"]').selectOption('NGN');
+ await f.locator('[name="paidDate"]').fill('2026-12-28');
+ await f.locator('[name="type"]').selectOption('Tuition deposit');
+ await f.locator('[name="reference"]').fill(reference);
+ await f.locator('[name="notes"]').fill('QA synthetic tuition receipt');
+}
+async function saveReceipt(p){
+ await p.locator('form[data-form="payment"] button[type="submit"]').click();
+ await expect(p.locator('form[data-form="payment"]')).not.toBeVisible({timeout:45000});
+}
+try {
+ assert.equal((await fetch(origin+'/api/gryn/state')).status,401);
+ assert.equal((await fetch(origin+'/api/gryn/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:credentials.one,password:'wrong'})})).status,401);
+ report('unauthenticated state access and incorrect fixture password rejected');
+ let first;
+ if(platform==='windows'){
+  native=spawn('out/windows/GRYN.CRM.exe',[],{env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=9222',WEBVIEW2_USER_DATA_FOLDER:process.cwd()+'/qa-webview-profile'},stdio:'ignore'});
+  await wait(async()=>{const r=await fetch('http://localhost:9222/json/version');return r.ok},45000);
+  driver=await chromium.connectOverCDP('http://localhost:9222');
+  first=await wait(()=>driver.contexts()[0]?.pages()[0],20000);
+  assert.match(await first.evaluate(()=>navigator.userAgent),/GRYNCRM\/1\.0\.2 \(Windows\)/);
+ }else if(platform==='android'){
+  execFileSync('adb',['reverse','tcp:8765','tcp:8765'],{stdio:'inherit'});
+  execFileSync('adb',['shell','am','start','-W','-n','com.grynindex.crm/.MainActivity'],{stdio:'inherit'});
+  [device]=await _android.devices();
+  assert(device,'No Android emulator available');
+  const webview=await device.webView({pkg:'com.grynindex.crm'}, {timeout:45000});
+  first=await webview.page();
+  await wait(async()=>/GRYNCRM\/1\.0\.2 \(Android\)/.test(await first.evaluate(()=>navigator.userAgent)),30000);
+ }else throw Error('Unknown platform');
+ first=monitor(first,'native-'+platform);
+ report(platform+' native WebView version 1.0.2 launched against the isolated origin');
+ browser=await chromium.launch({headless:true});
+ peerContext=await browser.newContext();
+ peer=monitor(await peerContext.newPage(),'peer');
+ // Separate native and browser cookie stores, two independent authenticated users.
+ await Promise.all([login(first,credentials.one,'admin'),login(peer,credentials.two,'staff')]);
+ assert(fixture.status().sessions.includes('demo-owner')&&fixture.status().sessions.includes('demo-ops'));
+ report('two independent fixture staff sessions signed in');
+ await Promise.all([searchAndSelect(first,'ada test','app-1','QA-APP-1'),searchAndSelect(peer,'test dan','app-2','QA-APP-2')]);
+ report('partial student-name search, zero results, exact application reference, explicit selection on both users');
+ await Promise.all([saveNew(first),saveNew(peer)]);
+ let s=fixture.status();assert.equal(s.arrivals,2);assert(s.stale>=1,'Expected at least one stale-revision response');assert.equal(s.state.payments.length,2);
+ report('forced overlapping payment creation caused stale revision; both entries saved exactly once');
+ await Promise.all([fillReceipt(first,1234.50,'QA-RCPT-A'),fillReceipt(peer,2345.75,'QA-RCPT-B')]);
+ await Promise.all([saveReceipt(first),saveReceipt(peer)]);
+ s=fixture.status();assert.equal(s.state.payments.length,2);assert.equal(s.state.journals.length,2);
+ for(const [appId,amount,reference] of [['app-1',1234.5,'QA-RCPT-A'],['app-2',2345.75,'QA-RCPT-B']]){
+  const p=s.state.payments.find(r=>r.appId===appId);assert(p);assert.equal(p.amount,amount);assert.equal(p.reference,reference);assert.equal(p.type,'Tuition deposit');assert.equal(p.status,'Recorded');
+  const j=s.state.journals.find(r=>r.sourceId===p.id);assert(j);assert.equal(j.lines.reduce((a,b)=>a+(b.debit||0)-(b.credit||0),0),0);assert(j.lines.some(l=>l.account==='Student funds payable'&&l.credit===Math.round(amount*100)));
+ }
+ assert.deepEqual(s.state.leads,fixture.initial.leads);assert.deepEqual(s.state.applications,fixture.initial.applications);
+ report('both tuition receipts posted independently; balanced liability journals and unchanged student/application data');
+ // Re-open from a fresh authoritative state and verify visible register results.
+ for(const [p,name] of [[first,'QA Ada'],[peer,'QA Daniel']]){
+  await p.reload({waitUntil:'domcontentloaded'});await expect(p.locator('[data-sub="register"]')).toBeVisible({timeout:45000});await p.locator('[data-sub="register"]').click();
+  await p.locator('#payment-register-search').fill(name);await p.locator('#payment-purpose-filter').selectOption('Tuition deposit');
+  await expect(p.locator('#payment-register-results')).toContainText('1 matching receipt');
+  await expect(p.locator('#payment-register-results')).toContainText(name);
+ }
+ report('reloaded register: exact student and tuition deposit filter results');
+ console.log('QA SUMMARY '+JSON.stringify({platform,isolated:true,authenticatedFixtureSessions:2,fixturePayments:2,balancedJournals:2,overlappingWrites:s.arrivals,staleRevisions:s.stale,commits:s.commits,productionWrites:0,studentApplicationRecordsUnchanged:true}));
+} catch(error){
+ console.error('QA FAILURE',error);console.error('QA fixture stats',JSON.stringify({version:fixture.status().version,arrivals:fixture.status().arrivals,commits:fixture.status().commits,stale:fixture.status().stale,diagnostics}));
+ if(peer)console.error('peer visible text',await peer.locator('body').innerText().then(x=>x.slice(0,1800)).catch(()=>'(no body)'));
+ throw error;
+}finally{
+ await peerContext?.close().catch(()=>{});await browser?.close().catch(()=>{});await device?.close().catch(()=>{});await driver?.close().catch(()=>{});native?.kill();fixture.server.closeAllConnections();fixture.server.close();
+}
