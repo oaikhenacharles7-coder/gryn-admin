@@ -62,7 +62,7 @@ try {
   await wait(async()=>{const r=await fetch('http://127.0.0.1:9222/json/version');return r.ok},45000);
   driver=await chromium.connectOverCDP('http://127.0.0.1:9222');
   first=await wait(()=>driver.contexts()[0]?.pages()[0],20000);
-  assert.match(await first.evaluate(()=>navigator.userAgent),/GRYNCRM\/1\.0\.2 \(Windows\)/);
+  await wait(async()=>/GRYNCRM\/1\.0\.2 \(Windows\)/.test(await first.evaluate(()=>navigator.userAgent)) && first.url().startsWith(origin),30000);
  }else if(platform==='windows-browser'){
   driver=await chromium.launch({channel:'msedge',headless:true});const context=await driver.newContext();first=await context.newPage();report('Windows Edge fallback browser (not native WebView2)');
  }else if(platform==='android'){

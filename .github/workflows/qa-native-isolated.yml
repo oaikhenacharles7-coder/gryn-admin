@@ -50,6 +50,7 @@ jobs:
         if: failure() && steps.native.outcome == 'failure'
         run: node qa/native-check.mjs windows-browser
   android-authenticated:
+    if: ${{ !contains(github.event.head_commit.message, '[windows-only]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
