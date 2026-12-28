@@ -46,12 +46,16 @@ test('reviewed issues remain unresolved, survive sync and retain separate staff 
   assert.equal(queue(saved).unseen.length,1);
 });
 
-test('pending live-feed queue exactly matches scoped pending metric and includes already attended active cases',()=>{
+test('pending attention excludes attended active cases until genuine action becomes due; pipeline count stays intact',()=>{
  const state=fixture();state.applications[0].lastWorkedAt='2026-12-23T10:00:00Z';
- assert.equal(queue(state).pending.length,metrics(state,'owner').pending);
- assert.deepEqual(queue(state).pending.map(a=>a.id),['a']);
+ assert.equal(metrics(state,'owner').pending,1);
+ assert.equal(queue(state).pending.length,0);
  assert.equal(queue(state).cases.length,0);
+ state.leads[0].caseFollowups=[{id:'followup',appId:'a',status:'Open',dueAt:'2000-01-01T10:00:00Z'}];
+ assert.deepEqual(queue(state).pending.map(a=>a.id),['a']);
  assert.equal(queue(state,'staff').pending.length,0);
+ state.leads[0].caseFollowups[0].status='Completed';
+ assert.equal(queue(state).pending.length,0);
 });
 
 test('pending queue rows open their exact case and show its stage',async()=>{
