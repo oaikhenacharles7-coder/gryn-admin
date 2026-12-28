@@ -1,6 +1,6 @@
 import {teamWorkflow,canAssignAdmissions,admissionOfficer} from './workflow-policy.mjs';
 import {lowData} from './sync-view.mjs';
-import {presenceLabel,staffSummary,downloadStaffReport,connectedStatus,linkedMonitorLeads} from './staff-monitor.mjs';
+import {presenceLabel,presenceDetails,staffSummary,downloadStaffReport,connectedStatus,linkedMonitorLeads} from './staff-monitor.mjs';
 import {lagosDay,periodRange,workTotal,duration} from './time-summary.mjs';
 import {avatar} from './avatars.mjs';
 import {workflowActive,isMarketing} from './workflow-policy.mjs';
@@ -42,24 +42,27 @@ function gxRows(s){
  const date=monitorDate||lagosDay();
  const snapshot=s.workReport?.key===monitorPeriod+date;
  return s.staff.filter(u=>gxShowArchive===['archive','remove'].includes(u.monitorAccess?.kind)).map(u=>{
- const p=s.presence?.[u.id]||{},work=gxWork(s,u.id),status=gxStatusOf(s,u),profile=s.profiles?.find(x=>x.actor===u.id);
+ const p=s.presence?.[u.id]||{},work=gxWork(s,u.id),status=gxStatusOf(s,u),connection=presenceDetails(s,u.id),profile=s.profiles?.find(x=>x.actor===u.id);
  const country=u.officeCountry||u.country||profile?.country||'Unspecified';
  const device=p.device||'Unknown';
  const overdue=work.tasks.filter(t=>t.day<lagosDay());
  const ready=s.applications.filter(a=>!a.historical&&ctx.readyCase?.(a)&&work.leads.some(l=>l.id===a.leadId&&(l.admissionId||l.staffId)===u.id));
  const unseen=work.leads.filter(l=>!l.attendedAt&&l.staffId===u.id);
- return {u,p,status,device,country,work,overdue,unseen,ready,snapshot};
+ return {u,p,status,connection,device,country,work,overdue,unseen,ready,snapshot};
  }).filter(({u,device,country})=>(!staffFilter||u.id===staffFilter)&&(!gxTeam||u.accessRole===gxTeam)&&(!gxDevice||device===gxDevice)&&(!gxCountry||country===gxCountry)&&(!gxFind||u.name.toLowerCase().includes(gxFind.toLowerCase().trim())));
 }
-function gxVisible(all){return all.filter(x=>(!gxStatus||gxStatus===x.status||gxStatus==='Connected'&&connectedStatus(x.status))&&(!gxAlert||(gxAlert==='ready'?x.ready.length:gxAlert==='overdue'?x.overdue.length:gxAlert==='issues'?x.work.issues.length:gxAlert==='leads'?x.unseen.length:x.status==='Reconnecting')))}
+const gxMatchesStatus=(x,k)=>['Connected','Online'].includes(k)?connectedStatus(x.status):x.status===k;
+const gxDelayed=x=>connectedStatus(x.status)&&x.connection.connection!=='confirmed'||x.status==='Checking status';
+function gxVisible(all){return all.filter(x=>(!gxStatus||gxMatchesStatus(x,gxStatus))&&(!gxAlert||(gxAlert==='ready'?x.ready.length:gxAlert==='overdue'?x.overdue.length:gxAlert==='issues'?x.work.issues.length:gxAlert==='leads'?x.unseen.length:gxDelayed(x))))}
 function gxCard(x,r,date){
- const {u,p,status,overdue,work}=x,id=u.id;
+ const {u,p,status,connection,overdue,work}=x,id=u.id;
+ const connectionNote=gxDelayed(x)?'<small class="gxSub" data-connection-note>'+esc(connection.note)+'</small>':'';
  const mail=(...k)=>r.loaded?r.mail.filter(a=>k.includes(a.action)).length:'—';
  const title=`<div class="gxRow">${monitoringAvatar(u)}<button type="button" class="gxName" data-gx="overview" data-id="${esc(id)}">${esc(u.name)}<small>${esc(u.accessRole)}</small></button>${gxBtn('Manage','manage',id,'',`aria-label="Manage ${esc(u.name)}"`)}</div>`;
- const current=`<div class="gxBar" style="margin:13px 0 0">${gxPill(status)}<small>${esc(p.device||'Device unknown')} · ${esc(p.menu||'No page')}</small></div><p class="gxSub">Last server contact · ${gxDate(p.seen)}<br>Last interaction · ${gxDate(p.at)}${status==='Connection unknown'||status==='Awaiting activity'?'<br>Connection unconfirmed; not evidence of logout.':''}</p>${(()=>{const loc=state().workReport?.locations?.[id];return loc?`<small>Approx. shared location: ${esc(loc.latitude.toFixed(2))}, ${esc(loc.longitude.toFixed(2))} · updated ${gxDate(new Date(loc.updated_at).toISOString())}</small>`:'<small>Work location not shared or stale</small>';})()}`;
+ const current=`<div class="gxBar" style="margin:13px 0 0">${gxPill(status)}<small>${esc(p.device||'Device unknown')} · ${esc(p.menu||'No page')}</small></div><p class="gxSub">Last server contact · ${gxDate(p.seen)}<br>Last interaction · ${gxDate(p.at)}</p>${connectionNote}${(()=>{const loc=state().workReport?.locations?.[id];return loc?`<small>Approx. shared location: ${esc(loc.latitude.toFixed(2))}, ${esc(loc.longitude.toFixed(2))} · updated ${gxDate(new Date(loc.updated_at).toISOString())}</small>`:'<small>Work location not shared or stale</small>';})()}`;
  const actions=`<div class="gxActions">${gxBtn('Assignments','assignments',id,'gxMain')}${gxBtn('Leads','leads',id)}${ctx.menuAllowed?.(id,'compliance')?gxBtn('Compliance','compliance',id):''}${gxBtn('Activity','activity',id)}${gxBtn('Staff 360°','overview',id)}</div>`;
  const clock=`data-monitor-time="${esc(id)}" data-date="${esc(date)}" data-period="${monitorPeriod}"`;
- if(gxMode==='Table')return `<tr><td>${title}</td><td>${gxPill(status)}</td><td>${esc(p.device||'—')}</td><td ${clock}>${r.time}</td><td>${r.completedInPeriod}</td><td>${work.tasks.length}</td><td>${overdue.length}</td><td>${r.submitted}</td><td>${mail('Email opened')}</td><td>${mail('Email sent','Email reply sent')}</td><td>${actions}</td></tr>`;
+ if(gxMode==='Table')return `<tr><td>${title}</td><td>${gxPill(status)}${connectionNote}</td><td>${esc(p.device||'—')}</td><td ${clock}>${r.time}</td><td>${r.completedInPeriod}</td><td>${work.tasks.length}</td><td>${overdue.length}</td><td>${r.submitted}</td><td>${mail('Email opened')}</td><td>${mail('Email sent','Email reply sent')}</td><td>${actions}</td></tr>`;
  const mins=k=>r.loaded?duration((r.minutes[k]||0)*60000).slice(0,-3):'—';
  return `<article class="gxCard">${title}${current}
  ${gxGrid([['Signed in',r.time,clock],['Active',mins('Active')],['Idle',mins('Idle')]],'gxTimes')}
@@ -70,17 +73,17 @@ function gxCard(x,r,date){
 function monitor(){
  const s=state(), date=monitorDate||lagosDay(),[start,end]=periodRange(date,monitorPeriod),all=gxRows(s),rows=gxVisible(all);
  const loaded=s.workReport?.key===monitorPeriod+date;
- const counts=['Connected','Active','Online','Idle','Away','Reconnecting','Offline','Connection unknown','Frozen','Suspended','Awaiting activity','Archived','Removed'];
- const count=k=>all.filter(x=>x.status===k||k==='Connected'&&connectedStatus(x.status)).length;
+ const counts=['Online','Active','Idle','Away','Offline','Checking status','Frozen','Suspended','Archived','Removed'];
+ const count=k=>all.filter(x=>gxMatchesStatus(x,k)).length;
  const alert=(title,key,n)=>gxBtn(`${title} · ${n}`,'alert',key,n?'gxDanger':'',`aria-pressed="${gxAlert===key}"`);
  const cards=rows.map(x=>gxCard(x,staffSummary(s,x.u.id,monitorPeriod,date),date)).join('');
  const archived=s.staff.filter(u=>['archive','remove'].includes(u.monitorAccess?.kind)).length;
  const hist=admin()?s.applications.filter(a=>a.historical&&a.status==='Application submitted'&&(!a.submittedAt||!a.submittedBy)):[];
  const summary=rows.flatMap(x=>staffSummary(s,x.u.id,monitorPeriod,date).events).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
  return `<div class="gx" id="gxDesk"><section class="gxBoard"><div class="gxBar"><h2>Team overview</h2><small data-work-status>${loaded?'Activity report updated '+gxDate(s.workReport.reportServerTime||s.workReport.serverTime):'Loading live activity…'}</small></div><small>Live connection snapshot · ${gxDate(s.workReport?.serverTime)}${!s.workReport?.receivedAt||Date.now()-s.workReport.receivedAt>120000?' · awaiting fresh confirmation':''}</small>
- <div class="gxCounts">${['',...counts.filter(k=>count(k)||!gxShowArchive&&['Connected','Active','Online','Idle','Away','Offline'].includes(k))].map(k=>`<button type="button" data-gx="status" data-id="${esc(k)}" aria-pressed="${gxStatus===k}"><strong>${k?count(k):all.length}</strong>${k||'All staff'}</button>`).join('')}</div></section>
+ <div class="gxCounts">${['',...counts.filter(k=>count(k)||!gxShowArchive&&['Online','Active','Idle','Away','Offline'].includes(k))].map(k=>`<button type="button" data-gx="status" data-id="${esc(k)}" aria-pressed="${gxStatus===k}"><strong>${k?count(k):all.length}</strong>${k||'All staff'}</button>`).join('')}</div></section>
  <section class="gxPanel"><div class="gxBar"><h3>Attention required now</h3>${gxBtn('Clear filters','clear')}</div>
- <div class="gxActions">${alert('Overdue tasks','overdue',all.reduce((n,x)=>n+x.overdue.length,0))}${alert('Unattended leads','leads',all.reduce((n,x)=>n+x.unseen.length,0))}${alert('Open issues','issues',all.reduce((n,x)=>n+x.work.issues.length,0))}${alert('Ready to submit','ready',all.reduce((n,x)=>n+x.ready.length,0))}${alert('Reconnecting','connection',count('Reconnecting'))}</div></section>
+ <div class="gxActions">${alert('Overdue tasks','overdue',all.reduce((n,x)=>n+x.overdue.length,0))}${alert('Unattended leads','leads',all.reduce((n,x)=>n+x.unseen.length,0))}${alert('Open issues','issues',all.reduce((n,x)=>n+x.work.issues.length,0))}${alert('Ready to submit','ready',all.reduce((n,x)=>n+x.ready.length,0))}${alert('Delayed connections','connection',all.filter(gxDelayed).length)}</div></section>
  <section class="gxPanel"><div class="gxBar"><div class="gxActions" style="margin:0">${['day','week','month','year',monitorPeriod.startsWith('range:')?monitorPeriod:'range:'+date].map(p=>`<button type="button" data-monitor-period="${esc(p)}" aria-pressed="${p===monitorPeriod}">${p.startsWith('range:')?'Custom':p[0].toUpperCase()+p.slice(1)}</button>`).join('')}</div>
  <div class="gxRow">${gxBtn('Today','today')}${gxBtn('Yesterday','yesterday')}<input id="monitorDate" aria-label="Start or reference date" type="date" max="${lagosDay()}" value="${esc(date)}"></div></div>
  ${monitorPeriod.startsWith('range:')?`<label>Through<input id="gxThrough" type="date" min="${date}" max="${lagosDay()}" value="${monitorPeriod.slice(6)}"></label>`:''}
@@ -88,7 +91,7 @@ function monitor(){
  <div class="gxBar" style="margin-top:12px"><small>${rows.length} staff · ${lagosDay(start)} – ${lagosDay(end-1)} · Lagos</small><div class="gxRow">${['Cards','Table'].map(t=>gxBtn(t,'mode',t,'',`aria-pressed="${gxMode===t}"`)).join('')}${gxBtn('Export','export','','',loaded&&rows.length?'':'disabled')}</div></div>
  ${archived?gxBtn(gxShowArchive?'Return to team':'Archived & removed · '+archived,'archiveView'):''}</section>
  ${!cards?'<div class="gxPanel">No staff match these filters.</div>':gxMode==='Table'?`<div class="gxScroll gxPanel"><table><thead><tr>${['Staff','Status','Device','Signed in','Done','Open now','Overdue','Submitted','Opened','Sent','Actions'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${cards}</tbody></table></div>`:`<div class="gxGrid">${cards}</div>`}
- <p class="gxSub">¹ Sent includes replies and forwards. Active and idle show sampled hours and minutes. Signed-in time includes inactivity. Connected includes active, idle and away. Offline means no verified current session. A delayed connection with a valid session is shown as Reconnecting or Connection unknown. Active and idle measure recorded interaction, not sign-in time. A dash means data is unavailable.</p>
+ <p class="gxSub">¹ Sent includes replies and forwards. Active and idle show sampled hours and minutes. Signed-in time includes inactivity. Online includes active, idle, away and signed-in staff with a delayed connection. A separate connection note identifies delayed verification. Offline means the session has ended or is not valid. Checking status is shown only when no reliable session information is available. Active and idle measure recorded interaction, not sign-in time. A dash means data is unavailable.</p>
  <details class="gxPanel"><summary>Activity timeline · ${summary.length}</summary>${timeline(summary)}</details>
  ${hist.length?`<details class="gxPanel"><summary>Historical submissions to verify · ${hist.length}</summary><p>Excluded from staff credit pending verified submission details.</p>${hist.map(a=>gxLine(s.leads.find(l=>l.id===a.leadId)?.name||a.id,a.school||'')).join('')}</details>`:''}</div>`;
 }
@@ -103,7 +106,7 @@ function gxStaff(u,tab){
  const apps=s.applications.filter(x=>ids.has(x.leadId)),appIds=new Set(apps.map(x=>x.id));
  const tasks=s.tasks.filter(x=>x.staffId===id),payments=(s.payments||[]).filter(x=>appIds.has(x.appId)||x.staffId===id);
  const refs=(s.referrals||[]).filter(x=>x.createdBy===id||x.staffId===id||x.relationshipId===id);
- const p=s.presence?.[id]||{},hdr=`<div class="gxBar">${gxPill(gxStatusOf(s,u))}<small>${esc(u.accessRole)}</small>${gxBtn('Manage','manage',id)}</div><div class="gxActions">${Object.entries(tabs).map(([k,v])=>gxBtn(v,k,id,'',`aria-pressed="${tab===k}"`)).join('')}</div>`;
+ const p=s.presence?.[id]||{},connection=presenceDetails(s,id),hdr=`<div class="gxBar">${gxPill(gxStatusOf(s,u))}<small>${esc(u.accessRole)}</small>${gxBtn('Manage','manage',id)}</div><p class="gxSub">${esc(connection.note)}</p><div class="gxActions">${Object.entries(tabs).map(([k,v])=>gxBtn(v,k,id,'',`aria-pressed="${tab===k}"`)).join('')}</div>`;
  const section=(title,rows,fn)=>`<details open style="margin-top:15px"><summary>${title} · ${rows.length}</summary>${rows.map(fn).join('')||'<p class="gxSub">No records</p>'}</details>`;
  const task=x=>gxLine(x.text,`${x.day} · ${x.done?'Completed':x.day<lagosDay()?'Overdue':'Open'}`,gxOpen('Open','taskFollowup',x.id));
  const app=x=>gxLine(s.leads.find(l=>l.id===x.leadId)?.name||x.id,[x.school,x.status].filter(Boolean).join(' · '),gxOpen('Open','app',x.id));

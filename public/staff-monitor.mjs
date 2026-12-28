@@ -1,24 +1,30 @@
 import {lagosDay,periodRange,workTotal,duration} from './time-summary.mjs';
 import {exportReport} from './report-export.mjs';
 
-// A valid login is not the same as a proven connection, and an interrupted
-// connection is not proof of logout. Use the server's fresh session snapshot.
-export function presenceLabel(state,id,now=Date.now()){
+// Online is the signed-in group. Connection confidence is separate from work
+// activity, so a temporarily missing heartbeat never invents active minutes.
+export function presenceDetails(state,id,now=Date.now()){
  const member=state.staff.find(u=>u.id===id),report=state.workReport;
- if(!member||member.loggedOut||member.frozen||['suspend','freeze','archive','remove','end'].includes(member.monitorAccess?.kind))return 'Offline';
+ const ended={status:'Offline',connection:'ended',note:'No current authenticated session'};
+ if(!member||member.frozen||['suspend','freeze','archive','remove','end'].includes(member.monitorAccess?.kind))return ended;
  const live=report?.liveSessions,received=report?.receivedAt;
- if(!live||!Number.isFinite(received)||now-received>120000)return 'Connection unknown';
- const clock=now+(report.clockOffset||0),session=live[id];
- if(!session||session.expires<=clock)return 'Offline';
+ const fresh=!!live&&Number.isFinite(received)&&now-received<=120000;
+ const clock=now+(report?.clockOffset||0),session=live?.[id];
+ if(!session){
+   if(fresh||member.loggedOut)return ended;
+   return {status:'Checking status',connection:'unavailable',note:'Waiting for session verification'};
+ }
+ if(session.expires<=clock||member.loggedOut&&!fresh)return ended;
+ if(!fresh)return {status:'Online',connection:'delayed',note:'Last verified session still valid; connection refresh delayed'};
  const ping=state.presence?.[id],start=session.started;
- if(!Number.isFinite(ping?.seen)||ping.seen<start)return 'Awaiting activity';
+ if(!Number.isFinite(ping?.seen)||ping.seen<start)return {status:'Online',connection:'awaiting',note:'Signed in; awaiting first connection confirmation'};
  const age=Math.max(0,clock-ping.seen);
- if(age>180000)return 'Connection unknown';
- if(age>75000)return 'Reconnecting';
- if(ping.mode==='Away')return 'Away';
+ if(age>75000)return {status:'Online',connection:'delayed',note:'Signed in; recent connection not confirmed'};
  const interaction=ping.interaction>=start?ping.interaction:0;
- return !interaction||clock-interaction>=300000?'Idle':clock-interaction>60000?'Online':'Active';
+ const status=ping.mode==='Away'?'Away':!interaction||clock-interaction>=300000?'Idle':clock-interaction>60000?'Online':'Active';
+ return {status,connection:'confirmed',note:'Recent server contact confirmed'};
 }
+export const presenceLabel=(state,id,now=Date.now())=>presenceDetails(state,id,now).status;
 export const connectedStatus=status=>['Active','Online','Idle','Away'].includes(status);
 export function linkedMonitorLeads(s,id){
  return (s.leads||[]).filter(l=>[l.staffId,l.relationshipId,l.admissionId,l.marketingId,l.createdByStaffId].includes(id));
@@ -50,10 +56,10 @@ export function staffSummary(state,id,period,date,now=Date.now()){
 
 export function downloadStaffReport(state,people,period,date,format="csv"){
   const rows=people.map(u=>{
-    const r=staffSummary(state,u.id,period,date);
-    return [u.name,u.accessRole,period,date,r.time,r.submitted,r.completedInPeriod,r.open,r.events.length,presenceLabel(state,u.id),r.dueDone,r.reviews.length,...(r.loaded?[r.mail.filter(x=>x.action==="Email opened").length,r.mail.length,r.minutes.Active||0,r.minutes.Idle||0,r.minutes.Away||0,...["Email sent","Email reply sent","Email forwarded","Email handled","Attachment preview opened","Attachment download requested"].map(k=>r.mail.filter(x=>x.action===k||k==='Email sent'&&x.action==='Email reply sent').length)]:Array(11).fill(""))];
+    const r=staffSummary(state,u.id,period,date),presence=presenceDetails(state,u.id),seen=state.presence?.[u.id]?.seen;
+    return [u.name,u.accessRole,period,date,r.time,r.submitted,r.completedInPeriod,r.open,r.events.length,presence.status,r.dueDone,r.reviews.length,...(r.loaded?[r.mail.filter(x=>x.action==="Email opened").length,r.mail.length,r.minutes.Active||0,r.minutes.Idle||0,r.minutes.Away||0,...["Email sent","Email reply sent","Email forwarded","Email handled","Attachment preview opened","Attachment download requested"].map(k=>r.mail.filter(x=>x.action===k||k==='Email sent'&&x.action==='Email reply sent').length)]:Array(11).fill("")),presence.note,Number.isFinite(seen)?new Date(seen).toISOString():""];
   });
-  const headers=['Staff','Role','Period','Reference date (Lagos)','Signed-in time','Applications submitted','Completed by staff in period','Open tasks due','Recorded events','Presence at export','Assigned tasks done by due period','Reviews','Emails opened','Mail events','Active sampled minutes','Idle sampled minutes','Away sampled minutes','Emails sent incl. replies and forwards','Replies','Forwards','Handled','Attachment previews','Download requests'];
+  const headers=['Staff','Role','Period','Reference date (Lagos)','Signed-in time','Applications submitted','Completed by staff in period','Open tasks due','Recorded events','Presence at export','Assigned tasks done by due period','Reviews','Emails opened','Mail events','Active sampled minutes','Idle sampled minutes','Away sampled minutes','Emails sent incl. replies and forwards','Replies','Forwards','Handled','Attachment previews','Download requests','Connection confirmation','Last server contact (UTC)'];
   const title='Staff activity '+period+' '+date;
   if(format==='pdf')return exportReport(format,title,['Staff','Metric','Value'],rows.flatMap(row=>headers.slice(1).map((h,i)=>[row[0],h,row[i+1]])));
   return exportReport(format,title,headers,rows);
