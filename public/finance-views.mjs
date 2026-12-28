@@ -3,6 +3,7 @@ import { paymentOverview } from './payment-overview.mjs';
 import { mountOfficeFinance } from './office-finance.mjs';
 import { entryDate } from './personal-workspace.mjs';
 import { CURRENCIES, PURPOSES, scoped, canEdit, profit, taskDay } from './enterprise.mjs';
+import {filterPaymentRecords} from './payment-student-search.mjs';
 
 export function financeViews({
   formNav,
@@ -12,6 +13,7 @@ export function financeViews({
   state,
   financeCurrency,
   financeMonth,
+  paymentSearch='',paymentPurpose='',
   actor,
   appBy,
   money,
@@ -97,28 +99,19 @@ export function financeViews({
       (sub === 'overview' ? commission : '')
     );
   }
-  function paymentRegister() {
-    const ls = scoped(state, actor),
-      ps = state.payments.filter((p) => ls.some((l) => l.id === appBy(p.appId)?.leadId));
-    return panel(
-      'Application & Visa receipts',
-      `${table(
-        ['Student', 'Origin / purpose', 'Amount', 'Date paid', 'Revenue staff', 'Record', 'Action'],
-        ps.map((p) => {
-          const l = ls.find((l) => l.id === appBy(p.appId)?.leadId);
-          return [
-            `<strong>${esc(l.name)}</strong><small>Created ${entryDate(p.createdAt)}</small><small>${esc(appBy(p.appId)?.school || l.school)}</small>`,
-            esc(p.origin || 'application') + '<small>' + esc(p.type) + '</small>',
-            money(Math.round(Number(p.amount || 0) * 100), p.currency),
-            esc(p.paidDate || 'Awaiting details'),
-            esc(staffName(p.staffId || l.staffId)),
-            badge(p.status || 'Legacy'),
-            button('Edit receipt', 'payment', p.id),
-          ];
-        }),
-      )}`,
-      button('＋ Payment record', 'newPayment', '', 'primary'),
-    );
+  function paymentRegisterRows(){
+    const ls=scoped(state,actor),ps=filterPaymentRecords(state.payments,state.applications,ls,paymentSearch,paymentPurpose),studentMap=new Map(ls.map(l=>[l.id,l]));
+    return '<p class="hint" aria-live="polite">'+ps.length+' matching receipt'+(ps.length===1?'':'s')+'</p>'+
+      table(['Student','Origin / purpose','Amount','Date paid','Revenue staff','Record','Action'],ps.map(p=>{
+        const a=appBy(p.appId),l=studentMap.get(a.leadId);
+        return ['<strong>'+esc(l.name)+'</strong><small>'+esc(a.school||l.school)+'</small><small>'+esc(a.applicationReference||'')+'</small><small>Created '+entryDate(p.createdAt)+'</small>',
+          esc(p.origin||'application')+'<small>'+esc(p.type)+'</small>',money(Math.round(Number(p.amount||0)*100),p.currency),esc(p.paidDate||'Awaiting details'),esc(staffName(p.staffId||l.staffId)),badge(p.status||'Legacy'),button('Edit receipt','payment',p.id)];
+      }));
+  }
+  function paymentRegister(){
+    return panel('Application & Visa receipts',
+      '<div class="formgrid"><div class="field"><label for="payment-register-search">Search student name or application reference</label><input type="search" id="payment-register-search" autocomplete="off" maxlength="180" placeholder="Enter student name" value="'+esc(paymentSearch)+'"></div><div class="field"><label for="payment-purpose-filter">Payment purpose</label><select id="payment-purpose-filter"><option value="">All payment purposes</option>'+selectOptions(PURPOSES,paymentPurpose)+'</select></div></div><div id="payment-register-results">'+paymentRegisterRows()+'</div>',
+      button('＋ Payment record','newPayment','','primary'));
   }
   function paymentDialog(id) {
     const p = state.payments.find((p) => p.id === id),
@@ -327,6 +320,7 @@ export function financeViews({
   return {
     loadOfficeFinance,
     paymentsView,
+    paymentRegisterRows,
     paymentDialog,
     voucherDialog,
     payrollDialog,

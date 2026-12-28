@@ -1,3 +1,4 @@
+import {calculateExpression,referenceQuote,conversionResult} from './calculation-tools.mjs';
 const E=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const currencies=['GBP','NGN','GHS','EUR','USD','CAD','AUD','NZD','SEK','TRY','AED','ZAR','CHF','JPY','INR','KES'];
 export const destinations=Object.freeze({'United Kingdom':'GBP','Canada':'CAD','Australia':'AUD','Ireland':'EUR','Finland':'EUR','Sweden':'SEK','Malta':'EUR','Spain':'EUR','Türkiye':'TRY','New Zealand':'NZD','Netherlands':'EUR','Germany':'EUR','United States':'USD','Other':'USD'});
@@ -75,20 +76,28 @@ const css=`
 .study-cost .cost-total dt{font-size:13px;margin-bottom:3px}.study-cost .cost-total dd{font-weight:750;font-size:clamp(22px,3vw,32px);margin:0 0 10px}.study-cost .cost-row{display:flex;gap:10px;justify-content:space-between;padding:9px 0;border-bottom:1px solid #d8ccdb;font-size:14px}
 .study-cost .cost-row strong{text-align:right;white-space:normal}.study-cost .cost-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}.study-cost button{border-radius:8px;padding:9px 12px;font:inherit;cursor:pointer;border:1px solid #a788ac;background:#f4ebf5;color:#472450}.study-cost button[data-copy-estimate]{background:#713d79;color:white;border-color:#713d79}
 .study-cost [data-cost-feedback],.study-cost [data-rate-feedback]{min-height:1.4em;font-size:13px;line-height:1.5}.study-cost .cost-warning{padding:10px;border-left:3px solid #b7791f;background:#fff4df;color:#57390c;border-radius:5px;font-size:13px}
-.study-cost .cost-results{position:sticky;top:14px}.study-cost [hidden]{display:none!important}.study-cost a{color:inherit;text-decoration:underline}
+.study-cost .tool-tabs{display:flex;gap:8px;flex-wrap:wrap;padding:14px 18px 0}.study-cost .tool-tabs button{flex:1;min-width:135px}.study-cost .tool-tabs button[aria-selected=true]{background:#713d79;color:white;border-color:#713d79}.study-cost .tool-panel{padding:16px 18px}.study-cost .simple-tools{max-width:740px;margin:auto}.study-cost .calc-display{background:#492950;color:white;padding:18px;border-radius:12px;display:grid;gap:12px}.study-cost .calc-display input{background:#3b2142;color:white;border-color:#9676a0;font-size:20px;text-align:right}.study-cost .calc-answer{text-align:right;font-size:clamp(28px,5vw,42px);font-weight:750;overflow-wrap:anywhere}.study-cost .calc-keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}.study-cost .calc-keys button{min-height:48px;font-size:18px}.study-cost .calc-keys button[data-key='=']{background:#713d79;color:white}.study-cost .converter-pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;gap:10px}.study-cost .converter-pair label{display:grid;gap:5px}.study-cost .converter-result{background:#492950;color:white;padding:22px;border-radius:12px;margin:16px 0;overflow-wrap:anywhere}.study-cost .converter-result output{display:block;font-weight:750;font-size:clamp(25px,5vw,38px);margin-top:5px}.study-cost .tool-history{margin-top:14px;color:inherit;font-size:14px}.study-cost .tool-history button{display:block;width:100%;text-align:left;margin-bottom:6px}.study-cost .cost-results{position:sticky;top:14px}.study-cost [hidden]{display:none!important}.study-cost a{color:inherit;text-decoration:underline}
 @media(max-width:850px){.study-cost .cost-grid{grid-template-columns:1fr}.study-cost .cost-results{position:static}}@media(max-width:470px){.study-cost .cost-fields{grid-template-columns:1fr}.study-cost .cost-block{padding:12px}} 
 `;
 export function studyCostPage(){
  return `<section class="study-cost" data-study-cost><style>${css}</style>
- <div class="cost-block"><h3>Currency & study cost estimator</h3><p class="cost-meta">Prepare an indicative study budget. No student information, banking details or payment is needed. All estimates stay in this browser until you copy them.</p>
+ <nav class="tool-tabs" role="tablist" aria-label="Calculation tools"><button type="button" role="tab" data-tool-tab="convert" aria-selected="true">Currency converter</button><button type="button" role="tab" data-tool-tab="calc" aria-selected="false">Calculator</button><button type="button" role="tab" data-tool-tab="budget" aria-selected="false">Study budget</button></nav>
+ <div class="tool-panel" data-tool-panel="convert" role="tabpanel"><section class="simple-tools cost-block"><h3>Currency converter</h3><p class="cost-meta">Convert a reference amount before quoting education or travel costs.</p>
+ <form data-convert-form>
+ <label>Amount<input name="convertAmount" type="number" min="0" max="1000000000" step="any" inputmode="decimal" value="100"></label>
+ <div class="converter-pair">${select('From','from',currencies,'GBP')}<button type="button" data-swap title="Swap currencies" aria-label="Swap currencies">⇄</button>${select('To','to',currencies,'NGN')}</div>
+ <div class="cost-actions"><button type="button" data-pair="GBP/NGN">GBP → NGN</button><button type="button" data-pair="GBP/GHS">GBP → GHS</button><button type="button" data-pair="USD/NGN">USD → NGN</button><button type="button" data-pair="EUR/NGN">EUR → NGN</button></div>
+ <div class="converter-result"><span>Estimated converted amount</span><output data-convert-result aria-live="polite">Checking…</output><p data-pair-rate></p></div>
+ <p data-convert-feedback class="cost-meta" role="status"></p><p class="cost-meta" data-rate-credit hidden>Daily reference · checked hourly · <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a></p>
+ <details><summary>Optional bank / transfer fee estimates</summary><div class="cost-fields">${field('Fee / spread (%)','feePercent',{value:0,step:'any'})}${field('Fixed fee in receiving currency','fixedFee',{value:0,step:'any'})}</div><div data-fee-result aria-live="polite"></div></details>
+ <div class="cost-actions"><button type="button" data-refresh-rate>Refresh rate</button><button type="button" data-copy-conversion disabled>Copy conversion</button><button type="button" data-clear-conversion>Reset</button></div><p class="cost-meta">Planning reference only. A bank, card provider or transfer service may quote a different rate.</p></form></section></div>
+ <div class="tool-panel" data-tool-panel="calc" role="tabpanel" hidden><section class="simple-tools cost-block"><h3>Calculator</h3><div class="calc-display"><label>Calculation<input data-calc-expression autocomplete="off" spellcheck="false" inputmode="text" aria-label="Calculation" placeholder="e.g. 12500 × 0.35"></label><output class="calc-answer" data-calc-result aria-live="polite">0</output></div><div class="calc-keys">${['AC','⌫','(',')','7','8','9','÷','4','5','6','×','1','2','3','−','0','.','%','+','='].map(key=>'<button type="button" data-key="'+E(key)+'">'+E(key)+'</button>').join('')}</div><p class="cost-meta">Use the keypad or type a calculation. Percent means divide by 100.</p><div class="cost-actions"><button type="button" data-copy-calc disabled>Copy result</button><button type="button" data-send-calc disabled>Convert result</button></div><div data-calc-feedback role="status"></div><div class="tool-history" data-calc-history></div></section></div>
+ <div class="tool-panel" data-tool-panel="budget" role="tabpanel" hidden><div class="cost-block"><h3>Study cost estimator</h3><p class="cost-meta">Prepare an indicative study budget. No student information, banking details or payment is needed. All estimates stay in this browser until you copy them.</p>
  <form data-estimate><div class="cost-fields">
  ${select('Study destination','destination',Object.keys(destinations),'United Kingdom')}
  ${select('Cost currency','base',currencies,'GBP')}
  ${select('Convert budget to','home',currencies,'NGN')}
- ${field('Amount for quick currency conversion','quickAmount',{value:100})}
  </div><p data-rate-feedback role="status">Checking the shared exchange rate…</p>
-  <p class="cost-meta" data-rate-credit hidden>Daily planning reference · checked hourly · <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates By Exchange Rate API</a></p>
- <div class="cost-row"><span>Quick conversion</span><strong data-quick-result>Conversion unavailable</strong></div>
  <div class="cost-grid" style="margin-top:18px">
  <div><div class="cost-block"><h3>Tuition</h3><div class="cost-fields">
  ${field('Total tuition for entire programme','tuition',{required:true,placeholder:'Enter from offer / school'})}
@@ -118,7 +127,7 @@ export function studyCostPage(){
  </div></div>
  <div class="cost-results"><div class="cost-block"><h3>Estimated budget</h3><div data-cost-result aria-live="polite"><p>Enter tuition and living costs.</p></div><p data-cost-feedback role="alert"></p><div class="cost-actions"><button type="button" data-copy-estimate disabled>Copy estimate</button><button type="button" data-clear-estimate>Clear</button></div>
  <p class="cost-meta">Reference rates are indicative. Your bank or card provider may charge a different exchange rate and fees. This is a planning estimate and does not confirm visa eligibility or proof-of-funds compliance.</p></div></div></div>
- </form></div></section>`;
+ </form></div></div></section>`;
 }
 export function openStudyCosts(options={}){
  if(document.querySelector('dialog[data-cost-dialog]'))return;
@@ -133,9 +142,10 @@ export function openStudyCosts(options={}){
 }
 export function mountStudyCost(root,{apiRoot='/api/gryn',preview=false}={}){
  if(!root||root.dataset.mounted)return;root.dataset.mounted='true';
- const form=root.querySelector('form'),el=name=>form.elements.namedItem(name),get=sel=>root.querySelector(sel);
- const feedback=get('[data-cost-feedback]'),rateFeedback=get('[data-rate-feedback]'),out=get('[data-cost-result]'),quick=get('[data-quick-result]'),copy=get('[data-copy-estimate]');
- let last=null,snapshot=null,timer,disposed=false,busy=false,failed=false;
+ const form=root.querySelector('[data-estimate]'),el=name=>form.elements.namedItem(name),get=sel=>root.querySelector(sel);
+ const convertForm=get('[data-convert-form]'),cx=name=>convertForm.elements.namedItem(name);
+ const feedback=get('[data-cost-feedback]'),rateFeedback=get('[data-rate-feedback]'),out=get('[data-cost-result]'),copy=get('[data-copy-estimate]');
+ let last=null,lastConversion=null,calcValue=null,history=[],snapshot=null,timer,disposed=false,busy=false,failed=false;
  const controller=new AbortController();
  function setCurrency(){
   const uk=el('destination').value==='United Kingdom';
@@ -145,24 +155,50 @@ export function mountStudyCost(root,{apiRoot='/api/gryn',preview=false}={}){
  }
  function current(){
   const x={...Object.fromEntries(new FormData(form)),base:el('base').value};
-  get('[data-rate-credit]').hidden=snapshot?.source!=='ExchangeRate-API daily';
-  if(x.base===x.home){rateFeedback.textContent='Same currency · no exchange applied';return x}
-  const now=Date.now(),a=snapshot?.rates?.[x.base],b=snapshot?.rates?.[x.home];
-  if(!snapshot||now>=snapshot.expires||!Number.isFinite(a)||!Number.isFinite(b)||a<=0||b<=0){
-   rateFeedback.textContent=busy?'Checking exchange rates…':'Current rate unavailable. Budget shown in '+x.base+' only.';
-   return x;
-  }
-  x.rate=b/a;x.rateDate=new Date(snapshot.asOf).toISOString();
-  x.source=snapshot.source+' · '+x.rateDate+' · 1 '+x.base+' = '+Number(x.rate.toPrecision(8))+' '+x.home;
-  x.stale=failed||snapshot.stale||now-snapshot.asOf>=(snapshot.source==='ExchangeRate-API daily'?26:1)*3600000;
-  rateFeedback.textContent=(x.stale?'Delayed rate · conversion paused. ':'')+x.source;
-  if(x.stale)delete x.rate;
-  return x;
+  const quote=referenceQuote(snapshot,x.base,x.home);
+  if(!quote){rateFeedback.textContent=busy?'Checking exchange rates…':'Current rate unavailable. Budget shown in '+x.base+' only.';return x;}
+  x.rate=quote.rate;x.rateDate=quote.asOf?new Date(quote.asOf).toISOString():'';
+  x.source=quote.source+(quote.asOf?' · '+x.rateDate+' · 1 '+x.base+' = '+Number(x.rate.toPrecision(8))+' '+x.home:'');
+  rateFeedback.textContent=x.source;return x;
  }
+ function showTool(name){for(const b of root.querySelectorAll('[data-tool-tab]'))b.setAttribute('aria-selected',String(b.dataset.toolTab===name));for(const p of root.querySelectorAll('[data-tool-panel]'))p.hidden=p.dataset.toolPanel!==name;}
+ for(const b of root.querySelectorAll('[data-tool-tab]'))b.onclick=()=>showTool(b.dataset.toolTab);
+ const calc=get('[data-calc-expression]'),answer=get('[data-calc-result]'),calcFeedback=get('[data-calc-feedback]'),calcCopy=get('[data-copy-calc]'),calcSend=get('[data-send-calc]');
+ function drawCalc(commit=false){
+  calcValue=null;calcCopy.disabled=true;calcSend.disabled=true;calcFeedback.textContent='';
+  if(!calc.value.trim()){answer.textContent='0';return;}
+  try{const result=calculateExpression(calc.value);answer.textContent=result.toLocaleString('en-GB',{maximumFractionDigits:12});calcValue=result;calcCopy.disabled=false;calcSend.disabled=result<0||result>1e9;
+   if(commit){history.unshift({expression:calc.value,result});history=history.slice(0,6);get('[data-calc-history]').replaceChildren(...history.map(h=>{const b=document.createElement('button');b.type='button';b.textContent=h.expression+' = '+h.result;b.onclick=()=>{calc.value=String(h.result);drawCalc()};return b;}));}
+  }catch(e){answer.textContent='—';if(commit)calcFeedback.textContent=e.message;}
+ }
+ for(const b of root.querySelectorAll('[data-key]'))b.onclick=()=>{const key=b.dataset.key;if(key==='AC')calc.value='';else if(key==='⌫')calc.value=calc.value.slice(0,-1);else if(key==='='){drawCalc(true);return;}else calc.value=(calc.value+key).slice(0,160);drawCalc()};
+ calc.addEventListener('input',()=>drawCalc());calc.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();drawCalc(true)}});
+ async function copyText(text,feedback){try{await navigator.clipboard.writeText(text);feedback.textContent='Copied.'}catch{const t=document.createElement('textarea');t.value=text;t.setAttribute('aria-label','Copy result');feedback.replaceChildren(t);t.select();}}
+ calcCopy.onclick=()=>{if(calcValue!==null)copyText(String(calcValue),calcFeedback)};
+ calcSend.onclick=()=>{if(calcValue!==null&&calcValue>=0&&calcValue<=1e9){cx('convertAmount').value=String(calcValue);showTool('convert');drawConversion()}};
+ function drawConversion(){
+  const from=cx('from').value,to=cx('to').value,feedback=get('[data-convert-feedback]'),result=get('[data-convert-result]'),feeResult=get('[data-fee-result]');
+  const quote=referenceQuote(snapshot,from,to);
+  lastConversion=null;get('[data-copy-conversion]').disabled=true;get('[data-rate-credit]').hidden=snapshot?.source!=='ExchangeRate-API daily';feeResult.textContent='';
+  get('[data-pair-rate]').textContent=quote?'1 '+from+' = '+Number(quote.rate.toPrecision(9))+' '+to:'';
+  if(!quote){result.textContent='Rate unavailable';feedback.textContent=busy?'Checking rates…':'Current reference rate unavailable. Refresh to retry.';return;}
+  try{const r=conversionResult({amount:cx('convertAmount').value,quote,feePercent:cx('feePercent').value,fixedFee:cx('fixedFee').value});
+   result.textContent=fmt(r.gross,to);feedback.textContent=quote.source+(quote.asOf?' · Published '+new Date(quote.asOf).toLocaleString('en-GB',{timeZone:'Africa/Lagos'})+' WAT':'')+(failed?' · Last refresh failed; published reference remains within its valid period.':'');
+   if(r.fees)feeResult.textContent='Estimated fees '+fmt(r.fees,to)+' · Estimated amount after fees '+fmt(r.net,to);
+   lastConversion=fmt(Number(cx('convertAmount').value),from)+' = '+fmt(r.gross,to)+' · '+feedback.textContent+(r.fees?' · After estimated fees '+fmt(r.net,to):'');get('[data-copy-conversion]').disabled=false;
+  }catch(e){result.textContent='Check input';feedback.textContent=e.message;}
+ }
+ get('[data-swap]').onclick=()=>{const from=cx('from').value;cx('from').value=cx('to').value;cx('to').value=from;drawConversion()};
+ for(const b of root.querySelectorAll('[data-pair]'))b.onclick=()=>{const [from,to]=b.dataset.pair.split('/');cx('from').value=from;cx('to').value=to;drawConversion()};
+ get('[data-copy-conversion]').onclick=()=>{if(lastConversion)copyText(lastConversion,get('[data-convert-feedback]'))};
+ get('[data-clear-conversion]').onclick=()=>{convertForm.reset();drawConversion()};
+ get('[data-refresh-rate]').onclick=()=>refresh();
+ convertForm.addEventListener('submit',e=>{e.preventDefault();drawConversion()});
+ convertForm.addEventListener('input',drawConversion);
  function describeRate(x){return x.base===x.home?'Same currency':x.rate?x.source:'Study currency only · no current exchange rate'}
  function draw(){
   let x=current();last=null;copy.disabled=true;feedback.textContent='';
-  try{quick.textContent=x.base===x.home||x.rate?fmt(convert(x.quickAmount,x.rate,x.base,x.home),x.home):'Conversion unavailable';}catch{quick.textContent='Check amount';}
+  drawConversion();
   try{
    const r=calculateStudyCost(x),currency=r.base;
    const row=(k,v)=>'<div class="cost-row"><span>'+E(k)+'</span><strong>'+E(fmt(v,currency))+'</strong></div>';
@@ -189,7 +225,7 @@ export function mountStudyCost(root,{apiRoot='/api/gryn',preview=false}={}){
     snapshot=d;
    }
    failed=false;
-  }catch{failed=true;snapshot=null}
+  }catch{failed=true}
   finally{busy=false;if(!disposed){draw();schedule()}}
  }
  function schedule(){
@@ -202,7 +238,7 @@ export function mountStudyCost(root,{apiRoot='/api/gryn',preview=false}={}){
  function resume(){if(!document.hidden){draw();refresh()}}
  function dispose(){disposed=true;clearTimeout(timer);controller.abort();document.removeEventListener('visibilitychange',resume)}
  document.addEventListener('visibilitychange',resume);
- root.addEventListener('input',draw);
+ form.addEventListener('input',draw);
  el('destination').addEventListener('change',()=>{setCurrency();draw()});
  form.addEventListener('submit',e=>{e.preventDefault();draw()});
  copy.onclick=async()=>{
@@ -211,5 +247,5 @@ export function mountStudyCost(root,{apiRoot='/api/gryn',preview=false}={}){
   try{await navigator.clipboard.writeText(message);feedback.textContent='Estimate copied. Review before sharing.'}catch{const t=document.createElement('textarea');t.value=message;t.setAttribute('aria-label','Estimate to copy manually');out.append(t);t.select();feedback.textContent='Select and copy the estimate.'}
  };
  get('[data-clear-estimate]').onclick=()=>{form.reset();setCurrency();draw()};
- setCurrency();refresh();return dispose;
+ setCurrency();drawCalc();refresh();return dispose;
 }
