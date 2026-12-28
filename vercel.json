@@ -3,5 +3,12 @@
   "framework": null,
   "buildCommand": "GRYN_FOCUS_DASHBOARD=true GRYN_STAFF_MODULES=true GRYN_WORKFLOW_AUTOMATION=true GRYN_COMPACT_SAVES=true GRYN_SECURITY_V2=true node scripts/build.mjs",
   "installCommand": "npm install --no-audit --no-fund",
-  "outputDirectory": ".vercel/output"
+  "outputDirectory": ".vercel/output",
+  "git": {
+    "deploymentEnabled": {
+      "development/v1.1": false,
+      "development/v1.1/**": false,
+      "development/v1.1-*": false
+    }
+  }
 }

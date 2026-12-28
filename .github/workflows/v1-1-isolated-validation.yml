@@ -1,0 +1,31 @@
+name: V1.1 isolated validation
+on:
+  push:
+    branches: ['development/v1.1', 'development/v1.1/**', 'development/v1.1-*']
+  pull_request:
+    branches: ['development/v1.1']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - name: Build isolated frontend and assert no API proxy
+        env:
+          VERCEL_ENV: preview
+          VERCEL_GIT_COMMIT_REF: development/v1.1
+        run: |
+          npm run build
+          node --input-type=module -e 'import fs from "node:fs"; import assert from "node:assert/strict"; const {routes}=JSON.parse(fs.readFileSync(".vercel/output/config.json","utf8")); assert.equal(routes[0].status,503); assert(!routes.some(r=>r.dest?.includes("/api/")));'
+      - run: npx playwright install --with-deps chromium
+      - name: Synthetic browser tests only
+        run: npm run test:e2e -- --grep-invert @live
