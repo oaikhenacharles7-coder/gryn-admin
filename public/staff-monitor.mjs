@@ -1,30 +1,24 @@
 import {lagosDay,periodRange,workTotal,duration} from './time-summary.mjs';
 import {exportReport} from './report-export.mjs';
 
+// A valid login is not the same as a proven connection, and an interrupted
+// connection is not proof of logout. Use the server's fresh session snapshot.
 export function presenceLabel(state,id,now=Date.now()){
-  const member=state.staff.find(u=>u.id===id),report=state.workReport;
-  if(!member||member.loggedOut||member.frozen||['suspend','freeze','archive','remove','end'].includes(member.monitorAccess?.kind))return 'Offline';
-  const live=report?.liveSessions;
-  const session=live?.[id],clock=now+(report?.clockOffset||0);
-  if(live&&report.receivedAt&&now-report.receivedAt>120000)return 'Connection unknown';
-  const start=session?.started||state.loginStarts?.[id];
-  const end=session?.expires||state.timerEnds?.[id];
-  if(live&&!session||!start||end<=clock)return 'Offline';
-  const ping=state.presence?.[id];
-  now=clock;
-  if(ping?.seen && ping.seen>=start){
-    const age=now-ping.seen;
-    if(age>180000)return 'Offline';
-    if(age>75000)return 'Reconnecting';
-    if(ping.mode==='Away')return 'Away';
-    return !ping.interaction||now-ping.interaction>=300000?'Idle':now-ping.interaction>60000?'Online':'Active';
-  }
-  const last=Date.parse(state.presence?.[id]?.at);
-  if(live||!Number.isFinite(last)||last<start)return 'Awaiting activity';
-  // Legacy presence has no heartbeat, so it cannot prove a long-lived connection.
-  return now-last<300000?'Active':now-last<=300000?'Idle':'Connection unknown';
+ const member=state.staff.find(u=>u.id===id),report=state.workReport;
+ if(!member||member.loggedOut||member.frozen||['suspend','freeze','archive','remove','end'].includes(member.monitorAccess?.kind))return 'Offline';
+ const live=report?.liveSessions,received=report?.receivedAt;
+ if(!live||!Number.isFinite(received)||now-received>120000)return 'Connection unknown';
+ const clock=now+(report.clockOffset||0),session=live[id];
+ if(!session||session.expires<=clock)return 'Offline';
+ const ping=state.presence?.[id],start=session.started;
+ if(!Number.isFinite(ping?.seen)||ping.seen<start)return 'Awaiting activity';
+ const age=Math.max(0,clock-ping.seen);
+ if(age>180000)return 'Connection unknown';
+ if(age>75000)return 'Reconnecting';
+ if(ping.mode==='Away')return 'Away';
+ const interaction=ping.interaction>=start?ping.interaction:0;
+ return !interaction||clock-interaction>=300000?'Idle':clock-interaction>60000?'Online':'Active';
 }
-
 export const connectedStatus=status=>['Active','Online','Idle','Away'].includes(status);
 export function linkedMonitorLeads(s,id){
  return (s.leads||[]).filter(l=>[l.staffId,l.relationshipId,l.admissionId,l.marketingId,l.createdByStaffId].includes(id));

@@ -49,29 +49,31 @@ export function stateWriter(send = fetch, newId = () => crypto.randomUUID()) {
     }
   };
 }
-export function activityClient(send = fetch) {
-  let latest,
-    posting = false,
-    reading = false;
+export function activityClient(send = fetch,{wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),now=()=>performance.now()}={}) {
+  let latest,posting=false,reading=false;
   async function publish(event) {
-    latest = event;
-    if (posting) return;
-    posting = true;
-    try {
-      while (latest) {
-        const next = latest;
-        latest = null;
-        const r = await send('/api/gryn/modules/activity', {
-          method: 'POST',
-          signal: AbortSignal.timeout(25000),
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(next),
-        });
-        if (!r.ok) throw Error('Activity update unavailable');
+    latest={event,queuedAt:now()};
+    if(posting)return;
+    posting=true;
+    try{
+      while(latest){
+        const next=latest;latest=null;
+        for(let attempt=0;attempt<3;attempt++){
+          if(latest)break; // a newer observation takes priority over a stale retry
+          const value={...next.event};
+          if(Number.isFinite(value.idleForMs))value.idleForMs=Math.min(28800000,Math.max(0,Math.round(value.idleForMs+now()-next.queuedAt)));
+          try{
+            const r=await send('/api/gryn/modules/activity',{method:'POST',signal:AbortSignal.timeout(12000),headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
+            if(!r.ok)throw Object.assign(Error('Activity update unavailable'),{status:r.status});
+            break;
+          }catch(error){
+            if(latest)break;
+            if(attempt===2||[401,403,404,405].includes(error.status))throw error;
+            await wait(1000*(2**attempt));
+          }
+        }
       }
-    } finally {
-      posting = false;
-    }
+    }finally{posting=false;}
   }
   async function read() {
     if (reading) return;

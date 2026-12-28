@@ -21,11 +21,7 @@ import { dashboardPage } from './dashboard-page.mjs';
 import { feature, placeholder, mountPage } from './feature-loader.mjs';
 import { activityClient, capabilities, stateWriter } from './workspace-client.mjs';
 const writeState = stateWriter(),
-  activity = activityClient(async (...args) => {
-    const response = await fetch(...args);
-    if (response.status === 404 || response.status === 405) activityAvailable = false;
-    return response;
-  });
+  activity = activityClient();
 let activityAvailable = capabilities.modules !== false && !capabilities.readOnlyPreview;
 let recentPresence = {},
   lastActivityRead = 0,
@@ -450,9 +446,7 @@ async function pullState(force) {
   const query = new URLSearchParams({ sync: '1' });
   if (!force && Date.now() - verified < 120000) query.set('since', String(version));
   const headers = base === fingerprintBase && fingerprints ? { 'X-Gryn-Blocks': fingerprints } : {};
-  if(!document.hidden&&!blocked()&&!capabilities.readOnlyPreview){
-   headers['X-Gryn-Foreground']='1';headers['X-Gryn-Page']=route;headers['X-Gryn-Device']=presenceDevice();
-  }
+  Object.assign(headers,presenceHeaders());
   const controller = new AbortController(),
     timer = setTimeout(() => controller.abort(), lowData() ? 90000 : 30000);
   try {
@@ -853,7 +847,7 @@ function render() {
       }
     };
   }
-  if (route === 'monitor') refreshActivity();
+  if (route === 'monitor') {refreshActivity();refreshConnections();}
   mountWorkspaceTools({ root: $('#content'), apiRoot: '/api/gryn', cases: state.leads, context: route });
   if ($('#officeFinanceContent')) loadOfficeFinance();
   if ($('#paymentOfficeOverview')) mountOfficeOverview($('#paymentOfficeOverview'), financeMonth);
@@ -878,15 +872,15 @@ function render() {
   }
   syncController?.show();
 }
-let monitorData = {}, monitorKey = '', readingWork = false, away = false;
-let lastInteraction = Date.now(),
+let monitorData = {}, monitorConnections = {}, monitorKey = '', readingWork = false, readingConnections=false, lastConnectionAttempt=0, away = false;
+let lastInteraction = Date.now(), lastInteractionMono=performance.now(),
   lastPublished = 0;
 for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'touchmove', 'input'])
   document.addEventListener(
     event,
     (e) => {
       if (e.isTrusted && !document.hidden && !away) {
-        lastInteraction = Date.now();
+        lastInteraction = Date.now();lastInteractionMono=performance.now();
         recordPresence();
       }
     },
@@ -897,7 +891,7 @@ async function refreshActivity() {
   const date = document.querySelector('#monitorDate')?.value || taskDay();
   const period = document.querySelector('[data-monitor-period][aria-pressed="true"]')?.dataset.monitorPeriod || 'day';
   const key = period + date;
-  if (key === monitorKey && Date.now()-lastActivityRead < 25000) return;
+  if (key === monitorKey && Date.now()-lastActivityRead < 60000) return;
   readingWork = true;
   try {
     const requestTime=Date.now();
@@ -908,7 +902,8 @@ async function refreshActivity() {
     if (signingOut || route !== 'monitor') return;
     recentPresence = result.presence || {};
     const receivedAt=Date.now();
-    monitorData = {...result, key, receivedAt,clockOffset:Number.isFinite(result.serverTime)?result.serverTime-Math.round((requestTime+receivedAt)/2):0};
+    monitorData = {...result,key,receivedAt,reportServerTime:result.serverTime};
+    mergeMonitorConnection(result,requestTime);
     monitorKey = key;
     lastActivityRead = Date.now();
     if (!document.querySelector('dialog[open]') && !document.activeElement?.closest('#gxDesk input,#gxDesk select')) {
@@ -921,6 +916,32 @@ async function refreshActivity() {
     if(status) status.textContent='Live activity unavailable. Last saved records shown.';
   } finally {readingWork=false;}
 }
+function mergeMonitorConnection(result,requestTime){
+ const receivedAt=Date.now();
+ // Reject incomplete replies and out-of-order reports; preserve the last good snapshot.
+ if(!Number.isFinite(result.serverTime)||!result.liveSessions||!result.presence||result.serverTime<(monitorConnections.serverTime||0))return;
+ monitorConnections={liveSessions:result.liveSessions,presence:result.presence,serverTime:result.serverTime,receivedAt,clockOffset:result.serverTime-Math.round((requestTime+receivedAt)/2)};
+}
+async function refreshConnections(force=false){
+ if(route!=='monitor'||document.hidden||signingOut||readingConnections||!activityAvailable||navigator.onLine===false)return;
+ if(!force&&Date.now()-lastConnectionAttempt<15000)return;
+ readingConnections=true;lastConnectionAttempt=Date.now();
+ try{
+  const requestTime=Date.now(),res=await fetch('/api/gryn/modules/activity?presence=1',{cache:'no-store',headers:presenceHeaders(),signal:AbortSignal.timeout(lowData()?30000:12000)});
+  if(!res.ok)throw Error('Live connections temporarily unavailable');
+  const result=await res.json();
+  if(signingOut||route!=='monitor')return;
+  mergeMonitorConnection(result,requestTime);
+ }catch{}finally{
+  readingConnections=false;
+  if(route==='monitor'&&!signingOut&&!document.hidden&&!document.querySelector('dialog[open]')&&!document.activeElement?.closest('#gxDesk input,#gxDesk select'))render();
+ }
+}
+function presenceIdleMs(){return Math.min(28800000,Math.max(0,Math.round(Date.now()-lastInteraction),Math.round(performance.now()-lastInteractionMono)));}
+function presenceHeaders(){
+ if(document.hidden||signingOut||blocked()||capabilities.readOnlyPreview)return {};
+ return {'X-Gryn-Foreground':'1','X-Gryn-Page':route,'X-Gryn-Device':presenceDevice(),'X-Gryn-Idle-Ms':String(presenceIdleMs()),'X-Gryn-Away':away?'1':'0'};
+}
 function presenceDevice(){
  return navigator.userAgentData?.mobile||matchMedia('(pointer:coarse)').matches||/Android|iPhone|iPad/i.test(navigator.userAgent)||(/Macintosh/i.test(navigator.userAgent)&&navigator.maxTouchPoints>1)?'mobile':'desktop';
 }
@@ -931,7 +952,7 @@ function recordPresence(force=false) {
   if (activityAvailable) {
     if (navigator.onLine === false) return;
     lastPublished = Date.now();
-    activity.publish({ menu: route, away, device: presenceDevice(), at: new Date(lastInteraction).toISOString() }).catch(() => {
+    activity.publish({ menu: route, away, device: presenceDevice(), at: new Date(lastInteraction).toISOString(), idleForMs:presenceIdleMs() }).catch(() => {
       lastPublished = 0;
       if (!activityAvailable) recordPresence();
     });
@@ -2625,7 +2646,7 @@ const ops = createOperations({
   complianceCases:id=>pages(state,id).includes('compliance')?pendingReviewApps(state,state.applications.filter(a=>{
    const l=leadOf(a);return l&&visibleLead(state,id,l)&&(isApplication(a)||l.caseDocuments?.some(d=>d.id&&!d.internal));
   })):[],
-  state: () => (route === 'monitor' ? { ...state, workReport: monitorData, presence: {...state.presence,...recentPresence} } : state),
+  state: () => (route === 'monitor' ? { ...state, workReport: {...monitorData,...monitorConnections}, presence:monitorConnections.presence??recentPresence } : state),
   actor: () => actor,
   flush,
   failed: () => syncFailed,
@@ -2706,25 +2727,25 @@ awayButton.textContent='Set away';
 awayButton.onclick=()=>{
   away=!away;
   awayButton.textContent=away?'Resume work':'Set away';
-  if (!away) lastInteraction=Date.now();
+  if (!away) {lastInteraction=Date.now();lastInteractionMono=performance.now();}
   recordPresence(true);
 };
 $('#signout')?.before(awayButton);
 function resumePresence(){
   if(document.hidden || signingOut || blocked())return;
   recordPresence(true);
-  refreshActivity();
+  refreshActivity();refreshConnections(true);
 }
 document.addEventListener('visibilitychange',resumePresence);
 window.addEventListener('pageshow',resumePresence);
 window.addEventListener('focus',resumePresence);
 window.addEventListener('gryn:native-resume',resumePresence);
-window.addEventListener('online',()=>{recordPresence(true);refreshActivity()});
+window.addEventListener('online',resumePresence);
 const sessionLocation=installSessionLocation({actor,active:()=>!signingOut&&!leaving&&!blocked(),anchor:$('#signout'),toast});
 const heartbeat = setInterval(() => {
   if (!signingOut && !blocked() && !document.hidden) {
     recordPresence(activityAvailable);
-    refreshActivity();
+    refreshActivity();refreshConnections();
     alerts();
   }
 }, 25000);
@@ -2746,7 +2767,7 @@ render();
 resumePresence();
 syncController = startSync({
   pull: (force) => {
-    refreshActivity();
+    refreshActivity();refreshConnections();
     return pullState(force);
   },
   status: () =>
@@ -2769,7 +2790,7 @@ async function pollMessageAlerts(){
  alertPollRunning=true;
  try{
   if(!document.hidden&&navigator.onLine!==false){
-   const response=await fetch('/api/gryn/notifications',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000)});
+   const response=await fetch('/api/gryn/notifications',{cache:'no-store',credentials:'same-origin',headers:presenceHeaders(),signal:AbortSignal.timeout(12000)});
    if(response.ok&&!signingOut&&!leaving&&!blocked()){
     const data=await response.json();
     if(Array.isArray(data.notifications))updates.notify(data.notifications);
