@@ -19,12 +19,12 @@ async function login(p,email,portal){
  await p.locator('#email').fill(email);
  await p.locator('#password').fill(credentials.password);
  await p.locator('dialog form button[type=submit]').click();
- await expect(p.locator('[data-sub="register"]')).toBeVisible({timeout:45000});
- await p.locator('[data-sub="register"]').click();
+ await expect(p.getByRole('button',{name:'Payment register',exact:true})).toBeVisible({timeout:45000});
+ await p.getByRole('button',{name:'Payment register',exact:true}).click();
  await expect(p.locator('#payment-register-search')).toBeVisible({timeout:15000});
 }
 async function searchAndSelect(p,name,id,ref){
- await p.locator('[data-act="newPayment"]').click();
+ await p.locator('#content [data-act="newPayment"]').first().click();
  const input=p.locator('#payment-student-query'),select=p.locator('#f-appId');
  await expect(input).toBeVisible();
  await input.fill('not an existing fixture student');
@@ -99,7 +99,7 @@ try {
  report('both tuition receipts posted independently; balanced liability journals and unchanged student/application data');
  // Re-open from a fresh authoritative state and verify visible register results.
  for(const [p,name] of [[first,'QA Ada'],[peer,'QA Daniel']]){
-  await p.reload({waitUntil:'domcontentloaded'});await expect(p.locator('[data-sub="register"]')).toBeVisible({timeout:45000});await p.locator('[data-sub="register"]').click();
+  await p.reload({waitUntil:'domcontentloaded'});await expect(p.getByRole('button',{name:'Payment register',exact:true})).toBeVisible({timeout:45000});await p.getByRole('button',{name:'Payment register',exact:true}).click();
   await p.locator('#payment-register-search').fill(name);await p.locator('#payment-purpose-filter').selectOption('Tuition deposit');
   await expect(p.locator('#payment-register-results')).toContainText('1 matching receipt');
   await expect(p.locator('#payment-register-results')).toContainText(name);
