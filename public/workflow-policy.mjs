@@ -73,18 +73,40 @@ export function approvalSnapshot(s,a,v){
  const l=s.leads.find(l=>l.id===a.leadId)||{};
  return JSON.stringify({student:l.name,leadDocuments:docs(l.caseDocuments),documents:docs(a.documents),visaDocuments:docs(v?.documents),...reviewedCaseDetails(s,a)});
 }
-export function snapshotMatches(s,a,v,stored){
- if(!a||typeof stored!=='string')return false;
+// Compare equivalent snapshot content, not JSON serialization or file-list order.
+const documentFields=['id','category','name','size'];
+const documentLists=['leadDocuments','documents','visaDocuments'];
+const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
+function stableReview(snapshot,scalarKeys){
+ if(!snapshot||typeof snapshot!=='object'||Array.isArray(snapshot))throw Error('Invalid review snapshot');
+ const result={...snapshot};
+ for(const key of scalarKeys)if(result[key]===''||result[key]===null)delete result[key];
+ for(const key of documentLists){
+  if(!Array.isArray(result[key])||result[key].some(d=>!d||typeof d!=='object'||Array.isArray(d)||Object.keys(d).some(k=>!documentFields.includes(k))))throw Error('Invalid document list');
+  result[key]=result[key].map(d=>JSON.stringify(canonical(d))).sort();
+ }
+ return canonical(result);
+}
+export function snapshotDifferences(s,a,v,stored){
+ if(!a||typeof stored!=='string')return null;
  try{
-  const prior=JSON.parse(stored);
-  // Do not fill missing historical values using today's lead: those values
-  // were not proven to have been reviewed.
-  for(const k of Object.keys(reviewedCaseDetails(s,a)))if(prior[k]===''||prior[k]===null)delete prior[k];
-  return JSON.stringify(prior)===approvalSnapshot(s,a,v);
- }catch{return false;}
+  const keys=Object.keys(reviewedCaseDetails(s,a));
+  const prior=stableReview(JSON.parse(stored),keys),current=stableReview(JSON.parse(approvalSnapshot(s,a,v)),keys);
+  return [...new Set([...Object.keys(prior),...Object.keys(current)])].filter(k=>JSON.stringify(prior[k])!==JSON.stringify(current[k]));
+ }catch{return null;}
+}
+export function snapshotMatches(s,a,v,stored){return snapshotDifferences(s,a,v,stored)?.length===0;}
+const reviewLabels={school:'institution',course:'course',country:'destination',program:'programme',qualification:'qualification route',refusal:'visa refusal history',refusalDetails:'refusal details',note:'admission notes',student:'student identity',leadDocuments:'student documents',documents:'application documents',visaDocuments:'visa documents'};
+export function approvalProblem(s,a,v){
+ const r=(v||a)?.complianceApproval;
+ if(r?.status!=='Approved')return r?.status==='Returned for correction'?'Returned for correction by the reviewer.':'No recorded approval for this case.';
+ if(!['Relationship Management','Operations'].includes(staff(s,r.by)?.accessRole))return 'The recorded reviewer is no longer authorised.';
+ if(!v&&!reuseValid(s,a))return 'The personal statement or reused document approval needs review.';
+ const changed=snapshotDifferences(s,a,v,r.snapshot);
+ return changed===null?'The recorded review evidence could not be verified.':changed.length?'Updated since approval: '+changed.map(k=>reviewLabels[k]||'review details').join(', ')+'.':'';
 }
 export function approvalCurrent(s,a,v){const r=(v||a)?.complianceApproval;return !!(r?.status==='Approved'&&(v||reuseValid(s,a))&&snapshotMatches(s,a,v,r.snapshot)&&['Relationship Management','Operations'].includes(staff(s,r.by)?.accessRole));}
-export function assertCompliance(s,a,v){if(complianceRequired(s)&&!approvalCurrent(s,a,v))throw Error('Document compliance approval is required from a Relationship Manager or Operations.');}
+export function assertCompliance(s,a,v){if(complianceRequired(s)&&!approvalCurrent(s,a,v))throw Error('Document compliance approval is required from a Relationship Manager or Operations. '+approvalProblem(s,a,v));}
 export function directApplication(s,a){
  return !!(a&&!a.visaId&&!repeatApplication(s,a)&&a.complianceApproval?.status!=='Returned for correction'&&(a.entryOrigin==='direct'||(s.activityLog||[]).some(e=>e.recordId===a.id&&e.action==='Created direct application')));
 }

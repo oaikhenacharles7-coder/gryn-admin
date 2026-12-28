@@ -35,7 +35,7 @@ import { matchingSubmission } from './case-priorities.mjs';
 import { unpack, startSync, healthPanel, lowData } from './sync-view.mjs';
 import { directory, selectedRoute } from './submission-routes.mjs';
 import { handoffMarkup, bindHandoff, adminList, adminFields } from './submission-controls.mjs';
-import { approvalCurrent, assertSubmissionRelease } from './workflow-policy.mjs';
+import { approvalCurrent, assertSubmissionRelease, reviewedCaseDetails, complianceRequired, directApplication } from './workflow-policy.mjs';
 import { installAssistant } from './gii-assistant.mjs';
 import { exportChartPDF } from './report-charts.mjs?v=start2';
 import { installMetaverseUI } from './metaverse-ui.mjs';
@@ -963,7 +963,7 @@ function alerts() {
     `<span>Signed in: <b data-clock>${timeFor()}</b></span><button data-act="attention" data-id="pending">${queue.pending.length} pending cases</button>
     <button data-act="attention" data-id="cases">${queue.cases.length} unattended cases</button>
     <button data-act="attention" data-id="leads">${queue.leads.length} unattended leads</button>
-    <button data-act="attention" data-id="followups">${m.overdue} overdue follow-ups</button>
+    <button data-act="attention" data-id="followups">${queue.followups.length} overdue follow-ups</button>
     <button data-route="tasks">${tasks.length} unfinished daily tasks</button>
     <button data-route="chat"><span data-live-messages></span></button>
     <button data-act="attention" data-id="unseen">${queue.unseen.length} unattended issues</button>
@@ -1040,6 +1040,13 @@ function docsList(documents) {
         )
         .join('')
     : '<p class="hint">No documents saved yet.</p>';
+}
+function openAttentionRecord(id){
+  const a=appBy(id);
+  if(!a)throw Error('Application not available.');
+  const v=state.visas.find(v=>v.appId===id);
+  if(v&&pages(state,actor).includes('visa')){go('visa');return visaDialog(v.id);}
+  return appDialog(id);
 }
 function appDialog(id) {
   const a = appBy(id);
@@ -1876,13 +1883,28 @@ async function act(action, id, operation) {
     }
     return dialog(labels[id], attentionList(queue, id, staffName));
   }
-  if(action==='openAttentionCase'){return appDialog(id);}
+  if(action==='openAttentionCase'){
+    const queue=liveAttention(state,actor,metrics(state,actor));
+    if(queue.cases.some(a=>a.id===id))return act('attendCase',id);
+    return openAttentionRecord(id);
+  }
+  if(action==='attentionFollowup'){
+    const a=appBy(id),l=leadOf(a),queue=liveAttention(state,actor,metrics(state,actor)),due=queue.deadline.get(id);
+    if(!due)throw Error('This follow-up is no longer overdue. Refresh the attention list.');
+    requireEdit(state,actor,queue.stage.get(id)?'visa':'applications',l);
+    const note=prompt(due.followupId?'Enter the outcome of the overdue follow-up:':'Record the follow-up update and next action:');
+    if(!note?.trim())return;
+    await flush();if(syncFailed)throw Error('Save pending changes before recording follow-up.');
+    const result=await requestJSON('/api/gryn/action',{action:due.followupId?'caseFollowupDone':'caseFollowup',appId:id,leadId:l.id,followupId:due.followupId,note:note.trim(),shared:false});
+    state=result.state;baseline=structuredClone(state);revision=result.version;render();toast('Follow-up saved.');
+    return act('attention','pending');
+  }
   if (['reviewIssue', 'attendCase', 'reviewLead'].includes(action)) {
     const queue = liveAttention(state, actor, metrics(state, actor));
     const kind = {reviewIssue:'issues', reviewLead:'leads', attendCase:'cases'}[action];
     const changed = reviewItem(state, actor, queue, kind, id, record => {
       if (kind === 'leads') return leadDialog(id);
-      if (kind === 'cases') return appDialog(id);
+      if (kind === 'cases') return openAttentionRecord(id);
       dialog(record.title, `<p>${esc(record.notes)}</p><p>${esc(staffName(record.staffId))}</p>
         ${button('Resolve issue', 'resolveIssue', id)}`);
     });
@@ -1984,7 +2006,7 @@ async function submit(form, submitter) {
     d.status = caseStatus(kind,kind==='visa'?state.visas.find(v=>v.id===id)?.status:appBy(id)?.status,d.status,true);
   }
   if (blocked()) throw Error('Work access is restricted.');
-  let keepDialog = false;
+  let keepDialog = false, submissionBlocked = '';
   if(savingCase) preparingCase = true;
   try {
     if (kind === 'chooseStudent') {
@@ -2079,36 +2101,9 @@ async function submit(form, submitter) {
       const a = appBy(id),
         l = leadOf(a);
       requireEdit(state, actor, 'applications', l);
-      if (d.status === 'Application submitted' && a.status !== d.status) {
-        if (
-          matchingSubmission(state.applications, a, d) &&
-          !window.confirm(
-            'Another active submission already exists for this student, course, school and intake. Confirm a separate application is intended.',
-          )
-        )
-          throw Error('Submission paused. Review the existing application.');
-        if (!d.submissionRoute) throw Error('Choose the school or partner you submitted through.');
-        const external = form.openedSubmissionRoute !== d.submissionRoute;
-        if (
-          external &&
-          !window.confirm(
-            'Confirm that the school or partner has already received this application outside the CRM.',
-          )
-        )
-          return;
-        a.submissionPlatform = {
-          ...selectedRoute(state, d.school || l.school, d.submissionRoute),
-          method: external ? 'external' : 'portal',
-        };
-      }
       a.refusalHistory = d.refusalHistory || '';
       a.refusalDetails = d.refusalDetails || '';
       a.refusalDeclaration = !!d.refusalDeclaration;
-      if (
-        d.status === 'Application submitted' &&
-        (!a.refusalDeclaration || !['Yes', 'No'].includes(a.refusalHistory))
-      )
-        throw Error('Record visa refusal history and tick the declaration before submitting.');
       const files = [...form.querySelector('input[type="file"]').files];
       const removed = a.documents.filter((doc) => d['remove-' + doc.id]);
       a.documents = a.documents.filter((doc) => !d['remove-' + doc.id]);
@@ -2127,8 +2122,6 @@ async function submit(form, submitter) {
       a.manualRank = d.manualRank || '';
       a.manualNotes = d.manualNotes || '';
       if (me().accessRole === 'Marketing Team') d.status = a.status;
-      if (!a.visaId && d.status === 'Application submitted') validateSubmission(a);
-      if (!a.visaId) appStatus(state, actor, id, d.status);
       for (const key of [
         'school',
         'course',
@@ -2144,7 +2137,25 @@ async function submit(form, submitter) {
       for(const key of ['refusalDetails','incompleteDocumentsNote','topUpQualification','program','refusalHistory','school','course','country']){
         if(a[key]==='' && original[key]===undefined)delete a[key];
       }
-      if (!a.visaId && d.status === 'Application submitted' && original.status!==d.status) assertSubmissionRelease(state,a);
+      if (!a.visaId && d.status === 'Application submitted' && original.status!==d.status) {
+        // All reviewed fields and uploaded documents must be saved before a reviewer
+        // can approve them. Never change status or record an external submission on a blocked attempt.
+        try{
+          assertSubmissionRelease(state,a);
+          if(!a.refusalDeclaration || !['Yes','No'].includes(a.refusalHistory))throw Error('Record visa refusal history and tick the declaration before submitting.');
+          validateSubmission(a);
+          if(workflowActive(state)&&l.admissionId!==actor)throw Error('Only the assigned Admission Officer may submit.');
+          if(matchingSubmission(state.applications,a,d)&&!window.confirm('Another active submission already exists for this student, course, school and intake. Confirm a separate application is intended.'))throw Error('Submission paused. Review the existing application.');
+          if(!d.submissionRoute)throw Error('Choose the school or partner you submitted through.');
+          const external=form.openedSubmissionRoute!==d.submissionRoute;
+          if(external&&!window.confirm('Confirm that the school or partner has already received this application outside the CRM.'))throw Error('Submission confirmation cancelled.');
+          a.submissionPlatform={...selectedRoute(state,d.school||l.school,d.submissionRoute),method:external?'external':'portal'};
+        }catch(error){
+          submissionBlocked=error.message;
+          d.status=original.status;
+        }
+      }
+      if (!a.visaId && d.status!==original.status) appStatus(state, actor, id, d.status);
       a.lastWorkedAt = new Date().toISOString();
       l.attendedAt = a.lastWorkedAt;
       audit(state, actor, 'Saved Application details', id);
@@ -2365,6 +2376,26 @@ async function submit(form, submitter) {
     if (savingCase) {
       try { verifyCaseStatus(baseline,kind,id,d.status); }
       catch (error) { formError(error); return; }
+    }
+    if(submissionBlocked){
+      // Only clear this draft after the server confirms the preparation was persisted.
+      await formNav.saved(form);
+      let handoff='';
+      const saved=appBy(id),details=reviewedCaseDetails(state,saved);
+      if(complianceRequired(state)&&!directApplication(state,saved)&&!approvalCurrent(state,saved)&&saved.status==='In review'&&details.school&&details.program&&details.course&&details.country){
+        try{
+          const result=await requestJSON('/api/gryn/action',{action:'workflowRequestReview',appId:id});
+          state=result.state;baseline=structuredClone(state);revision=result.version;
+          handoff=' Latest saved details sent to compliance reviewers.';
+        }catch(error){handoff=' Review request could not be sent automatically. Use Request review of saved details. '+error.message;}
+      }
+      $('#dialog').close();
+      render();
+      appDialog(id);
+      formError(Error('Application details saved. Submission not recorded. '+submissionBlocked+handoff));
+      toast('Application details saved. Complete the indicated requirement before submission.');
+      showUploadResults(uploadFailures,uploadSaved);
+      return;
     }
     $('#dialog').close();
     render();
