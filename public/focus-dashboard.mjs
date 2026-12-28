@@ -19,9 +19,9 @@ export function focusDashboard({ metrics, name, queue, allowed, tasks, actor }) 
   const taskCount = tasks.filter(t => t.staffId === actor && !t.done && t.day === taskDay()).length;
   const priorities = [
     ['Due today', 'My open tasks', taskCount, 'tasks', 'today'],
-    ['Overdue', 'Application follow-ups', queue?.followups.length??metrics.overdue, 'applications', 'overdue'],
+    ['Overdue', 'Application follow-ups', queue?.followups?.length??metrics.overdue, 'applications', 'overdue'],
     ['Unattended leads','Enquiries to review',metrics.unattended,'leads','unattended'],
-    ['Unattended cases','Applications to review',queue?.cases.length??metrics.unworked,'applications','cases'],
+    ['Unattended cases','Applications to review',queue?.cases?.length??metrics.unworked,'applications','cases'],
   ].filter(([, , , route]) => allowed.includes(route));
   const queueButton = '<button class="focus-action" type="button" data-focus-open-queue>Open work queue →</button>';
   const heading = '<section class="focus-hero"><div><p class="focus-date">' + esc(date) + '</p>' +
