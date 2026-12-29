@@ -1,0 +1,26 @@
+name: V1 compliance centre browser QA (synthetic only)
+on:
+  push:
+    branches: ['development/qa-visa-compliance-20261229']
+permissions:
+  contents: read
+jobs:
+  browser-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - name: Build V1 portal
+        env:
+          GRYN_FOCUS_DASHBOARD: 'true'
+          GRYN_STAFF_MODULES: 'true'
+          GRYN_WORKFLOW_AUTOMATION: 'true'
+          GRYN_COMPACT_SAVES: 'true'
+          GRYN_SECURITY_V2: 'true'
+        run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: node qa/visa-compliance-centre-browser.mjs

@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {chromium,devices} from 'playwright';
+import {expect} from '@playwright/test';
+
+const html=`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/portal.css"><style>body{margin:0;padding:16px}#root{max-width:1200px;margin:auto}dialog{max-width:calc(100vw - 32px);width:680px;max-height:88vh;overflow:auto}</style><main id="root"></main><dialog id="decision"></dialog><script type="module">
+import {reviewQueue} from './quality-queue.mjs';
+import {workflowPanel,installWorkflowReview} from './workflow-review.mjs';
+import {approvalSnapshot} from './workflow-policy.mjs';
+const a={id:'a',leadId:'l',visaId:'v',status:'Visa pending',school:'QA University',country:'UK',course:'BSc QA',program:'Master - taught',documents:[]};
+const v={id:'v',appId:'a',leadId:'l',assigneeId:'officer',status:'Visa pending',documents:[{id:'visadoc',category:'Bank statement',name:'QA document'}]};
+const state={workflowPolicy:'team-compliance-v2',staff:[{id:'reviewer',name:'QA Reviewer',accessRole:'Relationship Management'},{id:'officer',name:'QA Officer',accessRole:'Admission Team'}],leads:[{id:'l',name:'QA Visa Student',staffId:'officer',admissionId:'officer',applicationId:'a',status:'Visa pending'}],applications:[a],visas:[v],complianceQueue:[{id:'a',visa:true,student:'QA Visa Student',officer:'QA Officer',reference:'QA-001',school:'QA University',status:'Awaiting review',documents:1,canReview:true},{id:'app',student:'QA Application Student',reference:'QA-002',status:'Awaiting review',canReview:true,documents:2},{id:'returned',student:'QA Returned Student',reference:'QA-003',status:'Returned for correction',visa:true,documents:2,correction:'Correct the evidence'},{id:'approved',student:'QA Approved Student',reference:'QA-004',status:'Approved',visa:true,canReview:false,documents:3}]};
+const root=document.querySelector('#root'),dialog=document.querySelector('#decision');
+const render=()=>{root.innerHTML=reviewQueue(state,[],true)};
+const open=()=>{dialog.innerHTML=workflowPanel(state,'reviewer',a,v,true);dialog.showModal()};
+document.addEventListener('click',e=>{if(e.target.closest('[data-act="sharedReview"][data-id="a"]'))open()});
+window.qaRender=render;
+window.qaActions=[];
+window.qaResubmit=()=>{v.complianceReviewRequest={status:'Pending',snapshot:approvalSnapshot(state,a,v),note:'Corrected evidence'};state.complianceQueue[0].status='Awaiting review';state.complianceQueue[0].canReview=true;render()};
+const originalFetch=window.fetch.bind(window);
+window.fetch=async(input,init)=>{if(String(input)!=='/api/gryn/action')return originalFetch(input,init);const p=JSON.parse(init.body);window.qaActions.push(p);if(p.action==='workflowReturn'){v.complianceApproval={status:'Returned for correction',by:'reviewer',note:p.note,snapshot:p.reviewSnapshot};state.complianceQueue[0].status='Returned for correction';state.complianceQueue[0].canReview=false;state.complianceQueue[0].correction=p.note}else if(p.action==='workflowApprove'){v.complianceApproval={status:'Approved',by:'reviewer',note:p.note,snapshot:p.reviewSnapshot};state.complianceQueue[0].status='Approved';state.complianceQueue[0].canReview=true;delete state.complianceQueue[0].correction}return new Response(JSON.stringify({ok:true,state,version:1}),{status:200,headers:{'Content-Type':'application/json'}})};
+installWorkflowReview({flush:async()=>{},failed:()=>false,apply:()=>render(),finish:()=>dialog.close(),toast:()=>{}});
+render();
+</script></html>`;
+const root=path.resolve('.vercel/output/static');
+const server=http.createServer(async(req,res)=>{const u=new URL(req.url,'http://127.0.0.1');if(u.pathname==='/'){res.setHeader('Content-Type','text/html');return res.end(html)}const file=path.resolve(root,'.'+u.pathname);if(!file.startsWith(root+path.sep)){res.writeHead(403);return res.end()}try{const data=await fs.readFile(file);res.setHeader('Content-Type',file.endsWith('.mjs')?'text/javascript':file.endsWith('.css')?'text/css':'application/octet-stream');res.end(data)}catch{res.writeHead(404);res.end()}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({headless:true});
+try{
+ for(const [name,opts] of [['Desktop',{viewport:{width:1440,height:900}}],['Android-sized Pixel 7',devices['Pixel 7']]]){
+  const context=await browser.newContext({...opts,serviceWorkers:'block'});
+  await context.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin);
+  await expect(page.getByRole('heading',{name:'Compliance review centre'})).toBeVisible();
+  await expect(page.locator('[data-cc-count]')).toHaveText('2 of 4 cases');
+  await page.getByRole('button',{name:'Visa documents · 3'}).click();
+  await expect(page.locator('[data-cc-count]')).toHaveText('1 of 4 cases');
+  await page.locator('[data-cc-search]').fill('QA-999');
+  await expect(page.locator('[data-cc-empty]')).toBeVisible();
+  await page.locator('[data-cc-search]').fill('QA-001');
+  await page.evaluate(()=>window.qaRender());
+  await expect(page.locator('[data-cc-search]')).toHaveValue('QA-001');
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'page horizontal overflow');
+  await page.getByRole('button',{name:'Review and decide'}).click();
+  const modal=page.locator('dialog');
+  await expect(modal).toBeVisible();
+  await modal.getByRole('button',{name:'Disapprove / Return for correction'}).click();
+  await expect(modal.locator('[data-review-feedback]')).toContainText('Describe the correction');
+  assert.equal(await page.evaluate(()=>window.qaActions.length),0);
+  await modal.locator('[data-compliance-note]').fill('Replace bank statement');
+  await modal.getByRole('button',{name:'Disapprove / Return for correction'}).click();
+  await expect(modal).not.toBeVisible();
+  await expect(page.locator('[data-cc-count]')).toHaveText('0 of 4 cases');
+  await page.locator('[data-cc-select]').selectOption('Returned for correction');
+  await expect(page.locator('[data-cc-count]')).toHaveText('1 of 4 cases');
+  await expect(page.getByText('Replace bank statement')).toBeVisible();
+  await expect(page.getByText('Waiting for corrections',{exact:true})).toBeVisible();
+  await page.evaluate(()=>window.qaResubmit());
+  await page.locator('[data-cc-select]').selectOption('Awaiting review');
+  await page.getByRole('button',{name:'Review and decide'}).click();
+  await modal.getByRole('button',{name:'Approve documents'}).click();
+  await expect(modal.locator('[data-review-feedback]')).toContainText('Confirm that you have reviewed');
+  await modal.locator('[data-compliance-checked]').check();
+  await modal.getByRole('button',{name:'Approve documents'}).click();
+  await expect(modal).not.toBeVisible();
+  await page.locator('[data-cc-select]').selectOption('Approved');
+  await expect(page.locator('[data-cc-count]')).toHaveText('1 of 4 cases');
+  await expect(page.getByRole('button',{name:'Review decision'})).toBeVisible();
+  assert.deepEqual(await page.evaluate(()=>window.qaActions.map(x=>[x.action,x.appId,x.visaId])),[['workflowReturn','a','v'],['workflowApprove','a','v']]);
+  assert.deepEqual(errors,[]);
+  console.log(name+' passed: status filters, persistent search, responsive layout, mandatory return reason, confirmation, correction and approval');
+  await context.close();
+ }
+}finally{await browser.close();server.close()}
