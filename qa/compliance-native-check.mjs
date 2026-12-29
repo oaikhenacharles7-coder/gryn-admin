@@ -19,6 +19,9 @@ async function login(page,email,route,portal='staff'){
  await page.locator('#email').fill(email);await page.locator('#password').fill(credentials.password);
  await page.locator('dialog form').evaluate(f=>f.requestSubmit());
  await expect(page.locator('#rolecaption')).toContainText(email===credentials.reviewer?'QA Independent Reviewer':email===credentials.operations?'QA Operations':'QA Assigned Officer',{timeout:45000});
+ // The sign-in gateway intentionally starts some staff on Today. Use the supported route after authentication.
+ await page.evaluate(route=>{location.hash='#'+route},route);
+ await expect(page.locator('body')).toHaveAttribute('data-page',route,{timeout:15000});
 }
 async function openVisaReview(page){
  const row=page.locator('[data-cc-case]:visible').filter({hasText:'QA Visa Student'});
