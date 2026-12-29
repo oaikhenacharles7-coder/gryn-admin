@@ -1,3 +1,4 @@
+import {leadQueue} from './lead-priority.mjs';
 const columns = {
   leads: [
     ['name', 'Student'],
@@ -53,7 +54,7 @@ export async function pageOf(key, actor, cursor, send = fetch) {
     throw Error('List changed. Reopen this page.');
   return d;
 }
-export function mountList(root, { key, actor, staffName, studentName }) {
+export function mountList(root, { key, actor, staffName, studentName, leadSnapshot, refreshLeads }) {
   const status = root.querySelector('[role=status]'),
     wrap = root.querySelector('.tablewrap');
   const back = root.querySelector('[data-back]'),
@@ -66,7 +67,9 @@ export function mountList(root, { key, actor, staffName, studentName }) {
     status.textContent = 'Loading…';
     wrap.replaceChildren();
     try {
-      const data = await pageOf(key, actor, pages.at(-1));
+      const data = key==='leads' && leadSnapshot
+        ? leadPage(leadSnapshot(),pages.at(-1))
+        : await pageOf(key, actor, pages.at(-1));
       if (!root.isConnected) return;
       stack = pages;
       following = data.next === null ? null : { version: data.version, after: data.next };
@@ -108,6 +111,25 @@ export function mountList(root, { key, actor, staffName, studentName }) {
   }
   back.onclick = () => show(stack.slice(0, -1));
   next.onclick = () => show([...stack, following]);
-  refresh.onclick = () => show([]);
+  refresh.onclick = async () => {
+    if (key==='leads' && leadSnapshot) {
+      refresh.disabled = true;
+      try { await refreshLeads(); }
+      catch { status.textContent='Refresh failed. Please retry.'; refresh.disabled=false; return; }
+      if (!root.isConnected) return;
+    }
+    return show([]);
+  };
   return show([]);
+}
+
+// Order before pagination so a new arrival cannot be hidden on a later page.
+export function leadPage({leads,applications,version},cursor) {
+  if (cursor && cursor.version!==version) throw Error('The list changed. Refresh to start again.');
+  const {rows,count}=leadQueue(leads,applications);
+  const start=cursor?.after??0;
+  const items=rows.slice(start,start+40).map((l,i)=>({
+    name:l.name,school:l.school,course:l.course,status:start+i<count?'New · '+(l.status||'In review'):l.status
+  }));
+  return {items,version,next:start+40<rows.length?start+40:null};
 }

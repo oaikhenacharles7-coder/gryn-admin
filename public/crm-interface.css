@@ -202,3 +202,14 @@ body[data-focus] .student-360 [role=tabpanel][hidden] { display:none !important;
 @media(max-width:760px) {
   body[data-focus] .gii-assistant-launcher { bottom:66px !important; }
 }
+
+.lead-intake {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .8rem;
+  padding:.7rem 1rem; margin:.6rem 0; border-radius:12px;
+  background:var(--crm-active,#f4effb); color:var(--crm-ink,#231734); font-size:.88rem;
+}
+.lead-intake strong { font-size:1rem; }
+.lead-new {
+  display:inline-block; background:#006853; color:white; font-size:.75rem;
+  font-weight:700; line-height:1.55; padding:0 .55rem; margin:0 .5rem .25rem 0; border-radius:1rem;
+}
