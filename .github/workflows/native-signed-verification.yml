@@ -1,0 +1,119 @@
+name: Verify signed native release (no publication)
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact candidate version
+        required: true
+        default: '1.0.3'
+        type: string
+      android_version_code:
+        description: Exact Android version code
+        required: true
+        default: '10003'
+        type: string
+      windows_signer_sha256:
+        description: Independently approved PUBLIC Windows signer certificate SHA-256
+        required: true
+        type: string
+      android_signer_sha256:
+        description: Independently approved PUBLIC Android signer certificate SHA-256 (same as prior production signer if upgrading)
+        required: true
+        type: string
+permissions:
+  contents: read
+env:
+  RELEASE_VERSION: ${{ inputs.version }}
+  ANDROID_VERSION_CODE: ${{ inputs.android_version_code }}
+  WINDOWS_SIGNER_SHA256: ${{ inputs.windows_signer_sha256 }}
+  ANDROID_SIGNER_SHA256: ${{ inputs.android_signer_sha256 }}
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Match the unpublished candidate and exact draft release commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const e=process.env;
+          const m=JSON.parse(fs.readFileSync('public/native-release.json','utf8'));
+          if(!/^\d+\.\d+\.\d+$/.test(e.RELEASE_VERSION)||!/^\d+$/.test(e.ANDROID_VERSION_CODE)||!['WINDOWS_SIGNER_SHA256','ANDROID_SIGNER_SHA256'].every(k=>/^[a-fA-F0-9]{64}$/.test(e[k]))) throw Error('Invalid public release identity');
+          if(m.windows.version!==e.RELEASE_VERSION||m.android.version!==e.RELEASE_VERSION||m.android.versionCode!==Number(e.ANDROID_VERSION_CODE)||m.windows.published!==false||m.android.published!==false) throw Error('Expected exact unpublished candidate');
+          JS
+          gh release view "v$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish,tagName,assets > "$RUNNER_TEMP/draft.json"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const e=process.env,d=JSON.parse(fs.readFileSync(e.RUNNER_TEMP+'/draft.json','utf8'));
+          if(d.isDraft!==true||d.tagName!=='v'+e.RELEASE_VERSION||d.targetCommitish!==e.GITHUB_SHA)throw Error('Draft release must target the exact workflow source commit');
+          const names=d.assets.map(x=>x.name);
+          for(const n of ['GII-CRM-Setup-'+e.RELEASE_VERSION+'.exe','GII-CRM-'+e.RELEASE_VERSION+'.apk']) if(names.filter(x=>x===n).length!==1)throw Error('Required signed draft asset missing');
+          JS
+  windows:
+    needs: preflight
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - name: Download exactly one private draft-release asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $file="GII-CRM-Setup-$env:RELEASE_VERSION.exe"
+          gh release download "v$env:RELEASE_VERSION" --repo $env:GITHUB_REPOSITORY --pattern $file --dir verification-input
+          if($LASTEXITCODE -ne 0){throw 'Draft Windows asset unavailable'}
+      - name: Verify trusted installer and signed installed binary on disposable runner
+        shell: pwsh
+        run: |
+          & ./native/verification/verify-windows.ps1 -InstallerPath "./verification-input/GII-CRM-Setup-$env:RELEASE_VERSION.exe" -Version $env:RELEASE_VERSION -SignerSha256 $env:WINDOWS_SIGNER_SHA256 -SourceCommit $env:GITHUB_SHA -EvidencePath windows-evidence.json -InstallOnDisposableRunner
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-signing-evidence
+          path: windows-evidence.json
+          if-no-files-found: error
+  android:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: android-actions/setup-android@v4
+        with: {packages: 'platform-tools'}
+      - run: sdkmanager "build-tools;35.0.0"
+      - name: Download exactly one private draft-release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "v$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" --pattern "GII-CRM-$RELEASE_VERSION.apk" --dir verification-input
+      - name: Verify production APK signature, identity and matching version
+        run: node native/verification/verify-android.mjs "verification-input/GII-CRM-$RELEASE_VERSION.apk" "$RELEASE_VERSION" "$ANDROID_VERSION_CODE" "$ANDROID_SIGNER_SHA256" "$GITHUB_SHA" android-evidence.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-signing-evidence
+          path: android-evidence.json
+          if-no-files-found: error
+  evidence:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: windows-signing-evidence}
+      - uses: actions/download-artifact@v4
+        with: {name: android-signing-evidence}
+      - name: Produce an unpublished proposal only
+        run: node native/verification/evidence.mjs windows-evidence.json android-evidence.json "$RELEASE_VERSION" "$ANDROID_VERSION_CODE" "$GITHUB_SHA" "$WINDOWS_SIGNER_SHA256" "$ANDROID_SIGNER_SHA256" proposed-native-release.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unpublished-native-release-proposal
+          path: proposed-native-release.json
+          if-no-files-found: error

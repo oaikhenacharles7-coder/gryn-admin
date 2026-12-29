@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup>
-  <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><Version>1.0.2</Version><Product>GII CRM</Product><AssemblyTitle>GII CRM</AssemblyTitle><Company>Gryn Index Initiative</Company><ApplicationIcon>gii.ico</ApplicationIcon><AssemblyName>GRYN.CRM</AssemblyName>
+  <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><Version>1.0.3</Version><Product>GII CRM</Product><AssemblyTitle>GII CRM</AssemblyTitle><Company>Gryn Index Initiative</Company><ApplicationIcon>gii.ico</ApplicationIcon><AssemblyName>GRYN.CRM</AssemblyName>
  </PropertyGroup>
- <ItemGroup><PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" /></ItemGroup>
+ <ItemGroup><PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3903.40" /></ItemGroup>
 </Project>
 

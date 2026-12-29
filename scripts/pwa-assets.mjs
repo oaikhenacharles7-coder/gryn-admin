@@ -4,7 +4,7 @@ const icons = {"192":"iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAAaPUlEQVR4nO
 export const manifest = {
  id:'/', name:'GII CRM — Admin & Staff', short_name:'GII CRM', description:'Secure admissions, recruitment and operations workspace for authorised GRYN staff.',
  start_url:'/', scope:'/', display:'standalone', background_color:'#21132f', theme_color:'#21132f', orientation:'any',
- icons:[192,512].map(size=>({src:'/gryn-app-'+size+'.png',sizes:size+'x'+size,type:'image/png',purpose:'any maskable'})),
+ icons:[192,512].map(size=>({src:'/gryn-app-'+size+'-v103.png',sizes:size+'x'+size,type:'image/png',purpose:'any maskable'})),
  shortcuts:[{name:'Admin sign in',url:'/admin_login'},{name:'Staff sign in',url:'/staff_login'}]
 };
 // Apply this only to production-packaged internal workspace shells, not API or recovery pages.
@@ -13,9 +13,9 @@ export function protectInstalledShell(source){
  return source.replace("<head>","<head>"+boot);
 }
 export function packageInstallable(output){
- for(const size of [192,512]) fs.writeFileSync(path.join(output,'gryn-app-'+size+'.png'),Buffer.from(icons[size],'base64'));
+ for(const size of [192,512]) for(const suffix of ['', '-v103']) fs.writeFileSync(path.join(output,'gryn-app-'+size+suffix+'.png'),Buffer.from(icons[size],'base64'));
  fs.writeFileSync(path.join(output,'gryn.webmanifest'),JSON.stringify(manifest,null,2));
- const head='<link rel="manifest" href="/gryn.webmanifest"><meta name="theme-color" content="#21132f"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GII CRM"><link rel="apple-touch-icon" href="/gryn-app-192.png">';
+ const head='<link rel="manifest" href="/gryn.webmanifest"><meta name="theme-color" content="#21132f"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GII CRM"><link rel="apple-touch-icon" href="/gryn-app-192-v103.png"><link rel="stylesheet" href="/app-updates.css">';
  for(const name of ['index.html','dashboard.html','staff.html']){
   const file=path.join(output,name);
   let source=fs.readFileSync(file,'utf8');
