@@ -36,10 +36,10 @@ function sharedMarkup(items){
     const date=item.received?new Date(item.received).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Lagos'}):'';
     return `<li class="panel"><strong>${E(item.reference || 'Application')} · ${E(item.student || 'Student')}</strong>
       <p>${E([item.course,item.school].filter(Boolean).join(' · '))}</p>
-      <small>${item.requested?'Review requested':'Awaiting checks'}${date?' · '+E(date):''} · Officer: ${E(item.officer || 'Unassigned')}</small></li>`;
+      <small>${item.visa?'Visa documents · ':''}${item.requested?'Review requested':'Awaiting checks'}${date?' · '+E(date):''} · Officer: ${E(item.officer || 'Unassigned')}</small>${item.id?'<p><button type="button" class="secondary smallbtn" data-act="sharedReview" data-id="'+E(item.id)+'">Review and decide</button></p>':''}</li>`;
   });
   return `<section aria-label="Other teams"><h3>Other teams · ${items.length}</h3>
-    <p>These summaries are view only. The assigned reviewer or Operations can open the documents and record a decision.</p>
+    <p>Authorised compliance reviewers can check documents and approve or return outstanding cases across teams.</p>
     <ul>${rows.join('')}</ul></section>`;
 }
 

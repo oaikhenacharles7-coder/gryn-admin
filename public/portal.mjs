@@ -1754,6 +1754,36 @@ async function act(action, id, operation) {
       financeRows(),
     );
   }
+  if (action === 'sharedReview') {
+    await flush();
+    if (syncFailed) throw Error('Pending changes could not sync. Retry after reconnecting.');
+    const response = await requestJSON('/api/gryn/compliance-case?appId=' + encodeURIComponent(id), undefined, {attempts:2});
+    const context=response.context, a=context.applications.find(x=>x.id===response.appId), l=context.leads.find(x=>x.id===a?.leadId), v=context.visas.find(x=>x.id===response.visaId);
+    if (!a || !l) throw Error('Case unavailable.');
+    const docs=[...new Map([...(l.caseDocuments||[]),...(a.documents||[]),...(v?.documents||[])].filter(d=>!d.internal).map(d=>[d.id,d])).values()];
+    dialog('Compliance decision · '+l.name, '<p>Shared review only · the assigned officer retains responsibility for the case.</p>'+docs.map(d=>'<details data-shared-preview><summary>'+esc(d.category||'Document')+' · '+esc(d.name)+'</summary><div data-preview-body></div>'+button('Download original','doc',d.id)+'</details>').join('')+workflowPanel(context,actor,a,v,true));
+    const panel=$('#dialog').querySelector('[data-workflow-review]');
+    if(panel) panel.dataset.reviewSnapshot=response.reviewSnapshot;
+    $('#dialog').querySelectorAll('[data-shared-preview]').forEach((box,i)=>{
+      box.ontoggle=async()=>{
+        const host=box.querySelector('[data-preview-body]');
+        if(!box.open||host.childNodes.length)return;
+        host.textContent='Loading preview…';
+        try{
+          const blob=await fileStore('get',docs[i].id);
+          if(!box.isConnected)return;
+          const type=blob.type.split(';')[0];
+          if(['image/jpeg','image/png','application/pdf'].includes(type)){
+            const url=URL.createObjectURL(blob),el=document.createElement(type==='application/pdf'?'iframe':'img');
+            el.src=url;el.title=docs[i].name||'Document';el.style.cssText='width:100%;min-height:240px;object-fit:contain';
+            if(type==='application/pdf')el.setAttribute('sandbox','');
+            host.replaceChildren(el);el.addEventListener('load',()=>URL.revokeObjectURL(url),{once:true});
+          }else host.textContent='Preview unavailable for this file type. Download the original to review.';
+        }catch(err){host.textContent=err.message;}
+      };
+    });
+    return;
+  }
   if (action === 'reviewCase') {
     const a = appBy(id);
     if (!a || !visibleLead(state, actor, leadOf(a))) throw Error('Case unavailable');
