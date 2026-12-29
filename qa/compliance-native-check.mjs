@@ -75,7 +75,8 @@ try{
   const socket=await wait(()=>{const list=execFileSync('adb',['shell','cat','/proc/net/unix'],{encoding:'utf8'});const pid=execFileSync('adb',['shell','pidof','com.grynindex.crm'],{encoding:'utf8'}).trim().split(/\s+/)[0];return list.includes('webview_devtools_remote_'+pid)?'webview_devtools_remote_'+pid:null});
   execFileSync('adb',['forward','tcp:9223','localabstract:'+socket],{stdio:'inherit'});
   await wait(async()=>{const response=await fetch('http://127.0.0.1:9223/json/list');return response.ok&&(await response.json()).some(t=>t.type==='page')});
-  driver=await chromium.connectOverCDP('http://127.0.0.1:9223');
+  // Android WebView has no browser-context download manager. Do not initialize browser defaults.
+  driver=await chromium.connectOverCDP('http://127.0.0.1:9223',{noDefaults:true});
   first=await wait(()=>driver.contexts()[0]?.pages()[0]);
   await wait(async()=>/GRYNCRM\/1\.0\.2 \(Android\)/.test(await first.evaluate(()=>navigator.userAgent)));
  }else if(platform==='chromium'){
