@@ -57,7 +57,7 @@ try{
   await page.locator('[data-cc-select]').selectOption('Returned for correction');
   await expect(page.locator('[data-cc-count]')).toHaveText('1 of 4 cases');
   await expect(page.getByText('Replace bank statement')).toBeVisible();
-  await expect(page.getByText('Waiting for corrections',{exact:true})).toBeVisible();
+  await expect(page.locator('[data-cc-case]:visible').getByText('Waiting for corrections',{exact:true})).toBeVisible();
   await page.evaluate(()=>window.qaResubmit());
   await page.locator('[data-cc-select]').selectOption('Awaiting review');
   await page.getByRole('button',{name:'Review and decide'}).click();
