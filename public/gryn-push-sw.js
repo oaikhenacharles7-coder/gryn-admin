@@ -1,6 +1,6 @@
 // Generic only: no caching, no remote code, no client data in the payload.
 self.addEventListener('push',event=>{
- event.waitUntil(self.registration.showNotification('Gryn Index',{body:'You have new CRM activity. Open your portal to review it.',tag:'gryn-update',icon:'/brand-logo.png',renotify:false}));
+ event.waitUntil(self.registration.showNotification('Gryn Index',{body:'You have new CRM activity. Open your portal to review it.',tag:'gryn-update',icon:'/gryn-app-192-r122.png',renotify:false}));
 });
 self.addEventListener('notificationclick',event=>{
  event.notification.close();

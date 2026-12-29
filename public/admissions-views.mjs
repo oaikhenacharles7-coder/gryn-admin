@@ -1,3 +1,4 @@
+import {leadQueue} from './lead-priority.mjs';
 import {applicationReference,applicationSearchTerms,studentIdLabel} from './application-identifiers.mjs';
 import { panel, table, esc, badge, button, field, choose, selectOptions, area, $ } from './view-controls.mjs';
 import { priorityPanel } from './case-priorities.mjs';
@@ -52,12 +53,15 @@ export function admissionsViews({
     );
   }
   function leadTable(ls) {
-    return table(
+    const {rows,count} = leadQueue(ls,state.applications);
+    const byId = new Map(state.applications.map(a => [a.id,a]));
+    const summary = count ? `<div class="lead-intake" role="status"><strong>${count} new ${count===1?'lead':'leads'}</strong>Newest first · Assign or record a follow-up to clear the New label.</div>` : '';
+    return summary + table(
       ['Student / source', 'Course / destination', 'Assigned staff', 'Lead status', 'Next step'],
-      ls.map((l) => {
-        const a = state.applications.find((a) => a.id === l.applicationId);
+      rows.map((l,index) => {
+        const a = byId.get(l.applicationId);
         return [
-          `<strong>${esc(l.name)}</strong><small>Added ${entryDate(l.createdAt)}</small>${route === 'applications' ? addon.qualityBadge(l.applicationId) : ''}<small>${esc(l.email)} · ${esc(referralLabel(l))}</small>`,
+          `${index<count?'<span class="lead-new">New</span>':''}<strong>${esc(l.name)}</strong><small>Added ${entryDate(l.createdAt)}</small>${route === 'applications' ? addon.qualityBadge(l.applicationId) : ''}<small>${esc(l.email)} · ${esc(referralLabel(l))}</small>`,
           esc(l.course || 'To be confirmed') +
             '<small>' +
             esc(l.country) +

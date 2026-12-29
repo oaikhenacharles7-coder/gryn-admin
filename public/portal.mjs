@@ -776,7 +776,9 @@ function render() {
       .then(
         (m) =>
           root.isConnected &&
-          m.mountList(root, { key, actor, staffName, studentName: (id) => leadBy(id)?.name || id }),
+          m.mountList(root, { key, actor, staffName,
+            leadSnapshot: key === 'leads' ? () => ({leads:scoped(state,actor),applications:state.applications,version:revision}) : null,
+            refreshLeads: () => pullState(true), studentName: (id) => leadBy(id)?.name || id }),
       )
       .catch((e) => (root.querySelector('[role=status]').textContent = e.message));
     recordPresence();
@@ -2397,6 +2399,11 @@ async function submit(form, submitter) {
     await flush();
     if(containsHeldLane(submittedEdits,pendingConflict?.edits,state)){form.dataset.conflictHeld='true';return formError(Error('This record needs conflict review. Your changes are held for review; other CRM work can continue.'));}
     if (syncFailed) return toast('Changes are not saved yet. Resolve the sync error shown above.');
+    if (kind === 'lead' && !id && route === 'leads') {
+      // A successful save should reveal the arrival even after a filtered search.
+      q = statusFilter = ownerFilter = '';
+      quickList = false;
+    }
     if (savingCase) {
       try { verifyCaseStatus(baseline,kind,id,d.status); }
       catch (error) { formError(error); return; }
