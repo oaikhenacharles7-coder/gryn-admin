@@ -32,4 +32,11 @@ test('shared review panel exposes approval and correction buttons without applic
  assert.match(html,/data-workflow-action="workflowReturn"/);
  assert.match(html,/data-review-decision="null"/);
  assert.doesNotMatch(html,/data-workflow-action="workflowRequestReview"/);
+ const visible=workflowPanel(s,'reviewer',a);
+ assert.match(visible,/data-workflow-action="workflowApprove"/);
+ s.staff[0].disabledMenus=['compliance'];
+ assert.doesNotMatch(workflowPanel(s,'reviewer',a,null,true),/data-workflow-action="workflowApprove"/);
+ s.staff[0].disabledMenus=[];
+ s.leads[0].admissionId='reviewer';
+ assert.doesNotMatch(workflowPanel(s,'reviewer',a),/data-workflow-action="workflowApprove"/);
 });
