@@ -36,7 +36,7 @@ import { installAssistant } from './gii-assistant.mjs';
 import { exportChartPDF } from './report-charts.mjs?v=start2';
 import { installMetaverseUI } from './metaverse-ui.mjs';
 import { setAvatarDirectory } from './avatars.mjs';
-import { reviewQueue, pendingReviewApps } from './quality-queue.mjs';
+import { reviewQueue, reviewCount as complianceReviewCount, pendingReviewApps } from './quality-queue.mjs';
 import { workflowPanel, installWorkflowReview } from './workflow-review.mjs';
 import { workflowActive, teamWorkflow, canAssignAdmissions, hasOpenAdmissionsCase } from './workflow-policy.mjs';
 import { mountOfficeOverview } from './payment-overview.mjs';
@@ -659,7 +659,7 @@ function render() {
   $('#rolecaption').innerHTML = esc(me().accessRole) + '<br><span class="fine">' + esc(me().name) + '</span>';
   const available = pages(state, actor);
   const navRoot = $('#nav');
-  const reviewCount = available.includes('compliance') ? pendingReviewApps(state,visibleComplianceApps()).length : 0;
+  const reviewCount = available.includes('compliance') ? complianceReviewCount(state,visibleComplianceApps()) : 0;
   const counts = {compliance:reviewCount};
   navRoot.innerHTML = capabilities.focus
     ? renderFocusNavigation(NAV, available, route, actor, !!navRoot.querySelector('.focus-all-tools[open]'), counts)
