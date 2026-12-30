@@ -3,6 +3,7 @@ import { workflowPanel } from './workflow-review.mjs';
 import { admissionCanFollowVisa } from './visa-permissions.mjs';
 import { entryDate } from './personal-workspace.mjs';
 import { VISA_STATUSES, who, visibleLead, canEdit } from './enterprise.mjs';
+import { visaDocumentLabel } from './visa-document-categories.mjs';
 
 export function visaViews({
   state,
@@ -74,6 +75,7 @@ export function visaViews({
     const edit =
       canEdit(state, actor, 'visa', l) &&
       (['Owner', 'Operations', 'Relationship Management'].includes(me().accessRole) || v.assigneeId === actor);
+    const destination = appBy(v.appId)?.country || l.country || '';
     const body =
       leadDetails(l) +
       workflowPanel(state, actor, appBy(v.appId), v) +
@@ -89,10 +91,10 @@ export function visaViews({
         : '') +
       `<div class="info">Linked Application: ${esc(v.appId.slice(0, 10))}. Status changes here update the Application and lead automatically.</div>` +
       (edit
-        ? `<div class="formgrid">${choose('Visa status', 'status', selectOptions(VISA_STATUSES, v.status))}${choose('Visa application type', 'type', selectOptions(['Study visa', 'Visit visa', 'Tourism visa'], v.type))}${field('Passport / reference', 'passport', v.passport)}${field('Planned travel date', 'travelDate', v.travelDate, 'date')}${field('Visa appointment date', 'appointmentDate', v.appointmentDate, 'date')}${field('Application reference', 'reference', v.reference)}${['Owner', 'Operations', 'Relationship Management'].includes(me().accessRole) ? choose('Assign Visa task to staff', 'assigneeId', staffOptions(v.assigneeId, me().accessRole === 'Relationship Management' ? state.staff.filter((u) => u.id === actor || u.managerId === actor) : state.staff)) : ''}${area('Visa working notes', 'notes', v.notes)}</div><div class="docbox"><p class="hint">Upload payment receipts from the Payment register only.</p><label for="files">Visa documents</label><input id="files" type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png,.docx"><p class="hint">Upload together, then choose categories. Images convert to PDF; maximum 10 MB per file.</p><div id="bulkCategories"></div></div>`
+        ? `<div class="formgrid">${choose('Visa status', 'status', selectOptions(VISA_STATUSES, v.status))}${choose('Visa application type', 'type', selectOptions(['Study visa', 'Visit visa', 'Tourism visa'], v.type))}${field('Passport / reference', 'passport', v.passport)}${field('Planned travel date', 'travelDate', v.travelDate, 'date')}${field('Visa appointment date', 'appointmentDate', v.appointmentDate, 'date')}${field('Application reference', 'reference', v.reference)}${['Owner', 'Operations', 'Relationship Management'].includes(me().accessRole) ? choose('Assign Visa task to staff', 'assigneeId', staffOptions(v.assigneeId, me().accessRole === 'Relationship Management' ? state.staff.filter((u) => u.id === actor || u.managerId === actor) : state.staff)) : ''}${area('Visa working notes', 'notes', v.notes)}</div><div class="docbox" data-visa-destination="${esc(destination)}"><p class="hint">Upload visa-fee and health-cover evidence here. CRM accounting receipts and tuition deposits remain in the Payment register.</p><label for="files">Visa documents</label><input id="files" type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png,.docx"><p class="hint">Upload together, then choose categories. Images convert to PDF; maximum 10 MB per file.</p><div id="bulkCategories"></div></div>`
         : `<div class="detailgrid"><div><small>Visa type</small>${esc(v.type)}</div><div><small>Status</small>${badge(v.status)}</div></div>`) +
       '<h3>Visa documents</h3>' +
-      (edit ? documentCategories(v.documents || [], false, true) : docsList(v.documents || [])) +
+      (edit ? documentCategories(v.documents || [], false, true, destination, v.type) : docsList(v.documents || [], d => visaDocumentLabel(d.category,destination,v.type))) +
       '<h3 style="margin-top:20px">Linked application documents</h3>' +
       docsList(appBy(v.appId).documents) +
       `<div class="inline-actions">${edit ? button('Payment · create register record', 'visaPayment', id) : ''}${button('View linked Application', 'app', v.appId)}</div>`;

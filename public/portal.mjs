@@ -61,6 +61,7 @@ import { installPersonalWorkspace } from './personal-workspace.mjs';
 import { workTotal, duration, periodRange } from './time-summary.mjs';
 import { installFormNavigation } from './form-navigation.mjs';
 import { PROGRAMS, DOC_CATEGORIES, VISA_DOC_CATEGORIES, isApplication, validateSubmission } from './application-rules.mjs';
+import { renderVisaDocumentOptions, visaDocumentLabel } from './visa-document-categories.mjs';
 import { installWorkspaceUpdates } from './workspace-updates.mjs';
 import { createOperations } from './operations.mjs';
 import { createEnhancements } from './enhancements.mjs';
@@ -1039,14 +1040,14 @@ function leadDialog(id) {
   if (l) document.querySelector('#dialogbody').insertAdjacentHTML('beforeend', casePanel(l.id));
 }
 
-function documentCategories(docs, receipt = false, visa = false) {
+function documentCategories(docs, receipt = false, visa = false, destination = '', visaType = 'Study visa') {
   return (
     docs
       .map(
         (d) =>
-          `<label>${esc(d.name)}<select name="existing-${d.id}">${selectOptions(receipt ? ['Payment receipt', ...DOC_CATEGORIES] : visa ? VISA_DOC_CATEGORIES : DOC_CATEGORIES, d.category || 'Other')}</select></label>`,
+          `<label>${esc(d.name)}<select name="existing-${d.id}"${visa ? ' data-visa-category' : ''}>${visa ? renderVisaDocumentOptions(destination, d.category ?? '', visaType) : selectOptions(receipt ? ['Payment receipt', ...DOC_CATEGORIES] : DOC_CATEGORIES, d.category || 'Other')}</select></label>`,
       )
-      .join('') + docsList(docs)
+      .join('') + docsList(docs, visa ? d => visaDocumentLabel(d.category,destination,visaType) : undefined)
   );
 }
 
@@ -1058,12 +1059,12 @@ document.addEventListener('change', (e) => {
   }
 });
 
-function docsList(documents) {
+function docsList(documents, categoryLabel = d => d.category || 'Unclassified') {
   return documents.length
     ? documents
         .map(
           (d) =>
-            `<div class="docrow"><span><strong>${esc(d.name)}</strong><small>${esc(d.category || 'Unclassified')} · ${Math.ceil(d.size / 1024)} KB ${d.converted ? '· Converted to PDF' : ''}</small></span>${button('Download', 'doc', d.id)}</div>`,
+            `<div class="docrow"><span><strong>${esc(d.name)}</strong><small>${esc(categoryLabel(d))} · ${Math.ceil(d.size / 1024)} KB ${d.converted ? '· Converted to PDF' : ''}</small></span>${button('Download', 'doc', d.id)}</div>`,
         )
         .join('')
     : '<p class="hint">No documents saved yet.</p>';
@@ -1761,7 +1762,7 @@ async function act(action, id, operation) {
     const context=response.context, a=context.applications.find(x=>x.id===response.appId), l=context.leads.find(x=>x.id===a?.leadId), v=context.visas.find(x=>x.id===response.visaId);
     if (!a || !l) throw Error('Case unavailable.');
     const docs=[...new Map([...(l.caseDocuments||[]),...(a.documents||[]),...(v?.documents||[])].filter(d=>!d.internal).map(d=>[d.id,d])).values()];
-    dialog('Compliance decision · '+l.name, '<p>Shared review only · the assigned officer retains responsibility for the case.</p>'+docs.map(d=>'<details data-shared-preview><summary>'+esc(d.category||'Document')+' · '+esc(d.name)+'</summary><div data-preview-body></div>'+button('Download original','doc',d.id)+'</details>').join('')+workflowPanel(context,actor,a,v,true));
+    dialog('Compliance decision · '+l.name, '<p>Shared review only · the assigned officer retains responsibility for the case.</p>'+docs.map(d=>'<details data-shared-preview><summary>'+esc(v?.documents?.some(x=>x.id===d.id)?visaDocumentLabel(d.category,a.country||l.country,v.type):d.category||'Document')+' · '+esc(d.name)+'</summary><div data-preview-body></div>'+button('Download original','doc',d.id)+'</details>').join('')+workflowPanel(context,actor,a,v,true));
     const panel=$('#dialog').querySelector('[data-workflow-review]');
     if(panel) panel.dataset.reviewSnapshot=response.reviewSnapshot;
     $('#dialog').querySelectorAll('[data-shared-preview]').forEach((box,i)=>{

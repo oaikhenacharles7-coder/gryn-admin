@@ -19,4 +19,4 @@ export function isApplication(a){return !!(a.proceededAt||a.submittedAt||a.histo
 
 
 
-export const VISA_DOC_CATEGORIES=[...new Set([...DOC_CATEGORIES,'CAS/LOA/LOE/Admission Letter','Bank Statement','NYSC Certificate','Sponsorship Letter','Consent Letter'])];
+export const VISA_DOC_CATEGORIES=[...new Set([...DOC_CATEGORIES,'CAS/LOA/LOE/Admission Letter','Bank Statement','NYSC Certificate','Sponsorship Letter','Consent Letter','Visa application form','IHS / health insurance proof','Proof of visa fee payment','Evidence of visa page'])];
