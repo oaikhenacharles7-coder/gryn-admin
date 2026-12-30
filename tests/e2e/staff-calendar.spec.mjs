@@ -4,10 +4,10 @@ for(const width of [390,1366])test('Campaign assignment and relief request on '+
  await page.setViewportSize({width,height:820});
  const people=[{id:'a',name:'First officer'},{id:'b',name:'Second officer'}],requests=[];
  await page.route('**/*',async route=>{
-  const req=route.request(),path=new URL(req.url).pathname;
+  const req=route.request(),path=new URL(req.url()).pathname;
   if(/^\/(lead-batch|staff-calendar|view-controls|network-retry)\.mjs$/.test(path))return route.fulfill({body:await readFile('public'+path),contentType:'text/javascript'});
   if(path.startsWith('/api/gryn/')){
-   const b=req.postDataJSON()||{};requests.push(b);
+   const b=req.method()==="POST"?req.postDataJSON():{};requests.push(b);
    if(path.endsWith('lead-batch'))return route.fulfill({json:b.commit?{created:b.rows.length}:{rows:b.rows.map(row=>({row,error:''})),people}});
    return route.fulfill({json:{actor:'a',people,review:false,tasks:[],requests:[],archives:[],today:'2027-01-01',balance:20,nextBalance:20}});
   }
