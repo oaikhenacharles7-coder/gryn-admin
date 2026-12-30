@@ -37,7 +37,7 @@ export function focusDashboard({ metrics, name, queue, allowed, tasks, actor }) 
     return '<div class="focus-dashboard">' + heading + agenda + workQueue + '</div>';
   }
 
-  const leads = new Map(metrics.leads.filter(l => !archivedWork(l)).map(l => [l.id, l]));
+  const leads = new Map((metrics.caseLeads||metrics.leads).filter(l => !archivedWork(l)).map(l => [l.id, l]));
   const apps = metrics.apps.filter(a => leads.has(a.leadId) && !archivedWork(a) && !rejected.has(a.status));
   const counts = stages.map(([label, statuses]) => [label, apps.filter(a => statuses.includes(a.status)).length]);
   const max = Math.max(1, ...counts.map(([, count]) => count));
@@ -57,7 +57,7 @@ export function focusDashboard({ metrics, name, queue, allowed, tasks, actor }) 
   const stamp = a => Date.parse(a.updatedAt || a.statusChangedAt || a.createdAt) || 0;
   const rows = [...apps].sort((a, b) => stamp(b) - stamp(a)).slice(0, 5).map(a => {
     const lead = leads.get(a.leadId);
-    return '<tr><td>' + button(esc(lead.name), 'student360', lead.id) + '</td><td>' +
+    return '<tr><td>' + (metrics.leads.some(l=>l.id===lead.id)?button(esc(lead.name),'student360',lead.id):button(esc(lead.name),'app',a.id)) + '</td><td>' +
       esc(a.school || lead.school || 'School to confirm') + '</td><td><span class="focus-status">' +
       esc(a.status || 'In review') + '</span></td></tr>';
   });

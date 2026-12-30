@@ -2,7 +2,7 @@ import { $, panel, button, table, esc, badge, field, choose, selectOptions, area
 import { paymentOverview } from './payment-overview.mjs';
 import { mountOfficeFinance } from './office-finance.mjs';
 import { entryDate } from './personal-workspace.mjs';
-import { CURRENCIES, PURPOSES, scoped, canEdit, profit, taskDay } from './enterprise.mjs';
+import { CURRENCIES, PURPOSES, visiblePayment, canEdit, profit, taskDay } from './enterprise.mjs';
 import {filterPaymentRecords} from './payment-student-search.mjs';
 
 export function financeViews({
@@ -100,12 +100,12 @@ export function financeViews({
     );
   }
   function paymentRegisterRows(){
-    const ls=scoped(state,actor),ps=filterPaymentRecords(state.payments,state.applications,ls,paymentSearch,paymentPurpose),studentMap=new Map(ls.map(l=>[l.id,l]));
+    const ls=state.leads.filter(l=>visiblePayment(state,actor,l)),ps=filterPaymentRecords(state.payments,state.applications,ls,paymentSearch,paymentPurpose),studentMap=new Map(ls.map(l=>[l.id,l]));
     return '<p class="hint" aria-live="polite">'+ps.length+' matching receipt'+(ps.length===1?'':'s')+'</p>'+
       table(['Student','Origin / purpose','Amount','Date paid','Revenue staff','Record','Action'],ps.map(p=>{
         const a=appBy(p.appId),l=studentMap.get(a.leadId);
         return ['<strong>'+esc(l.name)+'</strong><small>'+esc(a.school||l.school)+'</small><small>'+esc(a.applicationReference||'')+'</small><small>Created '+entryDate(p.createdAt)+'</small>',
-          esc(p.origin||'application')+'<small>'+esc(p.type)+'</small>',money(Math.round(Number(p.amount||0)*100),p.currency),esc(p.paidDate||'Awaiting details'),esc(staffName(p.staffId||l.staffId)),badge(p.status||'Legacy'),button('Edit receipt','payment',p.id)];
+          esc(p.origin||'application')+'<small>'+esc(p.type)+'</small>',money(Math.round(Number(p.amount||0)*100),p.currency)+(p.status==='Awaiting details'&&p.depositWorkbook?.reportedDepositGBP!=null?'<small>Workbook: '+money(Math.round(Number(p.depositWorkbook.reportedDepositGBP)*100),'GBP')+' · receipt confirmation pending</small>':''),esc(p.paidDate||'Awaiting details'),esc(staffName(p.staffId||l.staffId)),badge(p.status||'Legacy'),button('Edit receipt','payment',p.id)];
       }));
   }
   function paymentRegister(){

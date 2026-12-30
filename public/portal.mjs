@@ -73,6 +73,8 @@ import {
   pages,
   scoped,
   visibleLead,
+  visibleApplication,
+  visiblePayment,
   canEdit,
   requireEdit,
   createLead,
@@ -1078,7 +1080,7 @@ function openAttentionRecord(id){
 }
 function appDialog(id) {
   const a = appBy(id);
-  if (!a || !visibleLead(state, actor, leadOf(a))) throw Error('Application not available');
+  if (!a || !visibleApplication(state, actor, leadOf(a),a)) throw Error('Application not available');
   const baseLead = leadOf(a),
     l = {
       ...baseLead,
@@ -1088,8 +1090,7 @@ function appDialog(id) {
     },
     edit = canEdit(state, actor, 'applications', l);
   let body =
-    button('Student 360°', 'student360', l.id, 'secondary') +
-    button('Coridr document review', 'coridrReview', a.id, 'secondary') +
+    (visibleLead(state,actor,baseLead)?button('Student 360°', 'student360', l.id, 'secondary') + button('Coridr document review', 'coridrReview', a.id, 'secondary'):'') +
     `<section class="info"><strong>Application preparation</strong><a href="/charlin.html?app=${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Open statement and interview tools ↗</a></section>` +
     (a.documentsInheritedFrom
       ? '<p class="info">Unchanged approved documents retain their approval for up to five applications for this student. Add a separate personal statement for this course. New or changed documents require review.</p>'
@@ -1647,7 +1648,7 @@ async function act(action, id, operation) {
   }
   if (action === 'newPayment') {
     if (!canEdit(state, actor, 'payments')) throw Error('Payment record creation is not available.');
-    const options=paymentApplicationOptions(state.applications,state.leads,l=>visibleLead(state,actor,l)&&canEdit(state,actor,'payments',l),id||'');
+    const options=paymentApplicationOptions(state.applications,state.leads,(l,a)=>visiblePayment(state,actor,l,a)&&canEdit(state,actor,'payments',l),id||'');
     dialog('Create payment register entry',
       renderPaymentStudentPicker(options)+
       '<div class="formgrid">'+choose('Origin','origin',selectOptions(['application','visa']))+'</div>' ,'newPayment');
@@ -2540,7 +2541,7 @@ function refreshResults() {
       state.applications.filter(
         (a) =>
           isApplication(a) &&
-          visibleLead(state, actor, leadOf(a)) &&
+          visibleApplication(state, actor, leadOf(a),a) &&
           filterLeads([
             {
               ...leadOf(a),

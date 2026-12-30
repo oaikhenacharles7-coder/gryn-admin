@@ -6,10 +6,10 @@ import { button, esc, empty } from './view-controls.mjs';
 const reviewed = 'Reviewed live issue';
 export function liveAttention(state, actor, metrics) {
   const leads = metrics.leads.filter(l => !archivedWork(l));
-  const byId = new Map(leads.map(l => [l.id, l]));
+  const byId = new Map((metrics.caseLeads||leads).filter(l=>!archivedWork(l)).map(l => [l.id,l]));
   const active=metrics.pendingCases.filter(a=>byId.has(a.leadId)&&!archivedWork(a)&&![...TERMINAL,'Defer','Deferred'].includes(a.status));
   const stage=new Map(active.map(a=>[a.id,(state.visas||[]).find(v=>v.appId===a.id)]));
-  const editable=a=>canEdit(state,actor,stage.get(a.id)?'visa':'applications',byId.get(a.leadId));
+  const editable=a=>!a.visaId||stage.get(a.id)?canEdit(state,actor,stage.get(a.id)?'visa':'applications',byId.get(a.leadId)):false;
   const cases = active.filter(a => !a.lastWorkedAt && editable(a));
   const deadline=new Map(), now=Date.now();
   for(const a of active){

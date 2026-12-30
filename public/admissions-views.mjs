@@ -9,7 +9,7 @@ import { casePanel } from './case-workspace.mjs';
 import { entryDate } from './personal-workspace.mjs';
 import { PROGRAMS, isApplication } from './application-rules.mjs';
 import { leadStatus } from './workflow.mjs';
-import { APP_STATUSES, pages, scoped, visibleLead, canEdit } from './enterprise.mjs';
+import { APP_STATUSES, pages, scoped, visibleLead, visibleApplication, canEdit } from './enterprise.mjs';
 
 export function admissionsViews({
   staffName,
@@ -119,8 +119,8 @@ export function admissionsViews({
       )}</div><div class="assignment-note"><strong>Admin notes</strong><p>${esc(l.notes || 'No notes attached.')}</p></div>`;
   }
   function applicationsView() {
-    const leads = new Map(scoped(state, actor).map((l) => [l.id, l]));
-    const apps = state.applications.filter((a) => isApplication(a) && leads.has(a.leadId));
+    const leads = new Map(state.leads.filter(l=>visibleApplication(state,actor,l)).map(l=>[l.id,l]));
+    const apps = state.applications.filter((a) => isApplication(a) && visibleApplication(state,actor,leads.get(a.leadId),a));
     const filtered = apps.filter(a =>
       filterLeads([{ ...leadOf(a), school: a.school || leadOf(a).school, course: a.course || leadOf(a).course, country: a.country || leadOf(a).country, applicationSearchTerms:applicationSearchTerms(a) }]).length &&
       (!statusFilter || a.status === statusFilter));
@@ -152,7 +152,7 @@ export function admissionsViews({
         const lead = leadBy(id);
         if (!lead) return [];
         const initials = (lead.name || '').trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
-        const name = `<button type="button" class="register-name" data-act="student360" data-id="${esc(id)}">${esc(lead.name)}</button>`;
+        const name = visibleLead(state,actor,lead)?`<button type="button" class="register-name" data-act="student360" data-id="${esc(id)}">${esc(lead.name)}</button>`:`<strong>${esc(lead.name)}</strong>`;
         const student = `<div class="register-student"><span class="register-avatar" aria-hidden="true">${esc(initials)}</span>
           <div>${name}<small>${esc(lead.email)}</small><small>${esc(referralLabel(lead))}</small>
           <small>Added ${entryDate(lead.createdAt)}</small></div></div>`;
@@ -168,7 +168,7 @@ export function admissionsViews({
         }).join('');
         return [[student, applications,
           `<div class="register-assignment">${esc(staffName(lead.staffId))}<small>Admissions · ${esc(admissionLabel(state,lead))}</small></div>`,
-          button('Student 360° <span aria-hidden="true">↗</span>', 'studentApplications', id, 'secondary register-profile-button')+(teamWorkflow(state)&&hasOpenAdmissionsCase(state,lead)&&canAssignAdmissions(state,actor,lead)?`<button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(matches[0].id)}">${admissionOfficer(state,lead)?'Transfer Admissions':'Allocate Admissions'}</button>`:''),
+          (visibleLead(state,actor,lead)?button('Student 360° <span aria-hidden="true">↗</span>', 'studentApplications', id, 'secondary register-profile-button'):matches.map(a=>button('Open application · '+(a.school||lead.school||a.applicationReference||''),'app',a.id,'secondary')).join(''))+(teamWorkflow(state)&&hasOpenAdmissionsCase(state,lead)&&canAssignAdmissions(state,actor,lead)?`<button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(matches[0].id)}">${admissionOfficer(state,lead)?'Transfer Admissions':'Allocate Admissions'}</button>`:''),
         ]];
       }),
     );
@@ -248,4 +248,5 @@ export function admissionsViews({
     extraApplicationDialog,
   };
 }
+
 
