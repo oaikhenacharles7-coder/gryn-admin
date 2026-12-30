@@ -1,3 +1,4 @@
+import {openCase as allocatableCase} from './student-allocation.mjs';
 import {workspaceIntent,workspaceAuthPath} from './workspace-return.mjs';
 import {installSessionLocation} from './session-location.mjs';
 import {isReconciliationTask,reconciliationMarkup,mountReferralReconciliation} from './referral-reconciliation.mjs';
@@ -718,7 +719,7 @@ function render() {
     alerts();
     return;
   }
-  if (!capabilities.readOnlyPreview && state.staff.some(p=>p.id===actor)) $('#pageactions').insertAdjacentHTML('beforeend',button('Assign referral','assignHistoricalReferral'));
+  if (!capabilities.readOnlyPreview && state.staff.some(p=>p.id===actor)) $('#pageactions').insertAdjacentHTML('beforeend',button('Assign referral / staff','assignHistoricalReferral'));
   if (route === 'payments' && sub === 'office' && $('#officeFinanceContent')) {
     recordPresence();
     alerts();
@@ -1232,7 +1233,7 @@ function canEstimate(){
 async function openHistoricReferralAssignment(){
   await flush();
   if(syncFailed)throw Error('Save pending CRM changes first.');
-  dialog('Assign existing applications to a referral',`<div id="historicReferralAssignment"><p>Enter the exact GII application reference. The assignment applies to every existing application under this student case.</p><label>Application reference<input id="historicReference" autocomplete="off" maxlength="150"></label><button type="button" class="primary" id="historicLookup">Find application</button><div id="historicResult" aria-live="polite"></div></div>`);
+  dialog('Assign staff or link a referral',`<div id="historicReferralAssignment"><p>Enter the exact GII application reference. The assignment applies to every existing application under this student case.</p><label>Application reference<input id="historicReference" autocomplete="off" maxlength="150"></label><button type="button" class="primary" id="historicLookup">Find application</button><div id="historicResult" aria-live="polite"></div></div>`);
   const root=$('#historicReferralAssignment'), result=root.querySelector('#historicResult'),lookup=root.querySelector('#historicLookup');
   lookup.onclick=async()=>{
     const q=root.querySelector('#historicReference').value.trim();if(!q){result.textContent='Enter an application reference.';return;}
@@ -1242,9 +1243,12 @@ async function openHistoricReferralAssignment(){
       if(!r.ok)throw Error(data.error||'Search failed.');
       const a=data.applications.length===1?data.applications[0]:null;
       if(!a){result.textContent='No unique application matches that reference.';return;}
-      if(a.studentPortalLinked){result.textContent='A student portal is already linked to this case. Contact Operations.';return;}
+      const local=state.applications.find(x=>x.id===a.id),lead=local&&state.leads.find(l=>l.id===local.leadId);
+      const staffAction=teamWorkflow(state)&&allocatableCase(local)&&canAssignAdmissions(state,actor,lead)
+        ? '<section class="panel"><strong>'+esc(lead.name)+' · '+esc(a.reference)+'</strong><p>Choose the staff member processing this student’s applications. This keeps referral access unchanged.</p><button type="button" class="primary" data-ops="assignApplication" data-id="'+esc(a.id)+'">Assign to staff</button></section>' : '';
+      if(a.studentPortalLinked){result.innerHTML=staffAction+'<p>A student portal is linked. Contact Operations before sharing with an agent.</p>';return;}
       const old=data.agents.find(p=>p.id===a.referralId)?.name|| (a.referralId?'Existing referral':'Unassigned');
-      result.innerHTML='<p><strong>'+esc(a.student)+'</strong> · '+esc(a.reference)+'</p><p>'+esc(a.school)+' · '+esc(a.course)+'</p><p>Current referral: '+esc(old)+' · '+a.applicationIds.length+' linked application(s)</p><label>New referral<select id="historicTarget"><option value="">Choose referral</option>'+data.agents.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+esc(p.accessStatus)+'</option>').join('')+'</select></label><label><input type="checkbox" id="historicConfirm"> I have verified the student belongs to this referral and confirm sharing all '+a.applicationIds.length+' linked applications and permitted case details.</label><button type="button" class="primary" id="historicSave">Save referral assignment</button><p id="historicFeedback" role="status"></p>';
+      result.innerHTML=staffAction+'<h3>Link external referral</h3><p><strong>'+esc(a.student)+'</strong> · '+esc(a.reference)+'</p><p>'+esc(a.school)+' · '+esc(a.course)+'</p><p>Current referral: '+esc(old)+' · '+a.applicationIds.length+' linked application(s)</p><label>New referral<select id="historicTarget"><option value="">Choose referral</option>'+data.agents.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+esc(p.accessStatus)+'</option>').join('')+'</select></label><label><input type="checkbox" id="historicConfirm"> I have verified the student belongs to this referral and confirm sharing all '+a.applicationIds.length+' linked applications and permitted case details.</label><button type="button" class="primary" id="historicSave">Save referral assignment</button><p id="historicFeedback" role="status"></p>';
       const saveButton=result.querySelector('#historicSave'), feedback=result.querySelector('#historicFeedback');
       saveButton.onclick=async()=>{
         const referralId=result.querySelector('#historicTarget').value;

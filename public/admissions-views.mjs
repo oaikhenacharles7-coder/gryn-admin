@@ -1,3 +1,4 @@
+import {pendingAllocations} from './student-allocation.mjs';
 import {leadQueue} from './lead-priority.mjs';
 import {applicationReference,applicationSearchTerms,studentIdLabel} from './application-identifiers.mjs';
 import { panel, table, esc, badge, button, field, choose, selectOptions, area, $ } from './view-controls.mjs';
@@ -129,7 +130,7 @@ export function admissionsViews({
       <option value="">All platforms</option>${platforms.map(([id, name]) =>
         `<option value="${esc(id)}" ${id === platformFilter ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`;
     const priorities = priorityPanel(apps, leads);
-    const pending=teamWorkflow(state)?[...new Map(apps.filter(a=>!a.historical&&!a.archived&&!a.testRecord&&!a.visaId&&!String(a.id).startsWith('hist26-')&&!['Rejected','Cancelled','Enrolled','Defer'].includes(a.status)&&!admissionOfficer(state,leads.get(a.leadId))&&canAssignAdmissions(state,actor,leads.get(a.leadId))).map(a=>[a.leadId,a])).values()]:[];
+    const pending=pendingAllocations(state,actor,apps,leads);
     const allocation=pending.length?`<details class="panel"><summary>Awaiting Admissions allocation · ${pending.length} students</summary>${pending.map(a=>`<p>${esc(leads.get(a.leadId)?.name)} <button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">Allocate</button></p>`).join('')}</details>`:'';
     const results = allocation+`<div id="results">${appTable(filtered)}</div>`;
     if (!focus) return priorities + panel('Application register', filters() + platform + results);
