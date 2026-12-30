@@ -1,3 +1,5 @@
+import {campaignDialog} from './lead-batch.mjs';
+import {installCalendar} from './staff-calendar.mjs';
 import {openCase as allocatableCase} from './student-allocation.mjs';
 import {workspaceIntent,workspaceAuthPath} from './workspace-return.mjs';
 import {installSessionLocation} from './session-location.mjs';
@@ -680,7 +682,7 @@ function render() {
   if (!canEstimate()) document.querySelector('dialog[data-cost-dialog]')?.close();
   $('#pageactions').innerHTML =
     route === 'leads' && canEdit(state, actor, 'leads')
-      ? button('Marketing form link', 'marketingLink') + button('＋ New lead', 'newLead', '', 'primary')
+      ? button('Marketing form link', 'marketingLink') + (['Owner','Operations','Marketing Team','Relationship Management'].includes(me().accessRole)?button('Import leads','campaignUpload'):'') + button('＋ New lead', 'newLead', '', 'primary')
       : ['Owner', 'Operations', 'Relationship Management', 'Admission Team'].includes(me().accessRole) &&
           ['applications', 'visa'].includes(route)
         ? button(
@@ -1266,6 +1268,13 @@ async function openHistoricReferralAssignment(){
 }
 async function act(action, id, operation) {
   assertRecordAvailable(id);
+  if(action==='campaignUpload'){
+    const user=actor;
+    return campaignDialog({dialog,esc,save:async()=>{await flush();if(syncFailed||user!==actor)throw Error('Reopen after syncing changes.');},apply:data=>{
+      if(actor!==user)return;
+      state=data.state;baseline=structuredClone(state);revision=data.version;$('#dialog').close();render();toast(data.created+' leads imported and assigned.');
+    }});
+  }
   if(action==='assignHistoricalReferral')return openHistoricReferralAssignment();
   if(action==='openStudyCosts'){
     if(!canEstimate())return;
@@ -3181,7 +3190,7 @@ function adminView(...args) {
   return peopleScreen().adminView(...args);
 }
 function profileView(...args) {
-  return peopleScreen().profileView(...args);
+  return '<button type="button" class="primary" data-calendar-open="leave">Leave and relief cover</button>'+peopleScreen().profileView(...args);
 }
 
 function admissionsScreen() {
@@ -3300,7 +3309,7 @@ async function refreshYearEnd(force=false){
 function reportsView(...args) {
  if(reportCfg.type==='mail'&&!reportMailLoading&&reportCfg.mailStatus!=='error')queueMicrotask(refreshReportMail);
  if(isLeadership()&&annualArchive.key!==annualKey())queueMicrotask(()=>refreshYearEnd());
- return (isLeadership()?yearEndPanel(annualArchive.key===annualKey()?annualArchive:{status:'loading'}):'')+reportsScreen().reportsView(...args);
+ return (isLeadership()?'<button type="button" class="secondary" data-calendar-open="reports">Weekly and monthly performance</button>'+yearEndPanel(annualArchive.key===annualKey()?annualArchive:{status:'loading'}):'')+reportsScreen().reportsView(...args);
 }
 document.addEventListener('click',e=>{
  const refresh=e.target.closest('[data-year-end-refresh]');if(refresh&&isLeadership()){e.preventDefault();refreshYearEnd(true);return;}
@@ -3332,3 +3341,5 @@ document.addEventListener('gryn:form-restored',e=>{
 
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-report-group]');if(!b)return;const select=document.querySelector('[data-report="type"]');if(select){select.value=b.dataset.reportGroup;select.dispatchEvent(new Event('change',{bubbles:true}));}});
+
+installCalendar({dialog,toast,flush,failed:()=>syncFailed,actor:()=>actor});
