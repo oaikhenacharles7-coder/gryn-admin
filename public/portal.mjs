@@ -11,7 +11,8 @@ import {serviceDesk} from './client-replies.mjs';
 import { watchInbox } from './inbox-alerts.mjs';
 import {liveAttention, attentionList, reviewItem} from './live-attention.mjs';
 import { $, esc, button, badge, table, panel, selectOptions, field, choose, area } from './view-controls.mjs';
-import { reportsViews } from './reports-views.mjs';
+import { reportsViews } from './reports-views.mjs?v=yearend1230';
+import {yearEndPanel,yearEndCSV} from './year-end-report.mjs?v=yearend1230';
 import { visaViews } from './visa-views.mjs';
 import { admissionsViews } from './admissions-views.mjs';
 import { peopleViews } from './people-views.mjs';
@@ -97,7 +98,7 @@ import {
   audit,
   setMenuRestrictions,
 } from './enterprise.mjs';
-import { buildReport } from './reports.mjs';
+import { buildReport } from './reports.mjs?v=yearend1230';
 import { exportReport, downloadBlob } from './report-export.mjs?v=start2';
 import { fileStore, prepareDocument } from './document-store.mjs?v=start2';
 let dashboardPeriod = 'month',
@@ -3282,10 +3283,27 @@ async function refreshReportMail(){
   const data=await res.json();reportCfg.mailRows=data.mail||[];reportCfg.mailStatus='ready';reportMailKey=key;
  }catch{reportCfg.mailStatus='error';reportMailKey=key;}finally{reportMailLoading=false;if(route==='reports'&&reportCfg.type==='mail')render();}
 }
+let annualArchive={status:'loading',data:null,key:''},annualRequest='';
+function annualKey(){return String(actor)+'|'+taskDay()}
+async function refreshYearEnd(force=false){
+ if(!isLeadership()||route!=='reports')return;
+ const key=annualKey();if(annualRequest===key||!force&&annualArchive.key===key)return;
+ annualRequest=key;annualArchive={status:'loading',data:null,key};
+ try{const response=await fetch('/api/gryn/year-end',{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('Archive unavailable');const data=await response.json();if(annualKey()===key&&isLeadership())annualArchive={status:'ready',data,key};}
+ catch{if(annualKey()===key&&isLeadership())annualArchive={status:'error',data:null,key};}
+ finally{if(annualRequest===key)annualRequest='';if(route==='reports'&&annualKey()===key&&isLeadership())render();}
+}
 function reportsView(...args) {
  if(reportCfg.type==='mail'&&!reportMailLoading&&reportCfg.mailStatus!=='error')queueMicrotask(refreshReportMail);
- return reportsScreen().reportsView(...args);
+ if(isLeadership()&&annualArchive.key!==annualKey())queueMicrotask(()=>refreshYearEnd());
+ return (isLeadership()?yearEndPanel(annualArchive.key===annualKey()?annualArchive:{status:'loading'}):'')+reportsScreen().reportsView(...args);
 }
+document.addEventListener('click',e=>{
+ const refresh=e.target.closest('[data-year-end-refresh]');if(refresh&&isLeadership()){e.preventDefault();refreshYearEnd(true);return;}
+ const button=e.target.closest('[data-year-end-export]');if(!button||!isLeadership()||annualArchive.key!==annualKey())return;
+ const report=annualArchive.data?.reports?.find(r=>String(r.year)===button.dataset.yearEndExport);if(!report)return;
+ const file=new Blob([yearEndCSV(report)],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download='GRYN_Year_End_'+report.year+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
 
 document.addEventListener('change',event=>{if(event.target.matches('form[data-form="createExternalAccount"] [name="accountType"]')){const panel=event.target.form.querySelector('[data-agent-team]');if(panel)panel.hidden=event.target.value==='student';}});
 

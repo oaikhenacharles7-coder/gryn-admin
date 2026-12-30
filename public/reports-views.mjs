@@ -1,7 +1,7 @@
 import { panel, selectOptions, esc, button, table } from './view-controls.mjs';
 import { renderReportCharts } from './report-charts.mjs?v=start2';
 import { APP_STATUSES, VISA_STATUSES, scoped } from './enterprise.mjs';
-import { REPORTS, buildReport } from './reports.mjs';
+import { REPORTS, buildReport } from './reports.mjs?v=yearend1230';
 
 export const REPORT_GROUPS={
  'Admissions & recruitment':['leads','platform','staff','converted','closed','unattended','applications','visa','followups','documents'],
@@ -62,7 +62,7 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
               })
               .join('')
           : ''
-      }<label>Year<input type="number" min="2000" max="2100" data-report="year" value="${esc(reportCfg.year || '')}"></label><label>From<input type="date" data-report="from"  value="${reportCfg.from}"></label><label>To<input type="date" data-report="to" value="${reportCfg.to}"></label></div><div class="panel-head"><h2>${esc(r.title)} · ${r.rows.length} records</h2><div class="exports">${button('Print', 'printReport')}${button('PDF summary', 'reportExport','pdf-summary')}${['pdf', 'docx', 'xlsx', 'csv'].map((f) => button(f.toUpperCase(), 'reportExport', f)).join('')}</div></div>${reportCfg.type==='mail'&&reportCfg.mailStatus!=='ready'?'<p role="status">'+esc(reportCfg.mailStatus==='error'?'Email activity unavailable. Select the report again to retry.':'Loading recorded email activity (last 30 days if no dates selected)…')+'</p>':renderReportCharts(r)}<details class="bi-records" open><summary>View detailed records (${r.rows.length})</summary>${table(
+      }<label>Activity year<input type="number" min="2000" max="2100" data-report="year" value="${esc(reportCfg.year || '')}"></label>${reportCfg.type==='applications'?`<label>Intake year<input type="number" min="2000" max="2100" data-report="intakeYear" value="${esc(reportCfg.intakeYear || '')}"></label>`:''}<label>From<input type="date" data-report="from"  value="${reportCfg.from}"></label><label>To<input type="date" data-report="to" value="${reportCfg.to}"></label></div><div class="panel-head"><h2>${esc(r.title)} · ${r.rows.length} records</h2><div class="exports">${button('Print', 'printReport')}${button('PDF summary', 'reportExport','pdf-summary')}${['pdf', 'docx', 'xlsx', 'csv'].map((f) => button(f.toUpperCase(), 'reportExport', f)).join('')}</div></div>${reportCfg.type==='mail'&&reportCfg.mailStatus!=='ready'?'<p role="status">'+esc(reportCfg.mailStatus==='error'?'Email activity unavailable. Select the report again to retry.':'Loading recorded email activity (last 30 days if no dates selected)…')+'</p>':renderReportCharts(r)}<details class="bi-records" open><summary>View detailed records (${r.rows.length})</summary>${table(
         r.headers,
         r.rows.map((row) => row.map(esc)),
       )}</details>`,
