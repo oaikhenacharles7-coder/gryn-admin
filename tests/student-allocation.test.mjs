@@ -17,3 +17,10 @@ test('ineligible officers, unrelated users, drafts and terminal cases',()=>{
  delete s.applications[0].proceededAt;s.applications[1].status='Cancelled';
  assert.equal(pendingAllocations(s,'ops',s.applications).length,0);
 });
+test('completed referral assignments move to officer follow-up only for the confirmed application set',()=>{
+ const s=fixture(),l=s.leads[0];Object.assign(l,{referralHistorySharedAt:'2026-12-30',referralHistorySharedBy:'ops',referralSharedApplicationIds:['one','two']});
+ const list=(linked=false)=>pendingAllocations(s,'ops',s.applications,undefined,linked);
+ assert.equal(list().length,0);assert.equal(list(true).length,1);
+ l.referralSharedApplicationIds.pop();assert.equal(list().length,1);assert.equal(list(true).length,0);
+ assignAdmissionOwner(s,l,'a','ops','2026-12-30');assert.equal(list().length+list(true).length,0);
+});

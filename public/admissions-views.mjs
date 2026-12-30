@@ -132,7 +132,9 @@ export function admissionsViews({
     const priorities = priorityPanel(apps, leads);
     const pending=pendingAllocations(state,actor,apps,leads);
     const allocation=pending.length?`<details class="panel"><summary>Awaiting Admissions allocation · ${pending.length} students</summary>${pending.map(a=>`<p>${esc(leads.get(a.leadId)?.name)} <button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">Allocate</button></p>`).join('')}</details>`:'';
-    const results = allocation+`<div id="results">${appTable(filtered)}</div>`;
+    const linked=pendingAllocations(state,actor,apps,leads,true);
+    const handoffs=linked.length?`<details class="panel"><summary>Referral linked · choose processing officer · ${linked.length}</summary><p>The referral is recorded. Choose who will process each student’s applications.</p>${linked.map(a=>`<p>${esc(leads.get(a.leadId)?.name)} <button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">Assign staff</button></p>`).join('')}</details>`:'';
+    const results = allocation+handoffs+`<div id="results">${appTable(filtered)}</div>`;
     if (!focus) return priorities + panel('Application register', filters() + platform + results);
     return `<section class="panel register-surface" aria-label="Application register">
       <div class="register-header"><div><h2>Application register</h2><p>${apps.length} applications · ${new Set(apps.map(a => a.leadId)).size} students in your view</p></div></div>

@@ -5,12 +5,18 @@ export function caseForLead(s,l){
  const cases=s.applications.filter(a=>a.leadId===l.id);
  return cases.find(a=>a.id===l.applicationId&&openCase(a))||cases.find(openCase)||cases.find(a=>a.id===l.applicationId)||cases[0];
 }
-export function pendingAllocations(s,actor,apps,leads=new Map(s.leads.map(l=>[l.id,l]))){
+export function pendingAllocations(s,actor,apps,leads=new Map(s.leads.map(l=>[l.id,l])),linked=false){
  if(!teamWorkflow(s))return [];
- const pending=new Map();
+ const pending=new Map(),confirmed=new Set();
  for(const a of apps){
   const l=leads.get(a.leadId);
-  if(l&&isApplication(a)&&openCase(a)&&!pending.has(l.id)&&!admissionOfficer(s,l)&&canAssignAdmissions(s,actor,l))pending.set(l.id,a);
+  if(l&&isApplication(a)&&openCase(a)&&!admissionOfficer(s,l)&&canAssignAdmissions(s,actor,l)){
+   const shared=l.referralId&&l.referralHistorySharedAt&&l.referralHistorySharedBy&&Array.isArray(l.referralSharedApplicationIds)&&l.referralSharedApplicationIds.includes(a.id);
+   if(!shared||!pending.has(l.id)){
+    pending.set(l.id,a);
+    if(shared)confirmed.add(l.id);else confirmed.delete(l.id);
+   }
+  }
  }
- return [...pending.values()];
+ return [...pending.values()].filter(a=>confirmed.has(a.leadId)===linked);
 }

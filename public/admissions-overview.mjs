@@ -13,6 +13,7 @@ export function admissionsOverview(state,apps,submitted,leads,followups,allowed,
  const stages=[['Submitted',statuses.filter(a=>a.status==='Application submitted')],['Offers',statuses.filter(a=>/^Offer received/i.test(a.status))],['Enrolments',statuses.filter(a=>a.status==='Enrolled')]];
  const lists=[
   ...(teamWorkflow(state)&&actor?[['Awaiting Admissions allocation',pendingAllocations(state,actor,live,leads).map(a=>({...row(a),detail:'Assign staff · '+row(a).detail})),'allocate']]:[]),
+  ...(teamWorkflow(state)&&actor?[['Referral linked · choose processing officer',pendingAllocations(state,actor,live,leads,true).map(a=>({...row(a),detail:'Assign staff · '+row(a).detail})),'allocate']].filter(x=>x[1].length):[]),
   ...(allowed.includes('leads')?[['Overdue follow-ups',followups,'lead']]:[]),
   ['Document corrections',pending.filter(a=>a.complianceApproval?.status==='Returned for correction').map(row),'app'],
   ['Ready to submit',pending.filter(a=>a.complianceApproval?.status!=='Returned for correction'&&(directApplication(state,a)||approvalCurrent(state,a)||!complianceRequired(state))).map(row),'app']
