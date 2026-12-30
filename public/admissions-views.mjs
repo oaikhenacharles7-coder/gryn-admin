@@ -1,3 +1,4 @@
+import {pendingAllocations} from './student-allocation.mjs';
 import {leadQueue} from './lead-priority.mjs';
 import {applicationReference,applicationSearchTerms,studentIdLabel} from './application-identifiers.mjs';
 import { panel, table, esc, badge, button, field, choose, selectOptions, area, $ } from './view-controls.mjs';
@@ -129,9 +130,11 @@ export function admissionsViews({
       <option value="">All platforms</option>${platforms.map(([id, name]) =>
         `<option value="${esc(id)}" ${id === platformFilter ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`;
     const priorities = priorityPanel(apps, leads);
-    const pending=teamWorkflow(state)?[...new Map(apps.filter(a=>!a.historical&&!a.archived&&!a.testRecord&&!a.visaId&&!String(a.id).startsWith('hist26-')&&!['Rejected','Cancelled','Enrolled','Defer'].includes(a.status)&&!admissionOfficer(state,leads.get(a.leadId))&&canAssignAdmissions(state,actor,leads.get(a.leadId))).map(a=>[a.leadId,a])).values()]:[];
+    const pending=pendingAllocations(state,actor,apps,leads);
     const allocation=pending.length?`<details class="panel"><summary>Awaiting Admissions allocation · ${pending.length} students</summary>${pending.map(a=>`<p>${esc(leads.get(a.leadId)?.name)} <button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">Allocate</button></p>`).join('')}</details>`:'';
-    const results = allocation+`<div id="results">${appTable(filtered)}</div>`;
+    const linked=pendingAllocations(state,actor,apps,leads,true);
+    const handoffs=linked.length?`<details class="panel"><summary>Referral linked · choose processing officer · ${linked.length}</summary><p>The referral is recorded. Choose who will process each student’s applications.</p>${linked.map(a=>`<p>${esc(leads.get(a.leadId)?.name)} <button type="button" class="secondary smallbtn" data-ops="assignApplication" data-id="${esc(a.id)}">Assign staff</button></p>`).join('')}</details>`:'';
+    const results = allocation+handoffs+`<div id="results">${appTable(filtered)}</div>`;
     if (!focus) return priorities + panel('Application register', filters() + platform + results);
     return `<section class="panel register-surface" aria-label="Application register">
       <div class="register-header"><div><h2>Application register</h2><p>${apps.length} applications · ${new Set(apps.map(a => a.leadId)).size} students in your view</p></div></div>
