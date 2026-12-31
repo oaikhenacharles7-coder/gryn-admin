@@ -1,5 +1,6 @@
 import { $, panel, button, table, esc, badge, field, choose, selectOptions, area } from './view-controls.mjs';
 import { paymentOverview } from './payment-overview.mjs?v=payments1231';
+import {financeDashboard} from './finance-dashboard.mjs?v=finance1231';
 import { mountOfficeFinance } from './office-finance.mjs';
 import { entryDate } from './personal-workspace.mjs';
 import { CURRENCIES, PURPOSES, visiblePayment, canEdit, profit, taskDay } from './enterprise.mjs';
@@ -14,6 +15,7 @@ export function financeViews({
   state,
   financeCurrency,
   financeMonth,
+  financeDashboardFilters={},
   paymentSearch='',paymentPurpose='',
   actor,
   appBy,
@@ -82,7 +84,7 @@ export function financeViews({
       `<div class="subnav">${tabs.map(([k, t]) => `<button data-sub="${k}" class="${sub === k ? 'active' : ''}">${t}</button>`).join('')}</div>` +
       {
         overview: () =>
-          paymentOverview(state, {
+          !isHR()?financeDashboard(state,{actor,filters:financeDashboardFilters,anchor:financeMonth,currencies:Object.keys(CURRENCIES)}):paymentOverview(state, {
             currency: financeCurrency,
             month: financeMonth,
             role: me().accessRole,

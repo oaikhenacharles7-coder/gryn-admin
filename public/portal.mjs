@@ -19,7 +19,8 @@ import {yearEndPanel,yearEndCSV} from './year-end-report.mjs?v=yearend1230';
 import { visaViews } from './visa-views.mjs';
 import { admissionsViews } from './admissions-views.mjs';
 import { peopleViews } from './people-views.mjs';
-import { financeViews } from './finance-views.mjs?v=payments1231';
+import { financeViews } from './finance-views.mjs?v=finance1231';
+import {financeDashboardExport} from './finance-dashboard.mjs?v=finance1231';
 import {paymentSection,isConfirmedReceipt} from './payment-records.mjs?v=payments1231';
 import './document-sharing.mjs';
 import { dashboardPage } from './dashboard-page.mjs';
@@ -175,6 +176,7 @@ let route = launchEstimator?'dashboard':location.hash.slice(1) || 'dashboard',
   reportCfg = { type: 'leads', from: '', to: '', staffId: '', status: '', source: '' },
   financeCurrency = 'NGN',
   financeMonth = taskDay().slice(0, 7),
+  financeDashboardFilters = {period:'all',anchor:financeMonth,currency:'',intake:'',intakeYear:'',staffId:'',agentId:''},
   paymentSearch = '', paymentPurpose = '',
   sessionVersion = who(state, actor).sessionVersion || 0,
   toastHandle,
@@ -1764,6 +1766,11 @@ async function act(action, id, operation) {
     if (id === 'pdf') return exportReport('pdf', r.title, r.headers, r.rows);
     return exportReport(id, r.title, r.headers, r.rows);
   }
+  if(action==='financeDashboardReset'){financeDashboardFilters={period:'all',anchor:financeMonth,currency:'',intake:'',intakeYear:'',staffId:'',agentId:''};return render();}
+  if(action==='financeDashboardExport'){
+    if(!pages(state,actor).includes('payments')||isHR())throw Error('This finance report is not available to your role.');
+    const r=financeDashboardExport(state,actor,financeDashboardFilters,id);return exportReport('csv',r.title,r.headers,r.rows);
+  }
   if (action === 'financeExport') {
     return exportReport(
       id,
@@ -2619,6 +2626,9 @@ document.addEventListener('change', (e) => {
       if(['from','to','year','type'].includes(e.target.dataset.report)){reportCfg.mailStatus='loading';reportMailKey='';}
       return render();
     }
+    if(e.target.dataset.financeFilter){
+      const k=e.target.dataset.financeFilter;if(Object.hasOwn(financeDashboardFilters,k)){financeDashboardFilters[k]=e.target.value;return render();}
+    }
     if (e.target.id === 'paymentChartCurrency') {
       financeCurrency = e.target.value;
       return render();
@@ -3116,6 +3126,7 @@ function financeScreen() {
     state,
     financeCurrency,
     financeMonth,
+    financeDashboardFilters,
     paymentSearch,paymentPurpose,
     actor,
     appBy,
