@@ -23,7 +23,8 @@ import { financeViews } from './finance-views.mjs?v=finance1231';
 import {financeDashboardExport} from './finance-dashboard.mjs?v=finance1231';
 import {paymentSection,isConfirmedReceipt} from './payment-records.mjs?v=payments1231';
 import './document-sharing.mjs';
-import { dashboardPage } from './dashboard-page.mjs';
+import { dashboardPage } from './dashboard-page.mjs?v=dashboardstate1231';
+import { createDashboardViewState } from './dashboard-view-state.mjs';
 import { feature, placeholder, mountPage } from './feature-loader.mjs';
 import { activityClient, capabilities, stateWriter } from './workspace-client.mjs';
 const writeState = stateWriter(),
@@ -529,7 +530,7 @@ async function pullState(force) {
     revision = data.version;
     fingerprints = data.blocks || '';
     fingerprintBase = baseline;
-    if (changed && !(presenceOnly && !['monitor', 'staff', 'dashboard'].includes(route))) {
+    if (changed && !(presenceOnly && !['monitor', 'staff'].includes(route))) {
       fromStorage = true;
       try {
         render();
@@ -652,7 +653,12 @@ function visibleComplianceApps(){
     return l&&visibleLead(state,actor,l)&&(isApplication(a)||l.caseDocuments?.some(d=>d.id&&!d.internal));
   });
 }
+const dashboardView = createDashboardViewState($('#content'));
 function render() {
+  const snapshot = dashboardView.beforeRender(actor, route);
+  try { renderWorkspace(); } finally { dashboardView.afterRender(actor, route, snapshot); }
+}
+function renderWorkspace() {
   mountDeviceAlerts({root:'/api/gryn',actor,anchor:$('#signout'),toast});
   positionMailNotices(null);
   setAvatarDirectory(state.avatarDirectory || []);
@@ -802,6 +808,7 @@ function render() {
     const queue = document.createElement('details');
     queue.className = 'panel';
     queue.dataset.workflowQueue = '';
+    if (route === 'dashboard') queue.dataset.dashboardSection = 'work-queue';
     queue.innerHTML = '<summary>Work queue · Due dates and follow-ups</summary><div></div>';
     const focusQueue = $('[data-focus-queue]');
     if (focusQueue) {

@@ -1,0 +1,54 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Dashboard expansion regression</title></head><body>
+<div style="height:300px"></div><main id="content"></main><div style="height:2200px"></div><output id="test-result">RUNNING</output>
+<script type="module">
+import {createDashboardViewState} from '../public/dashboard-view-state.mjs';
+import {dashboardPage} from '../public/dashboard-page.mjs';
+import {migrate,who} from '../public/enterprise.mjs';
+import {freshState} from '../public/workflow.mjs';
+import {lagosDay} from '../public/dashboard-summary.mjs';
+const root=document.querySelector('#content'), result=document.querySelector('#test-result');
+const state=migrate(freshState());
+Object.assign(state,{referrals:[],audit:[],notices:[],settings:{},visas:[],payments:[],tasks:[],issues:[]});
+const test=(condition,label)=>{if(!condition)throw Error(label);};
+const keys=()=>[...root.querySelectorAll('details')].map(d=>d.dataset.dashboardSection);
+const section=key=>[...root.querySelectorAll('details')].find(d=>d.dataset.dashboardSection===key);
+const page=actor=>dashboardPage({state,actor,dashboardPeriod:'month',dashboardDate:lagosDay(),addon:{tasksPanel:()=>''},ops:{newsPanel:()=>''},me:()=>who(state,actor),isLeadership:()=>['demo-owner','demo-ops'].includes(actor),isHR:()=>actor==='demo-hr',leadTable:()=>'',myNotices:()=>[],staffName:()=>'',focus:true,queue:true})+'<details data-dashboard-section="work-queue"><summary>Work queue</summary><div>Work</div></details>';
+const view=createDashboardViewState(root);
+const render=(actor,route='dashboard')=>{const snapshot=view.beforeRender(actor,route);root.innerHTML=route==='dashboard'?page(actor):'<p>Other page</p>';view.afterRender(actor,route,snapshot);};
+try {
+ for(const actor of ['demo-owner','demo-ops','demo-rm','staff-1','demo-marketing','demo-hr']){
+  render(actor); const ids=keys(); test(ids.length>0&&ids.every(Boolean)&&new Set(ids).size===ids.length,'All details have unique identities: '+actor);
+ }
+ render('demo-owner');
+ const opened=['reports','stage:Submitted','attention:Ready to submit','period-submissions','executive:Overdue staff tasks','work-queue'];
+ for(const key of opened){test(section(key),'Missing '+key);section(key).open=true;}
+ section('stage:Offers').open=false;
+ section('reports').querySelector('summary').focus({preventScroll:true});
+ scrollTo(0,250);
+ // Re-render with unrelated updated data and changed counts, just as synchronization does.
+ state.tasks.push({id:'test-task',text:'Regression case',staffId:'demo-owner',day:'2020-01-01',done:false});
+ for(let i=0;i<3;i++){
+  render('demo-owner');
+  test(opened.every(key=>section(key).open),'Nested sections remain open on refresh '+i);
+  test(!section('stage:Offers').open,'Closed section remains closed');
+  test(Math.abs(scrollY-250)<=1,'Scroll position retained: '+scrollY);
+  test(document.activeElement===section('reports').querySelector('summary'),'Keyboard focus retained');
+ }
+ test(section('executive:Overdue staff tasks').textContent.includes('Regression case'),'Live figures and records refresh');
+ section('reports').open=false;
+ render('demo-owner'); test(!section('reports').open,'Manual collapse survives refresh');
+ section('reports').open=true;
+ render('demo-owner','leads');
+ render('demo-owner');test(section('reports').open,'Navigation retains preference');
+ render('demo-ops');test(!section('reports').open,'Account preferences isolated');
+ render('demo-owner');test(section('reports').open,'Returning account retains preference');
+ const newView=createDashboardViewState(root);root.innerHTML=page('demo-owner');newView.afterRender('demo-owner','dashboard',null);
+ test(section('reports').open&&section('work-queue').open,'Page re-open restores saved preference');
+ const blockedStorage={get localStorage(){throw Error('blocked')},scrollX:0,scrollY:0,scrollTo(){}};
+ const privateView=createDashboardViewState(root,blockedStorage);
+ privateView.afterRender('storage-blocked','dashboard',null);section('reports').open=true;
+ const snap=privateView.beforeRender('storage-blocked','dashboard');root.innerHTML=page('demo-owner');privateView.afterRender('storage-blocked','dashboard',snap);
+ test(section('reports').open,'Storage-disabled browser keeps in-tab preference');
+ result.textContent='PASS: all six role layouts, nested sections, changing data, scroll, focus, collapse, navigation, account separation, page reopen, storage disabled';
+} catch(error) { result.textContent='FAIL: '+error.message; }
+</script></body></html>

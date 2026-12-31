@@ -1,7 +1,7 @@
 import { goBtn, panel, table, button, empty, esc } from './view-controls.mjs';
 import { pages, metrics, who, taskDay } from './enterprise.mjs';
 import { dashboardSummary } from './dashboard-summary.mjs';
-import { visualDashboard } from './visual-dashboard.mjs';
+import { visualDashboard } from './visual-dashboard.mjs?v=dashboardstate1231';
 import { stageOverview } from './operational-summary.mjs';
 import { focusDashboard } from './focus-dashboard.mjs';
 import { liveAttention } from './live-attention.mjs';
@@ -41,7 +41,7 @@ export function dashboardPage({
     const linked=new Set(records.map(l=>l.id));
     const apps=m.apps.filter(a=>linked.has(a.leadId)).length;
     const open=state.tasks.filter(t=>t.staffId===member.id&&!t.done).length;
-    return `<details class="team-work"><summary style="cursor:pointer;padding:12px 0"><strong>${esc(member.name)}</strong> · ${records.length} leads · ${apps} applications · ${open} open tasks</summary>${goBtn('Team tasks','tasks')}${records.length?records.map(l=>`<div class="issueitem">${esc(l.name)} ${button('Student 360°','student360',l.id,'secondary smallbtn')}</div>`).join(''):empty('No linked cases.')}</details>`;
+    return `<details class="team-work" data-dashboard-section="team:${esc(member.id)}"><summary style="cursor:pointer;padding:12px 0"><strong>${esc(member.name)}</strong> · ${records.length} leads · ${apps} applications · ${open} open tasks</summary>${goBtn('Team tasks','tasks')}${records.length?records.map(l=>`<div class="issueitem">${esc(l.name)} ${button('Student 360°','student360',l.id,'secondary smallbtn')}</div>`).join(''):empty('No linked cases.')}</details>`;
   }).join('')+'<p class="hint">Shared cases appear under each assigned team member. Dashboard totals count them once.</p>') : '';
   const front = focus ? focusDashboard({ metrics:m, name:me().name, queue, allowed:pages(state,actor), tasks:state.tasks, actor }) : '';
   const original = `<div class="dashboard-home">${visualDashboard({ state, actor, period: dashboardPeriod, day: dashboardDate, metrics: m, allowed: pages(state, actor) })}<div class="columns dashboard-columns"><div class="dashboard-work">${addon.tasksPanel()}${role === 'Management' ? '' : panel('Recent leads', leadTable(m.leads.slice(0, 5)), goBtn('View register →', 'leads'))}${role === 'Management' ? '' : stageOverview(m.apps)}${panel('Latest activity', auditTable(state.audit.filter((a) => isLeadership() || a.actorId === actor || (isHR() && ['Staff', 'HR', 'appraisal', 'query', 'disbursement'].some((k) => a.action.toLowerCase().includes(k.toLowerCase())))).slice(0, 8)))}</div><div class="dashboard-sidebar">${ops.newsPanel()}${role === 'Owner' ? '' : panel('Attention desk', `<button type="button" data-act="attention" data-id="cases">Open cases requiring attention</button><div class="step"><span class="stepnum">${queue?.followups?.length??m.overdue}</span><div><strong>Follow-ups overdue</strong><button type="button" data-act="attention" data-id="followups">Open overdue cases</button><small>Submitted applications use their recorded follow-up deadlines. Other active stages use the five-day default.</small></div></div><div class="step"><span class="stepnum">${myNotices().length}</span><div><strong>Mandatory messages</strong><small>Owner messages require acknowledgement.</small></div></div><div class="inline-actions">${button('Log an issue', 'newIssue')}</div>`)}${panel(
@@ -72,7 +72,7 @@ export function dashboardPage({
       .join('') || empty('No unresolved issues in this view.'),
   )}${panel('Your role focus', `<p class="section-source">${duties[role]}<br>Reports and records are scoped to your role. Your account opens only its assigned platform.</p>`)}</div></div><div class="dashboard-outcomes">${performancePanel()}</div></div>`;
   return focus
-    ? front + team + '<details class="panel focus-more"><summary>Dashboard reports and activity</summary><div>' + original + '</div></details>'
+    ? front + team + '<details class="panel focus-more" data-dashboard-section="reports"><summary>Dashboard reports and activity</summary><div>' + original + '</div></details>'
     : team + original;
   function auditTable(rows) {
     return table(

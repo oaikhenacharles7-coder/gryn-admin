@@ -1,5 +1,5 @@
 import {followupState} from './followup-state.mjs';
-import {admissionsOverview} from './admissions-overview.mjs';
+import {admissionsOverview} from './admissions-overview.mjs?v=dashboardstate1231';
 import {periodBounds,lagosDay} from './dashboard-summary.mjs';
 import {E} from './visual-charts.mjs';
 
@@ -20,7 +20,7 @@ export function executiveDashboard({state, actor, metrics, allowed, period, day}
   const leadCohort = new Set(periodLeads.map(lead => lead.id));
   const cohortApplicants = new Set(metrics.apps.filter(app => leadCohort.has(app.leadId) && Date.parse(app.submittedAt) <= now && Date.parse(app.submittedAt) >= Date.parse(leads.get(app.leadId).createdAt)).map(app => app.leadId));
   function records(title, rows, note, value = rows.length) {
-    return `<details class="panel"><summary><strong>${E(title)}<span class="metric-separator"> · </span><span class="metric-value">${E(value)}</span></strong></summary><p class="hint">${E(note)}</p>${rows.map(([name, detail, action, id]) => `<div class="issueitem"><strong>${E(name || 'Name unavailable')}</strong> · ${E(detail)} ${action ? `<button type="button" class="secondary smallbtn" data-act="${E(action)}" data-id="${E(id)}">Open record</button>` : ''}</div>`).join('') || '<p>No matching records.</p>'}</details>`;
+    return `<details class="panel" data-dashboard-section="executive:${E(title)}"><summary><strong>${E(title)}<span class="metric-separator"> · </span><span class="metric-value">${E(value)}</span></strong></summary><p class="hint">${E(note)}</p>${rows.map(([name, detail, action, id]) => `<div class="issueitem"><strong>${E(name || 'Name unavailable')}</strong> · ${E(detail)} ${action ? `<button type="button" class="secondary smallbtn" data-act="${E(action)}" data-id="${E(id)}">Open record</button>` : ''}</div>`).join('') || '<p>No matching records.</p>'}</details>`;
   }
   const attention = [], performance = [];
   let overdueRows=[];
