@@ -1,12 +1,12 @@
 import { panel, selectOptions, esc, button, table } from './view-controls.mjs';
-import { renderReportCharts } from './report-charts.mjs?v=start2';
+import { renderReportCharts } from './report-charts.mjs?v=payments1231';
 import { APP_STATUSES, VISA_STATUSES, scoped } from './enterprise.mjs';
-import { REPORTS, buildReport } from './reports.mjs?v=yearend1230';
+import { REPORTS, buildReport } from './reports.mjs?v=payments1231';
 
 export const REPORT_GROUPS={
  'Admissions & recruitment':['leads','platform','staff','converted','closed','unattended','applications','visa','followups','documents'],
  'Activity & communication':['activity','audit','tasks','issues','communication','meetings','work','mail'],
- 'Payments & finance':['payments','revenue','vouchers','invoices','budgets','ledger'],
+ 'Payments & finance':['payments','pendingPayments','revenue','vouchers','invoices','budgets','ledger'],
  'People & HR':['payroll','queries','appraisals']
 };
 const activityTypes=REPORT_GROUPS['Activity & communication'];
@@ -25,7 +25,7 @@ export function reportsViews({ isHR, me, isLeadership, reportCfg, state, actor, 
       'unattended',
       'applications',
       'visa',
-      'payments',
+      'payments','pendingPayments',
       'revenue','followups','documents',...activityTypes,
     ];
   }

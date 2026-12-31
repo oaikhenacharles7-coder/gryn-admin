@@ -14,12 +14,13 @@ import {serviceDesk} from './client-replies.mjs';
 import { watchInbox } from './inbox-alerts.mjs';
 import {liveAttention, attentionList, reviewItem} from './live-attention.mjs';
 import { $, esc, button, badge, table, panel, selectOptions, field, choose, area } from './view-controls.mjs';
-import { reportsViews } from './reports-views.mjs?v=yearend1230';
+import { reportsViews } from './reports-views.mjs?v=payments1231';
 import {yearEndPanel,yearEndCSV} from './year-end-report.mjs?v=yearend1230';
 import { visaViews } from './visa-views.mjs';
 import { admissionsViews } from './admissions-views.mjs';
 import { peopleViews } from './people-views.mjs';
-import { financeViews } from './finance-views.mjs';
+import { financeViews } from './finance-views.mjs?v=payments1231';
+import {paymentSection,isConfirmedReceipt} from './payment-records.mjs?v=payments1231';
 import './document-sharing.mjs';
 import { dashboardPage } from './dashboard-page.mjs';
 import { feature, placeholder, mountPage } from './feature-loader.mjs';
@@ -43,7 +44,7 @@ import { setAvatarDirectory } from './avatars.mjs';
 import { reviewQueue, reviewCount as complianceReviewCount, pendingReviewApps } from './quality-queue.mjs';
 import { workflowPanel, installWorkflowReview } from './workflow-review.mjs';
 import { workflowActive, teamWorkflow, canAssignAdmissions, hasOpenAdmissionsCase } from './workflow-policy.mjs';
-import { mountOfficeOverview } from './payment-overview.mjs';
+import { mountOfficeOverview } from './payment-overview.mjs?v=payments1231';
 import { renderNavigation, renderFocusNavigation, installWorkspaceDesign } from './workspace-design.mjs';
 import { studentProfile, installStudentTabs } from './student-360.mjs';
 import { uploadBatch, showUploadResults } from './upload-batch.mjs';
@@ -54,7 +55,7 @@ import { requestJSON } from './network-retry.mjs?v=start2';
 import { recoverActivityCollision, rebaseChanges, applyChanges, changesBetween } from './state-sync.mjs';
 import {hasBusinessEdits} from './state-sync.mjs';
 import { isolateSaveLanes, containsHeldLane, heldRecord } from './save-lanes.mjs';
-import { paymentApplicationOptions, renderPaymentStudentPicker, mountPaymentStudentSearch, restorePaymentStudentPicker } from './payment-student-search.mjs';
+import { paymentApplicationOptions, renderPaymentStudentPicker, mountPaymentStudentSearch, restorePaymentStudentPicker } from './payment-student-search.mjs?v=payments1231';
 import { requestSignOut } from './session-exit.mjs';
 import { assertVisaSubmission } from './visa-permissions.mjs';
 import { installDocumentPicker } from './document-picker.mjs';
@@ -591,7 +592,7 @@ function myNotices() {
     (n) => n.mandatory && (n.recipientIds || []).includes(actor) && !(n.acknowledgedBy || []).includes(actor),
   );
 }
-function go(to) {
+function go(to, paymentSub) {
   quickList = false;
   if (
     route === 'email' &&
@@ -609,7 +610,7 @@ function go(to) {
   q = '';
   statusFilter = '';
   ownerFilter = '';
-  sub = to === 'payments' ? 'overview' : 'register';
+  sub = to === 'payments' ? (['register','pending'].includes(paymentSub)?paymentSub:'overview') : 'register';
   render();
   $('#sidebar').classList.remove('open');
   window.scrollTo(0, 0);
@@ -1630,7 +1631,7 @@ async function act(action, id, operation) {
     const p = visaPayment(state, actor, id);
     persist();
     $('#dialog').close();
-    go('payments');
+    go('payments',paymentSection(p));
     return paymentDialog(p.id);
   }
   if (action === 'followup') {
@@ -1663,15 +1664,16 @@ async function act(action, id, operation) {
   if (action === 'newPayment') {
     if (!canEdit(state, actor, 'payments')) throw Error('Payment record creation is not available.');
     const options=paymentApplicationOptions(state.applications,state.leads,(l,a)=>visiblePayment(state,actor,l,a)&&canEdit(state,actor,'payments',l),id||'');
-    dialog('Create payment register entry',
+    dialog('New payment request',
       renderPaymentStudentPicker(options)+
       '<div class="formgrid">'+choose('Origin','origin',selectOptions(['application','visa']))+'</div>' ,'newPayment');
     mountPaymentStudentSearch($('#dialogbody'),options);
     return;
   }
   if (action === 'payment') {
-    sub = 'register';
-    go('payments');
+    const p=state.payments.find(p=>p.id===id);
+    if(!p)throw Error('Payment record not found.');
+    go('payments',paymentSection(p));
     return paymentDialog(id);
   }
   if (action === 'goFinance') {
@@ -2269,7 +2271,7 @@ async function submit(form, submitter) {
       if(form.dataset.pendingPaymentId){
         await flush();const created=baseline.payments.find(p=>p.id===form.dataset.pendingPaymentId);
         if(syncFailed||!created){form.dataset.conflictHeld='true';return formError(Error('The earlier payment entry is still awaiting confirmation. Do not create a duplicate.'));}
-        await formNav.saved(form);render();paymentDialog(created.id);return;
+        await formNav.saved(form);go('payments',paymentSection(created));paymentDialog(created.id);return;
       }
       const a=appBy(d.appId);
       if(!a)throw Error('Search and select the correct student application.');
@@ -2292,7 +2294,7 @@ async function submit(form, submitter) {
       persist();
       await flush();
       if(syncFailed||!baseline.payments.some(saved=>saved.id===p.id)){form.dataset.conflictHeld='true';return formError(Error('The new payment entry has not been confirmed. Review the save status before entering receipt details.'));}
-      await formNav.saved(form);render();paymentDialog(p.id);
+      await formNav.saved(form);go('payments','pending');paymentDialog(p.id);
       return;
     } else if (kind === 'payment') {
       const payment = savePayment(state, actor, id, d);
@@ -2474,9 +2476,14 @@ async function submit(form, submitter) {
       showUploadResults(uploadFailures,uploadSaved);
       return;
     }
+    if(kind==='payment'&&route==='payments'){
+      const saved=baseline.payments.find(p=>p.id===id);
+      if(!isConfirmedReceipt(saved))return formError(Error('The receipt has not been confirmed by the server. Review its save status.'));
+      sub='register';paymentSearch='';paymentPurpose='';
+    }
     $('#dialog').close();
     render();
-    toast('Changes saved.');
+    toast(kind==='payment'?'Receipt saved.':'Changes saved.');
     showUploadResults(uploadFailures, uploadSaved);
   } catch (err) {
     for (const fileId of stagedFiles)

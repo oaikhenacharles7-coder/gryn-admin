@@ -1,9 +1,10 @@
 import { $, panel, button, table, esc, badge, field, choose, selectOptions, area } from './view-controls.mjs';
-import { paymentOverview } from './payment-overview.mjs';
+import { paymentOverview } from './payment-overview.mjs?v=payments1231';
 import { mountOfficeFinance } from './office-finance.mjs';
 import { entryDate } from './personal-workspace.mjs';
 import { CURRENCIES, PURPOSES, visiblePayment, canEdit, profit, taskDay } from './enterprise.mjs';
-import {filterPaymentRecords} from './payment-student-search.mjs';
+import {filterPaymentRecords} from './payment-student-search.mjs?v=payments1231';
+import {isConfirmedReceipt,reportedPaymentAmount} from './payment-records.mjs?v=payments1231';
 
 export function financeViews({
   formNav,
@@ -57,7 +58,8 @@ export function financeViews({
           ]
         : [
             ['overview', 'Financial overview'],
-            ['register', 'Payment register'],
+            ['register', 'Confirmed receipts'],
+            ['pending', 'Pending requests'],
             ['office', 'Office finance & documents'],
             ...[
               ['vouchers', 'Vouchers'],
@@ -87,6 +89,7 @@ export function financeViews({
             currencies: Object.keys(CURRENCIES),
           }),
         register: paymentRegister,
+        pending: paymentRegister,
         vouchers: vouchersView,
         payroll: payrollView,
         invoices: invoicesView,
@@ -100,26 +103,35 @@ export function financeViews({
     );
   }
   function paymentRegisterRows(){
-    const ls=state.leads.filter(l=>visiblePayment(state,actor,l)),ps=filterPaymentRecords(state.payments,state.applications,ls,paymentSearch,paymentPurpose),studentMap=new Map(ls.map(l=>[l.id,l]));
-    return '<p class="hint" aria-live="polite">'+ps.length+' matching receipt'+(ps.length===1?'':'s')+'</p>'+
-      table(['Student','Origin / purpose','Amount','Date paid','Revenue staff','Record','Action'],ps.map(p=>{
-        const a=appBy(p.appId),l=studentMap.get(a.leadId);
-        return ['<strong>'+esc(l.name)+'</strong><small>'+esc(a.school||l.school)+'</small><small>'+esc(a.applicationReference||'')+'</small><small>Created '+entryDate(p.createdAt)+'</small>',
-          esc(p.origin||'application')+'<small>'+esc(p.type)+'</small>',money(Math.round(Number(p.amount||0)*100),p.currency)+(p.status==='Awaiting details'&&p.depositWorkbook?.reportedDepositGBP!=null?'<small>Workbook: '+money(Math.round(Number(p.depositWorkbook.reportedDepositGBP)*100),'GBP')+' · receipt confirmation pending</small>':''),esc(p.paidDate||'Awaiting details'),esc(staffName(p.staffId||l.staffId)),badge(p.status||'Legacy'),button('Edit receipt','payment',p.id)];
-      }));
+    const section=sub==='pending'?'pending':'register',pending=section==='pending';
+    const ls=state.leads.filter(l=>visiblePayment(state,actor,l)),studentMap=new Map(ls.map(l=>[l.id,l]));
+    const ps=filterPaymentRecords(state.payments,state.applications,ls,paymentSearch,paymentPurpose,section)
+      .filter(p=>{const a=appBy(p.appId);return a&&visiblePayment(state,actor,studentMap.get(a.leadId),a);});
+    const label=pending?'pending request':'confirmed receipt';
+    const headers=pending?['Student','Origin / purpose','Unconfirmed amount','Requested on','Revenue staff','State','Action']:['Student','Origin / purpose','Amount received','Date paid','Revenue staff','Record','Action'];
+    return '<p class="hint" aria-live="polite">'+ps.length+' matching '+label+(ps.length===1?'':'s')+'</p>'+
+      (ps.length?table(headers,ps.map(p=>{
+        const a=appBy(p.appId),l=studentMap.get(a.leadId),reported=reportedPaymentAmount(p);
+        const unconfirmed=reported&&CURRENCIES[reported.currency]?money(Math.round(reported.amount*100),reported.currency)+'<small>'+esc(reported.source)+' · not confirmed</small>':'Not yet confirmed';
+        const status=pending?(p.status==='Recorded'?'Needs receipt review':p.status||'Awaiting confirmation'):'Recorded';
+        const refund=pending&&(p.refundRequested||p.depositWorkbook?.refundRequested||p.status==='Refund requested')?'<small>Refund requested · not disbursed</small>':'';
+        return ['<strong>'+esc(l.name)+'</strong><small>'+esc(a.school||l.school)+'</small><small>'+esc(a.applicationReference||'')+'</small>',
+          esc(p.origin||'application')+'<small>'+esc(p.type)+'</small>',pending?unconfirmed:money(Math.round(Number(p.amount)*100),p.currency),pending?entryDate(p.createdAt):esc(p.paidDate),esc(staffName(p.staffId||l.staffId)),badge(status)+refund,canEdit(state,actor,'payments',l)?button(pending?'Complete request':'Edit receipt','payment',p.id):'View only'];
+      })):'<p class="hint">'+(pending?'No pending payment requests match these filters.':'No confirmed receipts match these filters.')+'</p>');
   }
   function paymentRegister(){
-    return panel('Application & Visa receipts',
-      '<div class="formgrid"><div class="field"><label for="payment-register-search">Search student name or application reference</label><input type="search" id="payment-register-search" autocomplete="off" maxlength="180" placeholder="Enter student name" value="'+esc(paymentSearch)+'"></div><div class="field"><label for="payment-purpose-filter">Payment purpose</label><select id="payment-purpose-filter"><option value="">All payment purposes</option>'+selectOptions(PURPOSES,paymentPurpose)+'</select></div></div><div id="payment-register-results">'+paymentRegisterRows()+'</div>',
-      button('＋ Payment record','newPayment','','primary'));
+    const pending=sub==='pending';
+    return panel(pending?'Pending payment requests':'Confirmed receipts',
+      '<p class="hint">'+(pending?'Requests awaiting receipt details or verification. Amounts shown here are not included in confirmed receipt totals.':'Only recorded payments with a positive amount and a valid payment date appear here.')+'</p><div class="formgrid"><div class="field"><label for="payment-register-search">Search student name or application reference</label><input type="search" id="payment-register-search" autocomplete="off" maxlength="180" placeholder="Enter student name" value="'+esc(paymentSearch)+'"></div><div class="field"><label for="payment-purpose-filter">Payment purpose</label><select id="payment-purpose-filter"><option value="">All payment purposes</option>'+selectOptions(PURPOSES,paymentPurpose)+'</select></div></div><div id="payment-register-results">'+paymentRegisterRows()+'</div>',
+      canEdit(state,actor,'payments')?button('＋ New payment request','newPayment','','primary'):'');
   }
   function paymentDialog(id) {
     const p = state.payments.find((p) => p.id === id),
       l = state.leads.find((l) => l.id === appBy(p?.appId)?.leadId);
     if (!p || !canEdit(state, actor, 'payments', l)) throw Error('Payment edit not available for this role.');
     dialog(
-      'Payment · ' + l.name,
-      `<div class="info">This records a receipt; no funds are moved. Correcting a posted receipt creates reversal and replacement entries so the ledger stays balanced.</div><div class="formgrid">${field('Amount paid', 'amount', p.amount || '', 'number', true)}${choose(
+      (isConfirmedReceipt(p)?'Receipt · ':'Complete payment request · ') + l.name,
+      `<div class="info">Confirm a receipt only after payment has been received. A saved receipt moves to Confirmed receipts; no funds are moved. Correcting a posted receipt creates reversal and replacement entries so the ledger stays balanced.</div><div class="formgrid">${field('Amount paid', 'amount', p.amount || '', 'number', true)}${choose(
         'Currency',
         'currency',
         Object.entries(CURRENCIES)

@@ -1,3 +1,4 @@
+import {paymentSection} from './payment-records.mjs?v=payments1231';
 // Search only the records the authenticated portal has already been authorised to view.
 // Word-order-independent matching supports partial names and application references.
 const normal=value=>String(value??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -16,11 +17,11 @@ export function paymentApplicationOptions(applications,leads,allowed=()=>true,le
 export function findPaymentApplications(options,query){
  return options.filter(a=>matchesStudentQuery(query,a.student,a.school,a.course,a.reference));
 }
-export function filterPaymentRecords(payments,applications,leads,query='',purpose=''){
+export function filterPaymentRecords(payments,applications,leads,query='',purpose='',section=''){
  const lMap=new Map(leads.map(l=>[l.id,l])),aMap=new Map(applications.map(a=>[a.id,a]));
  return payments.filter(p=>{
   const a=aMap.get(p.appId),l=a&&lMap.get(a.leadId);if(!a||!l)return false;
-  return (!purpose||p.type===purpose)&&matchesStudentQuery(query,l.name,a.school||l.school,a.course||l.course,a.applicationReference,p.reference);
+  return (!section||paymentSection(p)===section)&&(!purpose||p.type===purpose)&&matchesStudentQuery(query,l.name,a.school||l.school,a.course||l.course,a.applicationReference,p.reference);
  });
 }
 // One explicit selection is shared by the text field, dropdown and submitted form.
