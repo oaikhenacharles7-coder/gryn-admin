@@ -568,7 +568,7 @@ function dialog(title, body, form = '', id = '') {
   formNav.beforeOpen();
   $('#dialogtitle').textContent = title;
   $('#dialogbody').innerHTML = form
-    ? `<form data-form="${form}" data-id="${esc(id)}"><div class="feedback" id="formerror"></div>${body}<div class="form-actions">${button('Close', 'close')}<button class="primary" type="submit">Save changes</button>${me().accessRole !== 'Marketing Team' && ['app', 'visa'].includes(form) && !(form === 'app' && appBy(id)?.visaId) ? `<button class="primary" type="submit" data-submit-case ${form === 'app' ? 'hidden' : ''}>${form === 'app' ? 'Confirm submitted in portal' : 'Submit visa'}</button>` : ''}</div></form>`
+    ? `<form data-form="${form}" data-id="${esc(id)}"><div class="feedback" id="formerror"></div>${body}<div class="form-actions">${button('Close', 'close')}<button class="primary" type="submit">Save changes</button>${['app', 'visa'].includes(form) && !(form === 'app' && appBy(id)?.visaId) ? `<button class="primary" type="submit" data-submit-case ${form === 'app' ? 'hidden' : ''}>${form === 'app' ? 'Confirm submitted in portal' : 'Submit visa'}</button>` : ''}</div></form>`
     : body;
   const openedCase=$('#dialogbody').querySelector('form[data-form="app"],form[data-form="visa"]');
   if(openedCase)openedCase.grynInitial={input:Object.fromEntries(new FormData(openedCase)),record:caseFormValues(state,openedCase.dataset.form,openedCase.dataset.id)};
@@ -1112,11 +1112,11 @@ function appDialog(id) {
       'Application status',
       'status',
       selectOptions(APP_STATUSES, a.status),
-      me().accessRole === 'Marketing Team',
+      !edit,
     );
   if (edit)
     body += `<div class="formgrid">${choose('Staff application rating', 'manualRank', '<option value="">Choose rating</option>' + selectOptions(['Green', 'Amber', 'Red'], a.manualRank))}${area('Assessment notes / corrections needed', 'manualNotes', a.manualNotes || '')}${choose('Program', 'program', '<option value="">Choose program</option>' + selectOptions(PROGRAMS, a.program))}${choose('Top-Up qualification route', 'topUpQualification', '<option value="">Choose route</option>' + selectOptions(['HND', 'Third-class BSc'], a.topUpQualification))}${area('Additional admission notes (optional)', 'incompleteDocumentsNote', a.incompleteDocumentsNote || '')}${choose('IELTS required for this institution / destination?', 'englishRequired', selectOptions(['Not confirmed', 'Yes', 'No'], a.englishRequired || 'Not confirmed'))}${ops.schoolField(a.school || l.school)}${field('Course', 'course', a.course || l.course)}${ops.countryField(a.country || l.country)}${ops.intakeFields({ ...l, ...a })}${field('Passport number', 'passportNumber', a.passportNumber || l.passportNumber || '')}${choose('Travelling with dependants', 'dependentStatus', '<option value="">Choose</option>' + selectOptions(['Yes', 'No'], a.dependentStatus || l.dependentStatus))}${area('Application details / next action', 'applicationNotes', a.applicationNotes || '')}${choose('Any previous visa refusals?', 'refusalHistory', '<option value="">Select Yes or No</option>' + selectOptions(['Yes', 'No'], a.refusalHistory || l.refusalHistory))}${area('Refusal details: country, date and reason', 'refusalDetails', a.refusalDetails || '')}<label class="field full"><span><input type="checkbox" name="refusalDeclaration" ${a.refusalDeclaration ? 'checked' : ''}> I confirm the visa refusal history has been asked, recorded and checked.</span></label></div><p class="info">Payment receipts must be uploaded from the Payment register. Selecting Deposit paid creates its Tuition deposit entry automatically.</p><div class="docbox"><label for="files">Supporting documents</label><input id="files" name="files" type="file" accept=".pdf,.png,.jpg,.jpeg,.docx" multiple><p class="hint">JPG and PNG images automatically become PDFs. Up to 10 MB per file. You can select files in several batches. Choose Conditional offer or Unconditional offer for an offer letter; the CRM will attempt to capture its university student ID after saving. Review each file category before saving.</p><div id="bulkCategories"></div></div>`;
-  if (edit && !a.visaId && me().accessRole !== 'Marketing Team') body += handoffMarkup(state, l.school);
+  if (edit && !a.visaId) body += handoffMarkup(state, l.school);
   if(teamWorkflow(state)&&hasOpenAdmissionsCase(state,baseLead)&&canAssignAdmissions(state,actor,baseLead)) body += `<button type="button" class="secondary" data-ops="assignApplication" data-id="${esc(a.id)}">Allocate / transfer Admissions</button>`;
   body += workflowPanel(state, actor, a);
   body += '<div id="applicationChecklist">' + applicationChecklist(a) + '</div>';
@@ -1160,7 +1160,7 @@ function appDialog(id) {
         );
     });
   const savedOffers=(a.documents||[]).filter(d=>['Conditional offer','Unconditional offer'].includes(d.category));
-  if(edit&&me().accessRole!=='Marketing Team'&&savedOffers.length){
+  if(edit&&savedOffers.length){
     const section=document.createElement('section');
     section.className='panel';
     section.innerHTML=`<details><summary>Confirm student ID from saved offer</summary><label>Offer letter<select data-id-offer>${savedOffers.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} · ${esc(d.category)}</option>`).join('')}</select></label><label>University student ID<input data-id-value maxlength="32" autocomplete="off" value="${esc(a.universityStudentId||'')}"></label><p class="hint">Confirm only the ID printed on the selected offer. Do not enter a passport or application reference.</p><button type="button" class="secondary smallbtn" data-id-confirm>Confirm student ID</button><p role="status" data-id-feedback></p></details>`;
@@ -2202,7 +2202,7 @@ async function submit(form, submitter) {
       a.englishRequired = d.englishRequired || 'Not confirmed';
       a.manualRank = d.manualRank || '';
       a.manualNotes = d.manualNotes || '';
-      if (me().accessRole === 'Marketing Team') d.status = a.status;
+      if (!canEdit(state,actor,'applications',state.leads.find(l=>l.id===a.leadId))) d.status = a.status;
       for (const key of [
         'school',
         'course',
